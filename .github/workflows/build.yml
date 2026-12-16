@@ -20,7 +20,7 @@ jobs:
       - name: Install build utilities
         run: |
           apt-get update
-          apt-get install -y git cmake build-essential python3
+          apt-get install -y git cmake build-essential python3 ffmpeg curl
 
       - name: Verify 3DS toolchain
         run: |

@@ -1,27 +1,9 @@
 #!/usr/bin/env python3
-"""Generate a short stereo PCM zombie groan for the Nintendo 3DS HOME Menu banner."""
-import math
-import random
-import struct
-import wave
-
-random.seed(23)
-rate = 22050
-duration = 1.25
-with wave.open("build/banner_groan.wav", "wb") as wav:
-    wav.setnchannels(2)
-    wav.setsampwidth(2)
-    wav.setframerate(rate)
-    frames = bytearray()
-    for i in range(int(rate * duration)):
-        t = i / rate
-        phase = 2 * math.pi * (108 * t - 25 * t * t / duration)
-        envelope = min(1.0, t / 0.055) * min(1.0, (duration - t) / 0.24)
-        rasp = random.random() * 2 - 1
-        voice = (0.58 * math.sin(phase) + 0.24 * math.sin(2 * phase) + 0.32 * rasp)
-        voice *= envelope * (0.78 + 0.22 * math.sin(2 * math.pi * 2.2 * t) ** 2)
-        left = max(-32768, min(32767, int(voice * 22500)))
-        right_voice = voice * 0.88 + 0.12 * math.sin(phase * 0.97)
-        right = max(-32768, min(32767, int(right_voice * 22500)))
-        frames.extend(struct.pack("<hh", left, right))
-    wav.writeframes(frames)
+"""Convert the licensed zombie recording to stereo PCM for the 3DS HOME Menu."""
+import pathlib, subprocess
+root=pathlib.Path(__file__).resolve().parents[1]
+source=root/"build"/"audio"/"zombie_groan.mp3"
+output=root/"build"/"banner_groan.wav"
+output.parent.mkdir(parents=True,exist_ok=True)
+subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(source),"-vn","-t","1.25","-ac","2","-ar","22050","-c:a","pcm_s16le","-af","volume=1.4,afade=t=in:st=0:d=0.04,afade=t=out:st=0.95:d=0.28",str(output)],check=True)
+print("Created stereo 22050 Hz HOME Menu zombie groan:",output)

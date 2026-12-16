@@ -24,6 +24,11 @@ OBJS := $(SRCS:.c=.o)
 
 all: $(TARGET).3dsx $(TARGET).cia
 
+source/audio.o: source/audio_assets.h
+
+source/audio_assets.h: tools/fetch_audio_assets.py
+	python3 tools/fetch_audio_assets.py
+
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -48,5 +53,6 @@ $(TARGET).cia: $(TARGET).elf assets/icon.png $(BANNER_IMAGE) packaging/zombiearc
 clean:
 	rm -f $(OBJS) $(TARGET).elf $(TARGET).smdh $(TARGET).3dsx $(TARGET).cia
 	rm -rf build
+	rm -f source/audio_assets.h
 
 .PHONY: all clean

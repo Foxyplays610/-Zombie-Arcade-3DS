@@ -898,28 +898,28 @@ int main(void) {
         }
 
         if (g.state == ST_PLAY) {
-            if(down & KEY_START){g.state=ST_PAUSE;pauseSelection=0;audioPlaySfx(SFX_MENU);}
+            if(down & KEY_START){g.state=ST_PAUSE;pauseSelection=0;audioPlaySfx(SFX_MENU_CONFIRM);}
             else {update(1.0f/60.0f,held,cp,cs);if(g.state==ST_NAME)recordScore();}
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
-            if(down&KEY_DUP)menuSelection=(menuSelection+3)%4;
-            if(down&KEY_DDOWN)menuSelection=(menuSelection+1)%4;
+            if(down&KEY_DUP){menuSelection=(menuSelection+3)%4;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%4;audioPlaySfx(SFX_MENU);}
             if(down&KEY_A){
-                if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU);}
-                else if(menuSelection==1){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU);}
-                else if(menuSelection==2){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU);}
+                if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==1){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==2){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else {soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
             }
         } else if(g.state==ST_PAUSE) {
             if(down&KEY_START)g.state=ST_PLAY;
-            if(down&KEY_DUP)pauseSelection=(pauseSelection+3)%4;
-            if(down&KEY_DDOWN)pauseSelection=(pauseSelection+1)%4;
+            if(down&KEY_DUP){pauseSelection=(pauseSelection+3)%4;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%4;audioPlaySfx(SFX_MENU);}
             if(down&KEY_A){
                 if(pauseSelection==0)g.state=ST_PLAY;
                 else if(pauseSelection==1)resetGame();
                 else if(pauseSelection==2){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
                 else g.state=ST_TITLE;
-                audioPlaySfx(SFX_MENU);
+                audioPlaySfx(SFX_MENU_CONFIRM);
             }
         } else if((down&KEY_A)||(down&KEY_SELECT)) resetGame();
 
