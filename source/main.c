@@ -207,6 +207,11 @@ static void resetGame(void) {
     currentMap = selectedLevel;
     g.px = TOP_W / 2.0f;
     g.py = TOP_H / 2.0f;
+    if (mapBlocked(g.px, g.py)) {
+        for (int row=1; row<MAP_ROWS-1; row++) for (int col=1; col<MAP_COLS-1; col++) {
+            if (MAPS[currentMap][row][col] == '.') { g.px=col*TILE_SIZE+10; g.py=row*TILE_SIZE+10; row=MAP_ROWS; break; }
+        }
+    }
     g.lives = 3;
     g.newRank = -1;
     g.waveDelay = 1.0f;
@@ -705,7 +710,7 @@ int main(void) {
     while (aptMainLoop()) {
         hidScanInput();
         u32 down = hidKeysDown(), held = hidKeysHeld();
-        if (down & KEY_START) break;
+        if ((down & KEY_START) && g.state == ST_TITLE) break;
 
         circlePosition cp, cs;
         hidCircleRead(&cp);
@@ -719,6 +724,7 @@ int main(void) {
             if(down & KEY_START){g.state=ST_PAUSE;pauseSelection=0;audioPlaySfx(SFX_MENU);}
             else {update(1.0f/60.0f,held,cp,cs);if(g.state==ST_NAME)recordScore();}
         } else if(g.state==ST_TITLE) {
+            if(down&KEY_START)break;
             if(down&KEY_DUP)menuSelection=(menuSelection+2)%3;
             if(down&KEY_DDOWN)menuSelection=(menuSelection+1)%3;
             if(down&KEY_A){
