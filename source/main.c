@@ -26,6 +26,29 @@
 #define CONFUSE_SECONDS 20.0f
 #define WEAPON_SECONDS 25.0f
 #define SWING_TIME 0.15f
+#define MAP_COLS 20
+#define MAP_ROWS 12
+#define TILE_SIZE 20
+static const char *ARENA[MAP_ROWS] = {
+    "####################",
+    "#..................#",
+    "#..CC..............#",
+    "#..CC....##........#",
+    "#........##....CC..#",
+    "#..............CC..#",
+    "#..CC..............#",
+    "#..CC....##........#",
+    "#........##........#",
+    "#..............CC..#",
+    "#..................#",
+    "####################"
+};
+static bool mapBlocked(float x, float y) {
+    int col = (int)(x / TILE_SIZE), row = (int)(y / TILE_SIZE);
+    if (col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS) return true;
+    return ARENA[row][col] == '#' || ARENA[row][col] == 'C';
+}
+
 
 // ---------------------------------------------------------------- save data
 #define SAVE_PATH "sdmc:/3ds/zombiearcade.sav"
@@ -216,7 +239,7 @@ static bool spawnZombie(void) {
             case 2:  x = frand() * TOP_W; y = -10;             break;
             default: x = frand() * TOP_W; y = TOP_H + 10;      break;
         }
-        g.zombies[i] = (Zombie){ x, y, 1 + g.wave / 5, true };
+        g.zombies[i] = (Zombie){ x, y, 3 + g.wave / 4, true };
         return true;
     }
     return false;
@@ -267,10 +290,9 @@ static void swingMelee(void) {
         if (!z->active) continue;
         float dx = z->x - g.px, dy = z->y - g.py;
         float d = sqrtf(dx * dx + dy * dy);
-        if (d > w->range + 7.0f) continue;
-        if (d > 0.01f && angDiff(atan2f(dy, dx), g.face) > w->half) continue;
+        // A melee swing hits reliably in close range, including enemies beside/behind the survivor.\n        if (d > w->range + 16.0f) continue;
         if (d > 0.01f) { z->x += dx / d * w->knock; z->y += dy / d * w->knock; }
-        z->hp -= w->damage;
+        z->hp -= (w->damage + 1);
         if (z->hp <= 0) killZombie(z, true);
     }
 }
@@ -282,8 +304,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     float mx = cp.dx, my = -cp.dy;
     if (fabsf(mx) < 15) mx = 0;
     if (fabsf(my) < 15) my = 0;
-    g.px = clampf(g.px + mx / 156.0f * speed * dt, 8, TOP_W - 8);
-    g.py = clampf(g.py + my / 156.0f * speed * dt, 8, TOP_H - 8);
+    float nextX = clampf(g.px + mx / 156.0f * speed * dt, 10, TOP_W - 10);\n    float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, TOP_H - 10);\n    if (!mapBlocked(nextX, g.py)) g.px = nextX;\n    if (!mapBlocked(g.px, nextY)) g.py = nextY;
 
     // aiming: ABXY first, then C-stick
     float ax = 0, ay = 0;
@@ -381,7 +402,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         } else {
             float cx = g.px - z->x, cy = g.py - z->y;
             float cd = sqrtf(cx * cx + cy * cy);
-            if (cd > 0.01f) { z->x += cx / cd * chase * dt; z->y += cy / cd * chase * dt; }
+            if (cd > 0.01f) {\n                float stepX = z->x + cx / cd * chase * dt;\n                float stepY = z->y + cy / cd * chase * dt;\n                if (!mapBlocked(stepX, z->y)) z->x = stepX;\n                if (!mapBlocked(z->x, stepY)) z->y = stepY;\n            }
         }
 
         float dx = g.px - z->x, dy = g.py - z->y;
@@ -467,7 +488,24 @@ static void drawText(const char *s, float x, float y, float scale, u32 color) {
 
 static void drawArena(void) {
     bool stopped = g.timer[PU_TIMESTOP] > 0;
-    if (stopped) // purple wash over the background while time is stopped
+    // Top-down concrete arena: tiled floor, perimeter walls and crate cover.
+    for (int row = 0; row < MAP_ROWS; row++) for (int col = 0; col < MAP_COLS; col++) {
+        char tile = ARENA[row][col];
+        float x = col * TILE_SIZE, y = row * TILE_SIZE;
+        if (tile == '#') {
+            C2D_DrawRectSolid(x, y, 0.1f, TILE_SIZE, TILE_SIZE, C2D_Color32(52, 58, 67, 255));
+            C2D_DrawRectSolid(x + 1, y + 1, 0.12f, TILE_SIZE - 2, 3, C2D_Color32(91, 101, 112, 255));
+        } else {
+            u8 shade = ((row + col) & 1) ? 37 : 43;
+            C2D_DrawRectSolid(x, y, 0.1f, TILE_SIZE, TILE_SIZE, C2D_Color32(shade, shade + 5, shade + 7, 255));
+            if (tile == 'C') {
+                C2D_DrawRectSolid(x + 2, y + 2, 0.18f, 16, 16, C2D_Color32(112, 75, 43, 255));
+                C2D_DrawRectSolid(x + 4, y + 4, 0.19f, 12, 3, C2D_Color32(166, 119, 72, 255));
+                C2D_DrawLine(x + 3, y + 3, C2D_Color32(65, 43, 30, 255), x + 17, y + 17, C2D_Color32(65, 43, 30, 255), 1.5f, 0.2f);
+            }
+        }
+    }
+    if (stopped)
         C2D_DrawRectSolid(0, 0, 0.2f, TOP_W, TOP_H, C2D_Color32(110, 90, 170, 110));
 
     for (int i = 0; i < MAX_PICKUPS; i++) {
@@ -487,7 +525,16 @@ static void drawArena(void) {
         if (stopped) col = C2D_Color32(130, 130, 150, 255);            // time-stopped: grey
         if (z->burn > 0) col = ((int)(z->burn * 10)) % 2 ? C2D_Color32(255, 140, 30, 255)
                                                          : C2D_Color32(200, 50, 20, 255);
-        C2D_DrawCircleSolid(z->x, z->y, 0.4f, 7, col);
+        // Layered zombie sprite with ragged arms and glowing eyes.
+        C2D_DrawCircleSolid(z->x + 1, z->y + 2, 0.32f, 8, C2D_Color32(8, 12, 10, 120));
+        C2D_DrawRectSolid(z->x - 5, z->y - 3, 0.38f, 10, 11, col);
+        C2D_DrawRectSolid(z->x - 8, z->y - 2, 0.39f, 4, 8, C2D_Color32(55, 125, 55, 255));
+        C2D_DrawRectSolid(z->x + 4, z->y - 2, 0.39f, 4, 8, C2D_Color32(55, 125, 55, 255));
+        C2D_DrawCircleSolid(z->x, z->y - 5, 0.4f, 5.5f, col);
+        C2D_DrawCircleSolid(z->x - 2, z->y - 6, 0.42f, 1.0f, C2D_Color32(255, 55, 45, 255));
+        C2D_DrawCircleSolid(z->x + 2, z->y - 6, 0.42f, 1.0f, C2D_Color32(255, 55, 45, 255));
+        for (int hp = 0; hp < z->hp && hp < 8; hp++)
+            C2D_DrawRectSolid(z->x - 6 + hp * 2, z->y - 13, 0.45f, 1.5f, 2, C2D_Color32(255, 90, 80, 230));
     }
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g.bullets[i];
@@ -519,7 +566,17 @@ static void drawArena(void) {
 
     bool flash = g.invuln > 0 && ((int)(g.invuln * 10)) % 2;
     if (g.shield) C2D_DrawCircleSolid(g.px, g.py, 0.48f, 12, C2D_Color32(90, 140, 255, 110));
-    if (!flash) C2D_DrawCircleSolid(g.px, g.py, 0.5f, 7, C2D_Color32(80, 140, 255, 255));
+    if (!flash) {
+        // Survivor sprite: boots, armour, backpack, face and luminous visor.
+        C2D_DrawCircleSolid(g.px, g.py + 2, 0.32f, 9, C2D_Color32(5, 8, 15, 130));
+        C2D_DrawRectSolid(g.px - 5, g.py + 1, 0.48f, 4, 5, C2D_Color32(35, 45, 65, 255));
+        C2D_DrawRectSolid(g.px + 1, g.py + 1, 0.48f, 4, 5, C2D_Color32(35, 45, 65, 255));
+        C2D_DrawRectSolid(g.px - 6, g.py - 5, 0.5f, 12, 10, C2D_Color32(45, 105, 175, 255));
+        C2D_DrawRectSolid(g.px - 8, g.py - 3, 0.51f, 3, 7, C2D_Color32(30, 65, 115, 255));
+        C2D_DrawCircleSolid(g.px, g.py - 7, 0.52f, 4.5f, C2D_Color32(205, 174, 140, 255));
+        C2D_DrawRectSolid(g.px - 3, g.py - 9, 0.54f, 6, 2, C2D_Color32(35, 42, 52, 255));
+        C2D_DrawRectSolid(g.px - 2, g.py - 7, 0.55f, 4, 1.5f, C2D_Color32(80, 220, 255, 255));
+    }
 }
 
 static void drawLeaderboard(void) {
