@@ -18,8 +18,7 @@ jobs:
       - name: Install 3DS libraries and build dependencies
         run: |
           dkp-pacman -Syu --noconfirm --needed 3ds-dev
-          apt-get update
-          apt-get install -y cmake git build-essential
+          pacman -Syu --noconfirm --needed cmake git base-devel python
 
       - name: Build bannertool
         run: |
