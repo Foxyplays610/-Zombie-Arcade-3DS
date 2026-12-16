@@ -40,7 +40,7 @@ build:
 	mkdir -p build
 
 $(TARGET).cia: $(TARGET).elf assets/icon.png $(BANNER_IMAGE) packaging/zombiearcade.rsf | build
-	python3 -c 'import wave; w=wave.open("build/silence.wav","wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050); w.writeframes(b"\\x00\\x00"*22050*2); w.close()'
+	python3 -c 'import wave; w=wave.open("build/silence.wav","wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050); w.writeframes(bytes(88200)); w.close()'
 	$(BANNERTOOL) makebanner -i $(BANNER_IMAGE) -a build/silence.wav -o build/banner.bnr
 	$(BANNERTOOL) makesmdh -s "$(APP_TITLE)" -l "$(APP_DESC)" -p "$(APP_AUTHOR)" -i $(ICON) -o build/icon.icn
 	$(MAKEROM) -f cia -o $@ -DAPP_ENCRYPTED=false -target t -exefslogo -elf $(TARGET).elf -rsf packaging/zombiearcade.rsf -icon build/icon.icn -banner build/banner.bnr
