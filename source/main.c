@@ -165,7 +165,7 @@ static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[
 typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER } State;
 
 typedef struct { float x, y, vx, vy; bool active, pierce, fire; int hit[2]; } Bullet;
-typedef struct { float x, y; int hp; bool active; float wa, wt, burn, burnTick; } Zombie;
+typedef struct { float x, y; int hp, maxHp; bool active; float wa, wt, burn, burnTick; bool boss; } Zombie;
 typedef struct { float x, y, life; PowerType type; bool active; } Pickup;
 
 typedef struct {
@@ -243,7 +243,9 @@ static bool spawnZombie(void) {
             case 2:  x = 22 + frand() * (TOP_W - 44); y = 22; break;
             default: x = 22 + frand() * (TOP_W - 44); y = TOP_H - 22; break;
         }
-        g.zombies[i] = (Zombie){ x, y, 3 + g.wave / 4 + g.level * 2, true };
+        bool boss = (g.wave > 0 && g.wave % 5 == 0 && g.toSpawn == 1);
+        int hp = boss ? (18 + g.wave * 3 + g.level * 4) : (3 + g.wave / 4 + g.level * 2);
+        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss };
         return true;
     }
     return false;
@@ -268,9 +270,10 @@ static void dropPickup(float x, float y) {
 static void killZombie(Zombie *z, bool canDrop) {
     z->active = false;
     g.combo++;
-    g.score += 100 * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1);
+    g.score += (z->boss ? (1000 + g.wave * 100) : 100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1);
     audioPlaySfx(SFX_KILL);
-    if (canDrop && frand() < 0.08f) dropPickup(z->x, z->y);
+    if (z->boss && canDrop) dropPickup(z->x, z->y);
+    else if (canDrop && frand() < 0.08f) dropPickup(z->x, z->y);
 }
 
 static void endGame(void) {
@@ -413,8 +416,9 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             float cx = g.px - z->x, cy = g.py - z->y;
             float cd = sqrtf(cx * cx + cy * cy);
             if (cd > 0.01f) {
-                float stepX = z->x + cx / cd * chase * dt;
-                float stepY = z->y + cy / cd * chase * dt;
+                float zombieSpeed = chase * (z->boss ? 0.72f : 1.0f);
+                float stepX = z->x + cx / cd * zombieSpeed * dt;
+                float stepY = z->y + cy / cd * zombieSpeed * dt;
                 if (!mapBlocked(stepX, z->y)) z->x = stepX;
                 if (!mapBlocked(z->x, stepY)) z->y = stepY;
             }
@@ -422,7 +426,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
         float dx = g.px - z->x, dy = g.py - z->y;
         float d = sqrtf(dx * dx + dy * dy);
-        if (g.invuln <= 0 && d < 12.0f) {
+        if (g.invuln <= 0 && d < (z->boss ? 16.0f : 12.0f)) {
             bool blocked = g.weapon == W_SHIELD && d > 0.01f &&
                            angDiff(atan2f(-dy, -dx), g.face) < 1.2f; // zombie is in front of the shield
             if (blocked) {
@@ -536,22 +540,28 @@ static void drawArena(void) {
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
         if (!z->active) continue;
-        u32 col = C2D_Color32(70, 170, 70, 255);
+        u32 col = z->boss ? C2D_Color32(165, 65, 45, 255) : C2D_Color32(70, 170, 70, 255);
         if (g.confuse > 0) col = C2D_Color32(150, 170, 70, 255);       // lost: sickly yellow-green
         if (frozen) col = C2D_Color32(140, 200, 255, 255);
         if (stopped) col = C2D_Color32(130, 130, 150, 255);            // time-stopped: grey
         if (z->burn > 0) col = ((int)(z->burn * 10)) % 2 ? C2D_Color32(255, 140, 30, 255)
                                                          : C2D_Color32(200, 50, 20, 255);
         // Layered zombie sprite with ragged arms and glowing eyes.
-        C2D_DrawCircleSolid(z->x + 1, z->y + 2, 0.32f, 8, C2D_Color32(8, 12, 10, 120));
-        C2D_DrawRectSolid(z->x - 5, z->y - 3, 0.38f, 10, 11, col);
-        C2D_DrawRectSolid(z->x - 8, z->y - 2, 0.39f, 4, 8, C2D_Color32(55, 125, 55, 255));
-        C2D_DrawRectSolid(z->x + 4, z->y - 2, 0.39f, 4, 8, C2D_Color32(55, 125, 55, 255));
-        C2D_DrawCircleSolid(z->x, z->y - 5, 0.4f, 5.5f, col);
-        C2D_DrawCircleSolid(z->x - 2, z->y - 6, 0.42f, 1.0f, C2D_Color32(255, 55, 45, 255));
-        C2D_DrawCircleSolid(z->x + 2, z->y - 6, 0.42f, 1.0f, C2D_Color32(255, 55, 45, 255));
-        for (int hp = 0; hp < z->hp && hp < 8; hp++)
-            C2D_DrawRectSolid(z->x - 6 + hp * 2, z->y - 13, 0.45f, 1.5f, 2, C2D_Color32(255, 90, 80, 230));
+        float body = z->boss ? 1.65f : 1.0f;
+        C2D_DrawCircleSolid(z->x + 1, z->y + 2, 0.32f, 8 * body, C2D_Color32(8, 12, 10, 120));
+        C2D_DrawRectSolid(z->x - 5 * body, z->y - 3 * body, 0.38f, 10 * body, 11 * body, col);
+        C2D_DrawRectSolid(z->x - 8 * body, z->y - 2 * body, 0.39f, 4 * body, 8 * body, C2D_Color32(55, 125, 55, 255));
+        C2D_DrawRectSolid(z->x + 4 * body, z->y - 2 * body, 0.39f, 4 * body, 8 * body, C2D_Color32(55, 125, 55, 255));
+        C2D_DrawCircleSolid(z->x, z->y - 5 * body, 0.4f, 5.5f * body, col);
+        C2D_DrawCircleSolid(z->x - 2 * body, z->y - 6 * body, 0.42f, 1.0f * body, C2D_Color32(255, 55, 45, 255));
+        C2D_DrawCircleSolid(z->x + 2 * body, z->y - 6 * body, 0.42f, 1.0f * body, C2D_Color32(255, 55, 45, 255));
+        if (!z->boss) {
+            for (int hp = 0; hp < z->hp && hp < 8; hp++)
+                C2D_DrawRectSolid(z->x - 6 + hp * 2, z->y - 13, 0.45f, 1.5f, 2, C2D_Color32(255, 90, 80, 230));
+        } else {
+            C2D_DrawRectSolid(z->x - 12, z->y - 20, 0.45f, 24, 3, C2D_Color32(35, 15, 15, 255));
+            C2D_DrawRectSolid(z->x - 12, z->y - 20, 0.46f, 24.0f * z->hp / z->maxHp, 3, C2D_Color32(255, 65, 45, 255));
+        }
     }
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g.bullets[i];
@@ -559,6 +569,13 @@ static void drawArena(void) {
         if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
                 b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
+    }
+
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        if (g.zombies[i].active && g.zombies[i].boss) {
+            drawText("BRUTE BOSS", 155, 7, 0.55f, C2D_Color32(255, 90, 65, 255));
+            break;
+        }
     }
 
     // melee weapon: held in front of the player, plus a sweeping arc while swinging
