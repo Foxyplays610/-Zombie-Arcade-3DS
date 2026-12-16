@@ -21,8 +21,8 @@ void audioInit(void){
  musicData=linearAlloc(MUSIC_SAMPLES*sizeof(int16_t));sfxData=linearAlloc(SFX_SAMPLES*sizeof(int16_t));
  if(!musicData||!sfxData)return;makeMusic();memset(&musicBuf,0,sizeof musicBuf);
  musicBuf.data_vaddr=musicData;musicBuf.nsamples=MUSIC_SAMPLES;musicBuf.looping=true;DSP_FlushDataCache(musicData,MUSIC_SAMPLES*sizeof(int16_t));
- ndspChnReset(0);ndspChnSetInterp(0,NDSP_INTERP_LINEAR);ndspChnSetRate(0,RATE);ndspChnSetFormat(0,NDSP_FORMAT_MONO_PCM16);ndspChnSetVolume(0,0.28f);ndspChnWaveBufAdd(0,&musicBuf);
- ndspChnReset(1);ndspChnSetInterp(1,NDSP_INTERP_LINEAR);ndspChnSetRate(1,RATE);ndspChnSetFormat(1,NDSP_FORMAT_MONO_PCM16);ndspChnSetVolume(1,0.45f);audioReady=true;
+ ndspChnReset(0);ndspChnSetInterp(0,NDSP_INTERP_LINEAR);ndspChnSetRate(0,RATE);ndspChnSetFormat(0,NDSP_FORMAT_MONO_PCM16);ndspSetMasterVol(0.75f);ndspChnWaveBufAdd(0,&musicBuf);
+ ndspChnReset(1);ndspChnSetInterp(1,NDSP_INTERP_LINEAR);ndspChnSetRate(1,RATE);ndspChnSetFormat(1,NDSP_FORMAT_MONO_PCM16);audioReady=true;
 }
 void audioSetEnabled(bool enabled){audioEnabled=enabled;if(!audioReady)return;ndspChnSetPaused(0,!enabled);if(!enabled)ndspChnSetPaused(1,true);}
 void audioPlaySfx(int kind){
