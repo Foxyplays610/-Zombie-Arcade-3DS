@@ -37,10 +37,16 @@ static const char *MAPS[3][MAP_ROWS] = {
 };
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
 static bool soundEnabled=true;
+static bool secretRoomOpen=false;
+static bool survivalMode=false;
 static const char *LEVEL_NAMES[3]={"THE OUTSKIRTS","ABANDONED YARD","DEAD ZONE"};
 static bool mapBlocked(float x, float y) {
     int col = (int)(x / TILE_SIZE), row = (int)(y / TILE_SIZE);
     if (col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS) return true;
+    if (x > 300 && x < 370 && y > 25 && y < 85 && (x < 308 || x > 362 || y < 33 || y > 77)) {
+        bool doorway = y > 47 && y < 63 && x < 310;
+        if (!doorway || !secretRoomOpen) return true;
+    }
     char tile=MAPS[currentMap][row][col];
     return tile == '#' || tile == 'C';
 }
@@ -164,9 +170,10 @@ static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[
 // ---------------------------------------------------------------- game types
 typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER } State;
 
-typedef struct { float x, y, vx, vy; bool active, pierce, fire; int hit[2]; } Bullet;
-typedef struct { float x, y; int hp, maxHp; bool active; float wa, wt, burn, burnTick; bool boss; } Zombie;
-typedef struct { float x, y, life; PowerType type; bool active; } Pickup;
+typedef enum { Z_NORMAL, Z_RUNNER, Z_TANK, Z_SPITTER } ZombieKind;
+typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int hit[2]; } Bullet;
+typedef struct { float x, y; int hp, maxHp; bool active; float wa, wt, burn, burnTick, spitCd; bool boss; ZombieKind kind; } Zombie;
+typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
 
 typedef struct {
     State state;
@@ -178,6 +185,7 @@ typedef struct {
     float weaponT, swingT, swingCd;
     bool shield;
     int lives, score, combo, wave, toSpawn, newRank, level;
+    bool survival, secretClaimed;
     float spawnT, waveDelay;
     Bullet bullets[MAX_BULLETS];
     Zombie zombies[MAX_ZOMBIES];
@@ -204,6 +212,8 @@ static void resetGame(void) {
     memset(&g, 0, sizeof g);
     g.state = ST_PLAY;
     g.level = selectedLevel;
+    g.survival = survivalMode;
+    secretRoomOpen = false;
     currentMap = selectedLevel;
     g.px = TOP_W / 2.0f;
     g.py = TOP_H / 2.0f;
@@ -212,7 +222,7 @@ static void resetGame(void) {
             if (MAPS[currentMap][row][col] == '.') { g.px=col*TILE_SIZE+10; g.py=row*TILE_SIZE+10; row=MAP_ROWS; break; }
         }
     }
-    g.lives = 3;
+    g.lives = g.survival ? 1 : 3;
     g.newRank = -1;
     g.waveDelay = 1.0f;
 }
@@ -244,8 +254,13 @@ static bool spawnZombie(void) {
             default: x = 22 + frand() * (TOP_W - 44); y = TOP_H - 22; break;
         }
         bool boss = (g.wave > 0 && g.wave % 5 == 0 && g.toSpawn == 1);
+        ZombieKind kind = Z_NORMAL;
+        if (!boss) { int roll = rand() % 100; if (roll < 14) kind = Z_RUNNER; else if (roll < 25) kind = Z_TANK; else if (roll < 39) kind = Z_SPITTER; }
         int hp = boss ? (18 + g.wave * 3 + g.level * 4) : (3 + g.wave / 4 + g.level * 2);
-        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss };
+        if (kind == Z_RUNNER) hp = hp > 2 ? hp - 1 : hp;
+        if (kind == Z_TANK) hp *= 3;
+        if (kind == Z_SPITTER) hp += 2;
+        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss, .kind=kind, .spitCd=1.0f + frand() * 1.5f };
         return true;
     }
     return false;
@@ -261,18 +276,27 @@ static PowerType randomPower(void) {
 static void dropPickup(float x, float y) {
     for (int i = 0; i < MAX_PICKUPS; i++) {
         if (!g.pickups[i].active) {
-            g.pickups[i] = (Pickup){ x, y, 8.0f, randomPower(), true };
+            g.pickups[i] = (Pickup){ .x=x, .y=y, .life=8.0f, .type=randomPower(), .active=true };
             return;
         }
+    }
+}
+
+static void dropRareWeapon(float x, float y) {
+    for (int i = 0; i < MAX_PICKUPS; i++) if (!g.pickups[i].active) {
+        g.pickups[i] = (Pickup){ .x=x, .y=y, .life=14.0f, .type=PU_MELEE, .active=true,
+            .rareWeapon=true, .dropWeapon=(Weapon)(1 + rand() % (W_COUNT - 1)) };
+        return;
     }
 }
 
 static void killZombie(Zombie *z, bool canDrop) {
     z->active = false;
     g.combo++;
-    g.score += (z->boss ? (1000 + g.wave * 100) : 100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1);
+    g.score += (z->boss ? (1000 + g.wave * 100) : 100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1) * (g.survival ? 2 : 1);
     audioPlaySfx(SFX_KILL);
-    if (z->boss && canDrop) dropPickup(z->x, z->y);
+    if (z->boss && canDrop) { dropPickup(z->x, z->y); dropRareWeapon(z->x + 12, z->y); }
+    else if (canDrop && frand() < 0.025f) dropRareWeapon(z->x, z->y);
     else if (canDrop && frand() < 0.08f) dropPickup(z->x, z->y);
 }
 
@@ -368,6 +392,14 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         b->x += b->vx * dt;
         b->y += b->vy * dt;
         if (b->x < -5 || b->x > TOP_W + 5 || b->y < -5 || b->y > TOP_H + 5) { b->active = false; continue; }
+        if (b->hostile) {
+            if (dist2(b->x,b->y,g.px,g.py) < 11.0f*11.0f && g.invuln <= 0) {
+                b->active=false;
+                if (g.shield) { g.shield=false; g.invuln=0.8f; }
+                else { g.lives--; g.combo=0; g.invuln=1.5f; audioPlaySfx(SFX_HURT); if (g.lives<=0) { endGame(); return; } }
+            }
+            continue;
+        }
         for (int j = 0; j < MAX_ZOMBIES; j++) {
             Zombie *z = &g.zombies[j];
             if (!z->active || dist2(b->x, b->y, z->x, z->y) > 9.0f * 9.0f) continue;
@@ -417,6 +449,9 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             float cd = sqrtf(cx * cx + cy * cy);
             if (cd > 0.01f) {
                 float zombieSpeed = chase * (z->boss ? 0.72f : 1.0f);
+                if (z->kind == Z_RUNNER) zombieSpeed *= 1.75f;
+                if (z->kind == Z_TANK) zombieSpeed *= 0.62f;
+                if (z->kind == Z_SPITTER) zombieSpeed *= 0.78f;
                 float stepX = z->x + cx / cd * zombieSpeed * dt;
                 float stepY = z->y + cy / cd * zombieSpeed * dt;
                 if (!mapBlocked(stepX, z->y)) z->x = stepX;
@@ -426,7 +461,18 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
         float dx = g.px - z->x, dy = g.py - z->y;
         float d = sqrtf(dx * dx + dy * dy);
-        if (g.invuln <= 0 && d < (z->boss ? 16.0f : 12.0f)) {
+        if (z->kind == Z_SPITTER && d < 125.0f && d > 38.0f) {
+            z->spitCd -= dt;
+            if (z->spitCd <= 0) {
+                for (int k=0;k<MAX_BULLETS;k++) if (!g.bullets[k].active) {
+                    float inv = d > 0.01f ? 1.0f/d : 0.0f;
+                    g.bullets[k] = (Bullet){ .x=z->x, .y=z->y, .vx=dx*inv*155.0f, .vy=dy*inv*155.0f, .active=true, .hostile=true, .hit={-1,-1} };
+                    break;
+                }
+                z->spitCd = 2.8f;
+            }
+        }
+        if (g.invuln <= 0 && d < (z->boss ? 16.0f : z->kind == Z_TANK ? 15.0f : 12.0f)) {
             bool blocked = g.weapon == W_SHIELD && d > 0.01f &&
                            angDiff(atan2f(-dy, -dx), g.face) < 1.2f; // zombie is in front of the shield
             if (blocked) {
@@ -453,6 +499,11 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         if (p->life <= 0) { p->active = false; continue; }
         if (dist2(p->x, p->y, g.px, g.py) < 14.0f * 14.0f) {
             p->active = false;
+            if (p->rareWeapon) {
+                g.weapon = p->dropWeapon; g.weaponT = WEAPON_SECONDS * 1.5f; g.score += 500;
+                audioPlaySfx(SFX_LEVEL);
+                continue;
+            }
             switch (p->type) {
                 case PU_BOMB:
                     for (int j = 0; j < MAX_ZOMBIES; j++)
@@ -476,6 +527,13 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         }
     }
 
+    // Hidden armory: after wave three, the sealed side-room door opens.
+    if (g.wave >= 3 && !secretRoomOpen) { secretRoomOpen = true; audioPlaySfx(SFX_LEVEL); }
+    if (secretRoomOpen && !g.secretClaimed && dist2(g.px,g.py,338,55) < 15.0f*15.0f) {
+        g.secretClaimed=true; g.weapon=(Weapon)(1+rand()%(W_COUNT-1)); g.weaponT=WEAPON_SECONDS*2.0f;
+        g.score+=1500; audioPlaySfx(SFX_LEVEL);
+    }
+
     // waves (spawning pauses while time is stopped)
     if (!stopped) {
         int alive = 0;
@@ -491,7 +549,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             g.waveDelay -= dt;
             if (g.waveDelay <= 0) {
                 g.wave++;
-                g.toSpawn = 6 + g.wave * 3 + g.level * 2;
+                g.toSpawn = 6 + g.wave * 3 + g.level * 2 + (g.survival ? 4 : 0);
                 if (g.wave % 5 == 0 && g.level < 2) { g.level++; currentMap=g.level; audioPlaySfx(SFX_LEVEL); }
                 g.waveDelay = 2.0f;
             }
@@ -529,25 +587,35 @@ static void drawArena(void) {
     if (stopped)
         C2D_DrawRectSolid(0, 0, 0.2f, TOP_W, TOP_H, C2D_Color32(110, 90, 170, 110));
 
+    if (secretRoomOpen) {
+        C2D_DrawRectSolid(308,33,0.22f,54,44,C2D_Color32(55,45,30,255));
+        C2D_DrawRectSolid(300,25,0.23f,70,8,C2D_Color32(130,105,70,255));
+        C2D_DrawRectSolid(300,77,0.23f,70,8,C2D_Color32(130,105,70,255));
+        C2D_DrawRectSolid(300,25,0.23f,8,22,C2D_Color32(130,105,70,255));
+        C2D_DrawRectSolid(300,63,0.23f,8,22,C2D_Color32(130,105,70,255));
+        C2D_DrawRectSolid(362,25,0.23f,8,60,C2D_Color32(130,105,70,255));
+        if (!g.secretClaimed) { C2D_DrawRectSolid(330,47,0.3f,16,16,C2D_Color32(245,190,55,255)); drawText("!",335,48,0.65f,C2D_Color32(35,25,10,255)); }
+    }
     for (int i = 0; i < MAX_PICKUPS; i++) {
         Pickup *p = &g.pickups[i];
         if (!p->active) continue;
-        if (p->life < 2.0f && ((int)(p->life * 8)) % 2) continue; // blink before expiry
-        C2D_DrawRectSolid(p->x - 7, p->y - 7, 0.3f, 14, 14, puColor(p->type, 255));
-        drawText(PU_LABEL[p->type], p->x - 4, p->y - 9, 0.5f, C2D_Color32(0, 0, 0, 255));
+        if (p->life < 2.0f && ((int)(p->life * 8)) % 2) continue;
+        u32 pc = p->rareWeapon ? C2D_Color32(255,205,60,255) : puColor(p->type,255);
+        C2D_DrawRectSolid(p->x - 7, p->y - 7, 0.3f, 14, 14, pc);
+        drawText(p->rareWeapon ? "W" : PU_LABEL[p->type], p->x - 4, p->y - 9, 0.5f, C2D_Color32(0,0,0,255));
     }
     bool frozen = g.timer[PU_FREEZE] > 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
         if (!z->active) continue;
-        u32 col = z->boss ? C2D_Color32(165, 65, 45, 255) : C2D_Color32(70, 170, 70, 255);
+        u32 col = z->boss ? C2D_Color32(165, 65, 45, 255) : z->kind == Z_RUNNER ? C2D_Color32(80, 220, 100, 255) : z->kind == Z_TANK ? C2D_Color32(135, 95, 65, 255) : z->kind == Z_SPITTER ? C2D_Color32(170, 90, 205, 255) : C2D_Color32(70, 170, 70, 255);
         if (g.confuse > 0) col = C2D_Color32(150, 170, 70, 255);       // lost: sickly yellow-green
         if (frozen) col = C2D_Color32(140, 200, 255, 255);
         if (stopped) col = C2D_Color32(130, 130, 150, 255);            // time-stopped: grey
         if (z->burn > 0) col = ((int)(z->burn * 10)) % 2 ? C2D_Color32(255, 140, 30, 255)
                                                          : C2D_Color32(200, 50, 20, 255);
         // Layered zombie sprite with ragged arms and glowing eyes.
-        float body = z->boss ? 1.65f : 1.0f;
+        float body = z->boss ? 1.65f : z->kind == Z_TANK ? 1.3f : z->kind == Z_RUNNER ? 0.82f : 1.0f;
         C2D_DrawCircleSolid(z->x + 1, z->y + 2, 0.32f, 8 * body, C2D_Color32(8, 12, 10, 120));
         C2D_DrawRectSolid(z->x - 5 * body, z->y - 3 * body, 0.38f, 10 * body, 11 * body, col);
         C2D_DrawRectSolid(z->x - 8 * body, z->y - 2 * body, 0.39f, 4 * body, 8 * body, C2D_Color32(55, 125, 55, 255));
@@ -566,15 +634,15 @@ static void drawArena(void) {
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g.bullets[i];
         if (!b->active) continue;
-        if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
+        if (b->hostile) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 4.0f, C2D_Color32(90, 255, 80, 255));
+        else if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
                 b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
     }
 
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         if (g.zombies[i].active && g.zombies[i].boss) {
-            drawText("BRUTE BOSS", 155, 7, 0.55f, C2D_Color32(255, 90, 65, 255));
-            break;
+            drawText("BRUTE BOSS", 155, 7, 0.55f, C2D_Color32(255, 90, 65, 255)); break;
         }
     }
 
@@ -646,13 +714,13 @@ static void drawBottom(void) {
 
     if (g.state == ST_TITLE) {
         drawText("ZOMBIE ARCADE", 12, 6, 0.9f, C2D_Color32(80,220,255,255));
-        const char *items[3]={"START GAME","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF"};
-        for(int i=0;i<3;i++) drawText(items[i],20,38+i*25,0.62f,i==menuSelection?C2D_Color32(255,210,70,255):white);
-        drawText(LEVEL_NAMES[selectedLevel],190,63,0.48f,C2D_Color32(100,220,255,255));
-        drawText("D-PAD: SELECT   A: CONFIRM",12,130,0.45f,grey);
-        drawText("CIRCLE PAD: MOVE   ABXY: SHOOT",12,154,0.42f,grey);
-        drawText("L/R: MELEE   START: PAUSE",12,174,0.42f,grey);
-        drawText("SURVIVE THE HORDE.",12,211,0.52f,C2D_Color32(255,90,80,255));
+        const char *items[4]={"START ARCADE",survivalMode?"SURVIVAL: ON":"SURVIVAL MODE","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF"};
+        for(int i=0;i<4;i++) drawText(items[i],20,34+i*23,0.58f,i==menuSelection?C2D_Color32(255,210,70,255):white);
+        drawText(LEVEL_NAMES[selectedLevel],205,80,0.44f,C2D_Color32(100,220,255,255));
+        drawText("D-PAD: SELECT   A: CONFIRM",12,137,0.45f,grey);
+        drawText("CIRCLE PAD: MOVE   ABXY: SHOOT",12,158,0.42f,grey);
+        drawText("L/R: MELEE   START: PAUSE",12,178,0.42f,grey);
+        drawText("BOSSES  /  SECRET ARMORY  /  SURVIVE",12,211,0.43f,C2D_Color32(255,90,80,255));
         return;
     }
     if (g.state == ST_PAUSE) {
@@ -678,7 +746,7 @@ static void drawBottom(void) {
 
     int best = save.entries[0].score > g.score ? save.entries[0].score : g.score;
     snprintf(buf, sizeof buf, "SCORE  %d", g.score);                       drawText(buf, 12, 8, 0.7f, white);
-    snprintf(buf, sizeof buf, "LIVES %d    WAVE %d    COMBO x%d", g.lives, g.wave, multiplier());
+    snprintf(buf, sizeof buf, "%s  LIVES %d  WAVE %d  COMBO x%d", g.survival?"SURVIVAL":"ARCADE",g.lives,g.wave,multiplier());
     drawText(buf, 12, 36, 0.5f, white);
     snprintf(buf, sizeof buf, "BEST  %d", best);                           drawText(buf, 12, 56, 0.45f, grey);
 
@@ -693,6 +761,8 @@ static void drawBottom(void) {
         snprintf(buf, sizeof buf, "ZOMBIES LOST  %ds", (int)ceilf(g.confuse));
         hudLine(&n, buf, puColor(PU_TIMESTOP, 255));
     }
+    if (secretRoomOpen && !g.secretClaimed) hudLine(&n,"SECRET ARMORY OPEN!",C2D_Color32(255,205,60,255));
+    if (g.survival) hudLine(&n,"1 LIFE  /  BONUS SCORE",C2D_Color32(255,90,80,255));
     if (g.fireAmmo > 0) {
         snprintf(buf, sizeof buf, "FIRE ROUNDS  %d", g.fireAmmo);
         hudLine(&n, buf, puColor(PU_FIRE, 255));
@@ -742,11 +812,12 @@ int main(void) {
             else {update(1.0f/60.0f,held,cp,cs);if(g.state==ST_NAME)recordScore();}
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
-            if(down&KEY_DUP)menuSelection=(menuSelection+2)%3;
-            if(down&KEY_DDOWN)menuSelection=(menuSelection+1)%3;
+            if(down&KEY_DUP)menuSelection=(menuSelection+3)%4;
+            if(down&KEY_DDOWN)menuSelection=(menuSelection+1)%4;
             if(down&KEY_A){
                 if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU);}
-                else if(menuSelection==1){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU);}
+                else if(menuSelection==1){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU);}
+                else if(menuSelection==2){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU);}
                 else {soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
             }
         } else if(g.state==ST_PAUSE) {
