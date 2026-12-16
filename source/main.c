@@ -1,0 +1,663 @@
+// Zombie Arcade 3DS - original top-down twin-stick shooter (homebrew)
+// Controls: Circle Pad = move | ABXY = shoot (Y left, A right, X up, B down)
+//           C-Stick (New 3DS) = shoot any direction | L/R (or ZL/ZR) = swing melee
+//           SELECT = start/restart | START = quit
+#include <3ds.h>
+#include <citro2d.h>
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#define TOP_W 400
+#define TOP_H 240
+#define MAX_BULLETS 96
+#define MAX_ZOMBIES 80
+#define MAX_PICKUPS 8
+
+#define PLAYER_SPEED 110.0f
+#define BULLET_SPEED 320.0f
+#define PI_F 3.14159265f
+
+#define MAG_SIZE 24            // one "magazine" = 24 trigger pulls
+#define TIMESTOP_SECONDS 10.0f
+#define CONFUSE_SECONDS 20.0f
+#define WEAPON_SECONDS 25.0f
+#define SWING_TIME 0.15f
+
+// ---------------------------------------------------------------- save data
+#define SAVE_PATH "sdmc:/3ds/zombiearcade.sav"
+#define SAVE_MAGIC 0x5A41524Bu
+#define NUM_SCORES 5
+#define NAME_CHARS 12
+#define NAME_LEN (NAME_CHARS * 3 + 1) // room for UTF-8 from the keyboard
+
+typedef struct { char name[NAME_LEN]; int score; } ScoreEntry;
+typedef struct {
+    u32 magic;
+    char lastName[NAME_LEN];
+    ScoreEntry entries[NUM_SCORES];
+} SaveData;
+
+static SaveData save;
+
+static void loadSave(void) {
+    memset(&save, 0, sizeof save);
+    FILE *f = fopen(SAVE_PATH, "rb");
+    if (f) {
+        SaveData tmp;
+        if (fread(&tmp, sizeof tmp, 1, f) == 1 && tmp.magic == SAVE_MAGIC) save = tmp;
+        fclose(f);
+    }
+    save.magic = SAVE_MAGIC;
+    save.lastName[NAME_LEN - 1] = 0;
+    for (int i = 0; i < NUM_SCORES; i++) {
+        save.entries[i].name[NAME_LEN - 1] = 0;
+        if (save.entries[i].score < 0) save.entries[i].score = 0;
+    }
+}
+
+static void writeSave(void) {
+    mkdir("sdmc:/3ds", 0777); // harmless if it already exists
+    FILE *f = fopen(SAVE_PATH, "wb");
+    if (f) { fwrite(&save, sizeof save, 1, f); fclose(f); }
+}
+
+static bool qualifies(int score) {
+    return score > 0 && score > save.entries[NUM_SCORES - 1].score;
+}
+
+// Returns the new rank (0 = best) or -1 if it didn't make the table.
+static int insertScore(const char *name, int score) {
+    int r = 0;
+    while (r < NUM_SCORES && score <= save.entries[r].score) r++;
+    if (r >= NUM_SCORES) return -1;
+    for (int i = NUM_SCORES - 1; i > r; i--) save.entries[i] = save.entries[i - 1];
+    save.entries[r].score = score;
+    snprintf(save.entries[r].name, NAME_LEN, "%s", name);
+    snprintf(save.lastName, NAME_LEN, "%s", name);
+    return r;
+}
+
+// Opens the system keyboard. Must be called outside C3D_FrameBegin/End.
+static void askName(char *out) {
+    SwkbdState kb;
+    swkbdInit(&kb, SWKBD_TYPE_NORMAL, 2, NAME_CHARS);
+    swkbdSetHintText(&kb, "New high score! Enter your name");
+    swkbdSetValidation(&kb, SWKBD_NOTEMPTY_NOTBLANK, 0, 0);
+    if (save.lastName[0]) swkbdSetInitialText(&kb, save.lastName);
+    out[0] = 0;
+    SwkbdButton btn = swkbdInputText(&kb, out, NAME_LEN);
+    if (btn != SWKBD_BUTTON_CONFIRM || !out[0])
+        snprintf(out, NAME_LEN, "%s", save.lastName[0] ? save.lastName : "PLAYER");
+}
+
+// ---------------------------------------------------------------- powerups
+// To add a powerup: add it to this enum (before PU_TIMESTOP so the rare-drop
+// reroll still works), then add one line to each of the four tables below.
+typedef enum {
+    PU_SPREAD, PU_RAPID, PU_BOMB, PU_SHIELD, PU_SPEED, PU_PIERCE, PU_FREEZE,
+    PU_DOUBLE, PU_FIRE, PU_MELEE, PU_TIMESTOP, PU_LIFE, PU_COUNT
+} PowerType;
+
+static const char *PU_NAME[PU_COUNT] = {
+    "SPREAD", "RAPID", "BOMB", "SHIELD", "SPEED", "PIERCE", "FREEZE",
+    "2X SCORE", "FIRE ROUNDS", "MELEE", "TIME STOP", "LIFE"
+};
+static const char *PU_LABEL[PU_COUNT] = { "S", "R", "B", "H", "V", "P", "F", "2", "^", "M", "T", "+" };
+static const char *PU_LEGEND[PU_COUNT] = {
+    "S  Spread shot", "R  Rapid fire", "B  Bomb", "H  Shield", "V  Speed up", "P  Pierce",
+    "F  Freeze", "2  Double score", "^  Fire rounds", "M  Melee weapon", "T  Time stop", "+  Extra life"
+};
+static const u8 PU_RGB[PU_COUNT][3] = {
+    {255, 160, 0}, {0, 220, 255}, {255, 60, 200}, {90, 140, 255}, {120, 255, 120}, {255, 255, 255},
+    {170, 230, 255}, {255, 220, 60}, {255, 110, 30}, {190, 190, 205}, {190, 120, 255}, {255, 80, 80}
+};
+
+static u32 puColor(int t, int a) { return C2D_Color32(PU_RGB[t][0], PU_RGB[t][1], PU_RGB[t][2], a); }
+// Timed powerups show a countdown; the rest are instant or ammo/weapon based.
+static bool isTimed(int t) {
+    return t != PU_BOMB && t != PU_SHIELD && t != PU_LIFE && t != PU_FIRE && t != PU_MELEE;
+}
+
+// ---------------------------------------------------------------- melee weapons
+typedef enum { W_NONE, W_KNIFE, W_SWORD, W_MACE, W_SHIELD, W_COUNT } Weapon;
+typedef struct {
+    const char *name;
+    float range, half, cooldown, knock; // reach (px), half-arc (rad), seconds, knockback (px)
+    int damage;
+    u8 rgb[3];
+} WeaponDef;
+
+// Add a weapon: new enum entry before W_COUNT + one row here.
+static const WeaponDef WEAPONS[W_COUNT] = {
+    { "",             0,    0.0f, 0.00f,  0, 0, {0, 0, 0} },
+    { "KNIFE",        22,   0.9f, 0.16f,  6, 1, {225, 225, 235} },  // fast, short
+    { "SWORD",        36,   1.1f, 0.35f, 10, 2, {180, 220, 255} },  // balanced
+    { "MACE",         30,   1.6f, 0.75f, 45, 4, {255, 150, 60} },   // slow, huge arc, big knockback
+    { "SWORD+SHIELD", 34,   0.9f, 0.40f, 12, 2, {120, 170, 255} },  // also blocks hits from the front
+};
+
+static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
+
+// ---------------------------------------------------------------- game types
+typedef enum { ST_TITLE, ST_PLAY, ST_NAME, ST_OVER } State;
+
+typedef struct { float x, y, vx, vy; bool active, pierce, fire; int hit[2]; } Bullet;
+typedef struct { float x, y; int hp; bool active; float wa, wt, burn, burnTick; } Zombie;
+typedef struct { float x, y, life; PowerType type; bool active; } Pickup;
+
+typedef struct {
+    State state;
+    float px, py, face, invuln, fireCd;
+    float timer[PU_COUNT];
+    float confuse;                  // zombies "lost" timer after a time stop
+    int fireAmmo;                   // fire rounds left
+    Weapon weapon;
+    float weaponT, swingT, swingCd;
+    bool shield;
+    int lives, score, combo, wave, toSpawn, newRank;
+    float spawnT, waveDelay;
+    Bullet bullets[MAX_BULLETS];
+    Zombie zombies[MAX_ZOMBIES];
+    Pickup pickups[MAX_PICKUPS];
+} Game;
+
+static Game g;
+static C2D_TextBuf textBuf;
+
+static float frand(void) { return rand() / (float)RAND_MAX; }
+static float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+static float dist2(float ax, float ay, float bx, float by) {
+    float dx = ax - bx, dy = ay - by;
+    return dx * dx + dy * dy;
+}
+static float angDiff(float a, float b) { // absolute difference between two angles
+    float d = a - b;
+    while (d > PI_F) d -= 2 * PI_F;
+    while (d < -PI_F) d += 2 * PI_F;
+    return fabsf(d);
+}
+
+static void resetGame(void) {
+    memset(&g, 0, sizeof g);
+    g.state = ST_PLAY;
+    g.px = TOP_W / 2.0f;
+    g.py = TOP_H / 2.0f;
+    g.lives = 3;
+    g.newRank = -1;
+    g.waveDelay = 1.0f;
+}
+
+static int multiplier(void) { return 1 + (g.combo / 10 > 9 ? 9 : g.combo / 10); }
+
+static void shoot(float angle) {
+    bool fire = g.fireAmmo > 0;
+    for (int i = 0; i < MAX_BULLETS; i++) {
+        if (!g.bullets[i].active) {
+            g.bullets[i] = (Bullet){ .x = g.px, .y = g.py,
+                .vx = cosf(angle) * BULLET_SPEED, .vy = sinf(angle) * BULLET_SPEED,
+                .active = true, .fire = fire, .pierce = fire || g.timer[PU_PIERCE] > 0,
+                .hit = { -1, -1 } };
+            return;
+        }
+    }
+}
+
+static bool spawnZombie(void) {
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        if (g.zombies[i].active) continue;
+        float x, y;
+        switch (rand() % 4) {
+            case 0:  x = -10;             y = frand() * TOP_H; break;
+            case 1:  x = TOP_W + 10;      y = frand() * TOP_H; break;
+            case 2:  x = frand() * TOP_W; y = -10;             break;
+            default: x = frand() * TOP_W; y = TOP_H + 10;      break;
+        }
+        g.zombies[i] = (Zombie){ x, y, 1 + g.wave / 5, true };
+        return true;
+    }
+    return false;
+}
+
+static PowerType randomPower(void) {
+    PowerType t = (PowerType)(rand() % PU_COUNT);
+    // Time Stop and Extra Life are rare: usually reroll into a common powerup.
+    if ((t == PU_LIFE || t == PU_TIMESTOP) && frand() > 0.4f) t = (PowerType)(rand() % PU_TIMESTOP);
+    return t;
+}
+
+static void dropPickup(float x, float y) {
+    for (int i = 0; i < MAX_PICKUPS; i++) {
+        if (!g.pickups[i].active) {
+            g.pickups[i] = (Pickup){ x, y, 8.0f, randomPower(), true };
+            return;
+        }
+    }
+}
+
+static void killZombie(Zombie *z, bool canDrop) {
+    z->active = false;
+    g.combo++;
+    g.score += 100 * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1);
+    if (canDrop && frand() < 0.08f) dropPickup(z->x, z->y);
+}
+
+static void endGame(void) {
+    g.state = qualifies(g.score) ? ST_NAME : ST_OVER;
+}
+
+static void recordScore(void) {
+    char name[NAME_LEN];
+    askName(name);
+    g.newRank = insertScore(name, g.score);
+    writeSave();
+    g.state = ST_OVER;
+}
+
+// One melee swing: hits every zombie inside the weapon's arc and reach.
+static void swingMelee(void) {
+    const WeaponDef *w = &WEAPONS[g.weapon];
+    g.swingT = SWING_TIME;
+    g.swingCd = w->cooldown;
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        Zombie *z = &g.zombies[i];
+        if (!z->active) continue;
+        float dx = z->x - g.px, dy = z->y - g.py;
+        float d = sqrtf(dx * dx + dy * dy);
+        if (d > w->range + 7.0f) continue;
+        if (d > 0.01f && angDiff(atan2f(dy, dx), g.face) > w->half) continue;
+        if (d > 0.01f) { z->x += dx / d * w->knock; z->y += dy / d * w->knock; }
+        z->hp -= w->damage;
+        if (z->hp <= 0) killZombie(z, true);
+    }
+}
+
+// ---------------------------------------------------------------- simulation
+static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
+    // movement (circle pad dy is up-positive, screen y is down-positive)
+    float speed = PLAYER_SPEED * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
+    float mx = cp.dx, my = -cp.dy;
+    if (fabsf(mx) < 15) mx = 0;
+    if (fabsf(my) < 15) my = 0;
+    g.px = clampf(g.px + mx / 156.0f * speed * dt, 8, TOP_W - 8);
+    g.py = clampf(g.py + my / 156.0f * speed * dt, 8, TOP_H - 8);
+
+    // aiming: ABXY first, then C-stick
+    float ax = 0, ay = 0;
+    if (held & KEY_A) ax += 1;
+    if (held & KEY_Y) ax -= 1;
+    if (held & KEY_B) ay += 1;
+    if (held & KEY_X) ay -= 1;
+    if (ax == 0 && ay == 0) {
+        float cx = cs.dx, cy = -cs.dy;
+        if (cx * cx + cy * cy > 40 * 40) { ax = cx; ay = cy; }
+    }
+
+    // facing (used by melee): aim direction wins, otherwise movement direction
+    if (ax != 0 || ay != 0) g.face = atan2f(ay, ax);
+    else if (mx != 0 || my != 0) g.face = atan2f(my, mx);
+
+    // gun
+    g.fireCd -= dt;
+    if ((ax != 0 || ay != 0) && g.fireCd <= 0) {
+        float a = atan2f(ay, ax);
+        shoot(a);
+        if (g.timer[PU_SPREAD] > 0) { shoot(a - 0.3f); shoot(a + 0.3f); }
+        if (g.fireAmmo > 0) g.fireAmmo--;
+        g.fireCd = g.timer[PU_RAPID] > 0 ? 0.08f : 0.18f;
+    }
+
+    // melee
+    if (g.swingT > 0) g.swingT -= dt;
+    if (g.swingCd > 0) g.swingCd -= dt;
+    if (g.weapon != W_NONE) {
+        g.weaponT -= dt;
+        if (g.weaponT <= 0) g.weapon = W_NONE;
+    }
+    if (g.weapon != W_NONE && (held & (KEY_L | KEY_R | KEY_ZL | KEY_ZR)) && g.swingCd <= 0) swingMelee();
+
+    // timers. When Time Stop runs out, the zombies lose track of the player.
+    bool wasStopped = g.timer[PU_TIMESTOP] > 0;
+    for (int t = 0; t < PU_COUNT; t++) if (g.timer[t] > 0) g.timer[t] -= dt;
+    if (wasStopped && g.timer[PU_TIMESTOP] <= 0) g.confuse = CONFUSE_SECONDS;
+    else if (!wasStopped && g.confuse > 0) g.confuse -= dt;
+    bool stopped = g.timer[PU_TIMESTOP] > 0;
+    if (g.invuln > 0) g.invuln -= dt;
+
+    // bullets (keep flying during a time stop, and zombies still take damage)
+    for (int i = 0; i < MAX_BULLETS; i++) {
+        Bullet *b = &g.bullets[i];
+        if (!b->active) continue;
+        b->x += b->vx * dt;
+        b->y += b->vy * dt;
+        if (b->x < -5 || b->x > TOP_W + 5 || b->y < -5 || b->y > TOP_H + 5) { b->active = false; continue; }
+        for (int j = 0; j < MAX_ZOMBIES; j++) {
+            Zombie *z = &g.zombies[j];
+            if (!z->active || dist2(b->x, b->y, z->x, z->y) > 9.0f * 9.0f) continue;
+            if (b->pierce) {
+                if (b->hit[0] == j || b->hit[1] == j) continue; // don't re-hit the same zombie
+                b->hit[1] = b->hit[0];
+                b->hit[0] = j;
+            } else {
+                b->active = false;
+            }
+            if (--z->hp <= 0) {
+                killZombie(z, true);
+            } else if (b->fire) {            // fire rounds set the target burning
+                if (z->burn <= 0) z->burnTick = 0.5f;
+                z->burn = 3.0f;
+            }
+            if (!b->pierce) break;
+        }
+    }
+
+    // zombies
+    float base = 28.0f + (g.wave < 20 ? g.wave : 20) * 3.0f;
+    float chase = g.timer[PU_FREEZE] > 0 ? 0.0f : base;
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        Zombie *z = &g.zombies[i];
+        if (!z->active) continue;
+        if (stopped) continue; // time stopped: frozen in place and harmless (but still damageable)
+
+        if (z->burn > 0) {
+            z->burn -= dt;
+            z->burnTick -= dt;
+            if (z->burnTick <= 0) {
+                z->burnTick += 0.5f;
+                if (--z->hp <= 0) { killZombie(z, true); continue; }
+            }
+        }
+
+        if (g.confuse > 0) {
+            // lost zombies shamble around randomly instead of hunting the player
+            z->wt -= dt;
+            if (z->wt <= 0) { z->wa = frand() * 2.0f * PI_F; z->wt = 0.6f + frand() * 1.2f; }
+            float ws = chase * 0.6f;
+            z->x = clampf(z->x + cosf(z->wa) * ws * dt, -10, TOP_W + 10);
+            z->y = clampf(z->y + sinf(z->wa) * ws * dt, -10, TOP_H + 10);
+        } else {
+            float cx = g.px - z->x, cy = g.py - z->y;
+            float cd = sqrtf(cx * cx + cy * cy);
+            if (cd > 0.01f) { z->x += cx / cd * chase * dt; z->y += cy / cd * chase * dt; }
+        }
+
+        float dx = g.px - z->x, dy = g.py - z->y;
+        float d = sqrtf(dx * dx + dy * dy);
+        if (g.invuln <= 0 && d < 12.0f) {
+            bool blocked = g.weapon == W_SHIELD && d > 0.01f &&
+                           angDiff(atan2f(-dy, -dx), g.face) < 1.2f; // zombie is in front of the shield
+            if (blocked) {
+                z->x -= dx / d * 22.0f; // shove it back, no damage
+                z->y -= dy / d * 22.0f;
+            } else if (g.shield) {
+                g.shield = false;
+                g.invuln = 1.0f;
+            } else {
+                g.lives--;
+                g.combo = 0;
+                g.invuln = 2.0f;
+                if (g.lives <= 0) { endGame(); return; }
+            }
+        }
+    }
+
+    // pickups
+    for (int i = 0; i < MAX_PICKUPS; i++) {
+        Pickup *p = &g.pickups[i];
+        if (!p->active) continue;
+        if (!stopped) p->life -= dt;
+        if (p->life <= 0) { p->active = false; continue; }
+        if (dist2(p->x, p->y, g.px, g.py) < 14.0f * 14.0f) {
+            p->active = false;
+            switch (p->type) {
+                case PU_BOMB:
+                    for (int j = 0; j < MAX_ZOMBIES; j++)
+                        if (g.zombies[j].active) killZombie(&g.zombies[j], false);
+                    break;
+                case PU_SHIELD: g.shield = true; break;
+                case PU_LIFE:
+                    if (g.lives < 5) g.lives++;
+                    else g.score += 500;
+                    break;
+                case PU_FIRE: g.fireAmmo = 2 * MAG_SIZE; break; // next two magazines
+                case PU_MELEE:
+                    g.weapon = (Weapon)(1 + rand() % (W_COUNT - 1));
+                    g.weaponT = WEAPON_SECONDS;
+                    break;
+                case PU_TIMESTOP: g.timer[PU_TIMESTOP] = TIMESTOP_SECONDS; break;
+                default:
+                    g.timer[p->type] = (p->type == PU_FREEZE) ? 5.0f : 10.0f;
+                    break;
+            }
+        }
+    }
+
+    // waves (spawning pauses while time is stopped)
+    if (!stopped) {
+        int alive = 0;
+        for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) alive++;
+        if (g.toSpawn > 0) {
+            g.spawnT -= dt;
+            if (g.spawnT <= 0 && spawnZombie()) {
+                g.toSpawn--;
+                float gap = 0.7f - g.wave * 0.03f;
+                g.spawnT = gap < 0.15f ? 0.15f : gap;
+            }
+        } else if (alive == 0) {
+            g.waveDelay -= dt;
+            if (g.waveDelay <= 0) {
+                g.wave++;
+                g.toSpawn = 6 + g.wave * 3;
+                g.waveDelay = 2.0f;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- drawing
+static void drawText(const char *s, float x, float y, float scale, u32 color) {
+    C2D_Text t;
+    C2D_TextParse(&t, textBuf, s);
+    C2D_TextOptimize(&t);
+    C2D_DrawText(&t, C2D_WithColor, x, y, 0.8f, scale, scale, color);
+}
+
+static void drawArena(void) {
+    bool stopped = g.timer[PU_TIMESTOP] > 0;
+    if (stopped) // purple wash over the background while time is stopped
+        C2D_DrawRectSolid(0, 0, 0.2f, TOP_W, TOP_H, C2D_Color32(110, 90, 170, 110));
+
+    for (int i = 0; i < MAX_PICKUPS; i++) {
+        Pickup *p = &g.pickups[i];
+        if (!p->active) continue;
+        if (p->life < 2.0f && ((int)(p->life * 8)) % 2) continue; // blink before expiry
+        C2D_DrawRectSolid(p->x - 7, p->y - 7, 0.3f, 14, 14, puColor(p->type, 255));
+        drawText(PU_LABEL[p->type], p->x - 4, p->y - 9, 0.5f, C2D_Color32(0, 0, 0, 255));
+    }
+    bool frozen = g.timer[PU_FREEZE] > 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        Zombie *z = &g.zombies[i];
+        if (!z->active) continue;
+        u32 col = C2D_Color32(70, 170, 70, 255);
+        if (g.confuse > 0) col = C2D_Color32(150, 170, 70, 255);       // lost: sickly yellow-green
+        if (frozen) col = C2D_Color32(140, 200, 255, 255);
+        if (stopped) col = C2D_Color32(130, 130, 150, 255);            // time-stopped: grey
+        if (z->burn > 0) col = ((int)(z->burn * 10)) % 2 ? C2D_Color32(255, 140, 30, 255)
+                                                         : C2D_Color32(200, 50, 20, 255);
+        C2D_DrawCircleSolid(z->x, z->y, 0.4f, 7, col);
+    }
+    for (int i = 0; i < MAX_BULLETS; i++) {
+        Bullet *b = &g.bullets[i];
+        if (!b->active) continue;
+        if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
+        else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
+                b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
+    }
+
+    // melee weapon: held in front of the player, plus a sweeping arc while swinging
+    if (g.weapon != W_NONE) {
+        const WeaponDef *w = &WEAPONS[g.weapon];
+        float dx = cosf(g.face), dy = sinf(g.face);
+        u32 wc = wColor(g.weapon, 255);
+        float tx = g.px + dx * w->range * 0.55f, ty = g.py + dy * w->range * 0.55f;
+        C2D_DrawLine(g.px + dx * 7, g.py + dy * 7, wc, tx, ty, wc, 2.0f, 0.55f);
+        if (g.weapon == W_MACE) C2D_DrawCircleSolid(tx, ty, 0.56f, 4.5f, wc);
+        if (g.weapon == W_SHIELD) C2D_DrawCircleSolid(g.px + dx * 11, g.py + dy * 11, 0.56f, 5.5f, wc);
+        if (g.swingT > 0) {
+            float prog = 1.0f - g.swingT / SWING_TIME;
+            for (int i = 0; i <= 7; i++) {
+                float f = i / 7.0f;
+                if (f > prog) break;
+                float a = g.face - w->half + 2.0f * w->half * f;
+                C2D_DrawCircleSolid(g.px + cosf(a) * w->range, g.py + sinf(a) * w->range, 0.58f, 2.5f, wc);
+            }
+        }
+    }
+
+    bool flash = g.invuln > 0 && ((int)(g.invuln * 10)) % 2;
+    if (g.shield) C2D_DrawCircleSolid(g.px, g.py, 0.48f, 12, C2D_Color32(90, 140, 255, 110));
+    if (!flash) C2D_DrawCircleSolid(g.px, g.py, 0.5f, 7, C2D_Color32(80, 140, 255, 255));
+}
+
+static void drawLeaderboard(void) {
+    char buf[64];
+    u32 gold = C2D_Color32(255, 210, 60, 255);
+    drawText("HIGH SCORES", 120, 18, 0.9f, gold);
+    for (int i = 0; i < NUM_SCORES; i++) {
+        float y = 66 + i * 28;
+        const ScoreEntry *e = &save.entries[i];
+        u32 col = (i == g.newRank) ? gold : C2D_Color32(235, 235, 235, 255);
+        if (e->score > 0) {
+            snprintf(buf, sizeof buf, "%d.  %s", i + 1, e->name);
+            drawText(buf, 50, y, 0.65f, col);
+            snprintf(buf, sizeof buf, "%d", e->score);
+            drawText(buf, 290, y, 0.65f, col);
+        } else {
+            snprintf(buf, sizeof buf, "%d.  ---", i + 1);
+            drawText(buf, 50, y, 0.65f, C2D_Color32(110, 110, 120, 255));
+        }
+    }
+}
+
+// Status lines on the bottom screen, laid out in two columns.
+static void hudLine(int *n, const char *s, u32 col) {
+    drawText(s, 12 + (*n % 2) * 150, 82 + (*n / 2) * 15, 0.42f, col);
+    (*n)++;
+}
+
+static void drawBottom(void) {
+    char buf[64];
+    u32 white = C2D_Color32(255, 255, 255, 255);
+    u32 grey = C2D_Color32(180, 180, 180, 255);
+
+    if (g.state == ST_TITLE) {
+        drawText("ZOMBIE ARCADE", 12, 6, 0.8f, white);
+        drawText("SELECT: start     START: quit", 12, 32, 0.45f, grey);
+        for (int t = 0; t < PU_COUNT; t++)
+            drawText(PU_LEGEND[t], 10 + (t / 6) * 160, 58 + (t % 6) * 20, 0.45f, puColor(t, 255));
+        drawText("M gives a random melee weapon: swing with L / R", 10, 186, 0.38f, grey);
+        drawText("T freezes time 10s, then zombies lose you for 20s", 10, 201, 0.38f, grey);
+        drawText("Pad: move  ABXY/C-Stick: shoot  L/R: melee", 10, 220, 0.38f, grey);
+        return;
+    }
+
+    if (g.state == ST_OVER) {
+        drawText("GAME OVER", 12, 12, 0.9f, C2D_Color32(255, 80, 80, 255));
+        snprintf(buf, sizeof buf, "SCORE  %d", g.score);
+        drawText(buf, 12, 50, 0.7f, white);
+        if (g.newRank >= 0) {
+            snprintf(buf, sizeof buf, "NEW HIGH SCORE!  Rank #%d", g.newRank + 1);
+            drawText(buf, 12, 82, 0.55f, C2D_Color32(255, 210, 60, 255));
+        }
+        drawText("Press SELECT to play again", 12, 200, 0.5f, grey);
+        return;
+    }
+
+    int best = save.entries[0].score > g.score ? save.entries[0].score : g.score;
+    snprintf(buf, sizeof buf, "SCORE  %d", g.score);                       drawText(buf, 12, 8, 0.7f, white);
+    snprintf(buf, sizeof buf, "LIVES %d    WAVE %d    COMBO x%d", g.lives, g.wave, multiplier());
+    drawText(buf, 12, 36, 0.5f, white);
+    snprintf(buf, sizeof buf, "BEST  %d", best);                           drawText(buf, 12, 56, 0.45f, grey);
+
+    int n = 0;
+    if (g.shield) hudLine(&n, "SHIELD ready", puColor(PU_SHIELD, 255));
+    for (int t = 0; t < PU_COUNT; t++) {
+        if (!isTimed(t) || g.timer[t] <= 0) continue;
+        snprintf(buf, sizeof buf, "%s  %ds", PU_NAME[t], (int)ceilf(g.timer[t]));
+        hudLine(&n, buf, puColor(t, 255));
+    }
+    if (g.confuse > 0) {
+        snprintf(buf, sizeof buf, "ZOMBIES LOST  %ds", (int)ceilf(g.confuse));
+        hudLine(&n, buf, puColor(PU_TIMESTOP, 255));
+    }
+    if (g.fireAmmo > 0) {
+        snprintf(buf, sizeof buf, "FIRE ROUNDS  %d", g.fireAmmo);
+        hudLine(&n, buf, puColor(PU_FIRE, 255));
+    }
+    if (g.weapon != W_NONE) {
+        snprintf(buf, sizeof buf, "%s  %ds", WEAPONS[g.weapon].name, (int)ceilf(g.weaponT));
+        hudLine(&n, buf, wColor(g.weapon, 255));
+    }
+    drawText("Pad: move  ABXY/C-Stick: shoot  L/R: melee", 10, 220, 0.38f, grey);
+}
+
+int main(void) {
+    gfxInitDefault();
+    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+    C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
+    C2D_Prepare();
+    C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+    C3D_RenderTarget *bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+    textBuf = C2D_TextBufNew(1024);
+    srand((unsigned)svcGetSystemTick());
+
+    // C-Stick is provided by IRRST on New 3DS. Old 3DS returns failure;
+    // keep ABXY shooting available there without reading an uninitialized handle.
+    bool cstickAvailable = R_SUCCEEDED(irrstInit());
+
+    loadSave();
+    resetGame();
+    g.state = ST_TITLE;
+
+    while (aptMainLoop()) {
+        hidScanInput();
+        u32 down = hidKeysDown(), held = hidKeysHeld();
+        if (down & KEY_START) break;
+
+        circlePosition cp, cs;
+        hidCircleRead(&cp);
+        memset(&cs, 0, sizeof cs);
+        if (cstickAvailable) {
+            irrstScanInput();
+            hidCstickRead(&cs);
+        }
+
+        if (g.state == ST_PLAY) {
+            update(1.0f / 60.0f, held, cp, cs);
+            if (g.state == ST_NAME) recordScore(); // keyboard runs here, between frames
+        } else if (down & KEY_SELECT) {
+            resetGame();
+        }
+
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        C2D_TextBufClear(textBuf);
+        C2D_TargetClear(top, C2D_Color32(25, 25, 35, 255));
+        C2D_SceneBegin(top);
+        if (g.state == ST_PLAY) drawArena();
+        else drawLeaderboard();
+        C2D_TargetClear(bot, C2D_Color32(15, 15, 20, 255));
+        C2D_SceneBegin(bot);
+        drawBottom();
+        C3D_FrameEnd(0);
+    }
+
+    if (cstickAvailable) irrstExit();
+    C2D_TextBufDelete(textBuf);
+    C2D_Fini();
+    C3D_Fini();
+    gfxExit();
+    return 0;
+}
