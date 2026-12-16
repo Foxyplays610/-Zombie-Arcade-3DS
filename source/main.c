@@ -290,7 +290,8 @@ static void swingMelee(void) {
         if (!z->active) continue;
         float dx = z->x - g.px, dy = z->y - g.py;
         float d = sqrtf(dx * dx + dy * dy);
-        // A melee swing hits reliably in close range, including enemies beside/behind the survivor.\n        if (d > w->range + 16.0f) continue;
+        // A melee swing hits reliably in close range, including enemies beside/behind the survivor.
+        if (d > w->range + 16.0f) continue;
         if (d > 0.01f) { z->x += dx / d * w->knock; z->y += dy / d * w->knock; }
         z->hp -= (w->damage + 1);
         if (z->hp <= 0) killZombie(z, true);
@@ -304,7 +305,10 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     float mx = cp.dx, my = -cp.dy;
     if (fabsf(mx) < 15) mx = 0;
     if (fabsf(my) < 15) my = 0;
-    float nextX = clampf(g.px + mx / 156.0f * speed * dt, 10, TOP_W - 10);\n    float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, TOP_H - 10);\n    if (!mapBlocked(nextX, g.py)) g.px = nextX;\n    if (!mapBlocked(g.px, nextY)) g.py = nextY;
+    float nextX = clampf(g.px + mx / 156.0f * speed * dt, 10, TOP_W - 10);
+    float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, TOP_H - 10);
+    if (!mapBlocked(nextX, g.py)) g.px = nextX;
+    if (!mapBlocked(g.px, nextY)) g.py = nextY;
 
     // aiming: ABXY first, then C-stick
     float ax = 0, ay = 0;
@@ -402,7 +406,12 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         } else {
             float cx = g.px - z->x, cy = g.py - z->y;
             float cd = sqrtf(cx * cx + cy * cy);
-            if (cd > 0.01f) {\n                float stepX = z->x + cx / cd * chase * dt;\n                float stepY = z->y + cy / cd * chase * dt;\n                if (!mapBlocked(stepX, z->y)) z->x = stepX;\n                if (!mapBlocked(z->x, stepY)) z->y = stepY;\n            }
+            if (cd > 0.01f) {
+                float stepX = z->x + cx / cd * chase * dt;
+                float stepY = z->y + cy / cd * chase * dt;
+                if (!mapBlocked(stepX, z->y)) z->x = stepX;
+                if (!mapBlocked(z->x, stepY)) z->y = stepY;
+            }
         }
 
         float dx = g.px - z->x, dy = g.py - z->y;
