@@ -234,10 +234,10 @@ static bool spawnZombie(void) {
         if (g.zombies[i].active) continue;
         float x, y;
         switch (rand() % 4) {
-            case 0:  x = -10;             y = frand() * TOP_H; break;
-            case 1:  x = TOP_W + 10;      y = frand() * TOP_H; break;
-            case 2:  x = frand() * TOP_W; y = -10;             break;
-            default: x = frand() * TOP_W; y = TOP_H + 10;      break;
+            case 0:  x = 22;              y = 22 + frand() * (TOP_H - 44); break;
+            case 1:  x = TOP_W - 22;     y = 22 + frand() * (TOP_H - 44); break;
+            case 2:  x = 22 + frand() * (TOP_W - 44); y = 22; break;
+            default: x = 22 + frand() * (TOP_W - 44); y = TOP_H - 22; break;
         }
         g.zombies[i] = (Zombie){ x, y, 3 + g.wave / 4, true };
         return true;
