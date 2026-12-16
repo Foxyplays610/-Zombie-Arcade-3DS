@@ -1,6 +1,6 @@
 #pragma once
 #include <stdbool.h>
-enum { SFX_SHOOT, SFX_MELEE, SFX_HURT, SFX_LEVEL, SFX_MENU, SFX_KILL };
+enum { SFX_SHOOT, SFX_MELEE, SFX_HURT, SFX_LEVEL, SFX_MENU, SFX_KILL, SFX_ZOMBIE_NORMAL, SFX_ZOMBIE_RUNNER, SFX_ZOMBIE_TANK, SFX_ZOMBIE_SPITTER, SFX_ZOMBIE_BRUTE };
 void audioInit(void);
 void audioFini(void);
 void audioSetEnabled(bool enabled);

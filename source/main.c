@@ -172,7 +172,7 @@ typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER } State;
 
 typedef enum { Z_NORMAL, Z_RUNNER, Z_TANK, Z_SPITTER } ZombieKind;
 typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int hit[2]; } Bullet;
-typedef struct { float x, y; int hp, maxHp; bool active; float wa, wt, burn, burnTick, spitCd; bool boss; ZombieKind kind; } Zombie;
+typedef struct { float x, y; int hp, maxHp; bool active; float wa, wt, burn, burnTick, spitCd, groanCd; bool boss; ZombieKind kind; } Zombie;
 typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
 
 typedef struct {
@@ -194,6 +194,8 @@ typedef struct {
 
 static Game g;
 static C2D_TextBuf textBuf;
+static float animClock = 0.0f;
+static bool playerMoving = false;
 
 static float frand(void) { return rand() / (float)RAND_MAX; }
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -260,7 +262,7 @@ static bool spawnZombie(void) {
         if (kind == Z_RUNNER) hp = hp > 2 ? hp - 1 : hp;
         if (kind == Z_TANK) hp *= 3;
         if (kind == Z_SPITTER) hp += 2;
-        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss, .kind=kind, .spitCd=1.0f + frand() * 1.5f };
+        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss, .kind=kind, .spitCd=1.0f + frand() * 1.5f, .groanCd=0.8f + frand() * 2.0f };
         return true;
     }
     return false;
@@ -333,11 +335,13 @@ static void swingMelee(void) {
 
 // ---------------------------------------------------------------- simulation
 static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
+    animClock += dt;
     // movement (circle pad dy is up-positive, screen y is down-positive)
     float speed = PLAYER_SPEED * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
     float mx = cp.dx, my = -cp.dy;
     if (fabsf(mx) < 15) mx = 0;
     if (fabsf(my) < 15) my = 0;
+    playerMoving = (mx != 0.0f || my != 0.0f);
     float nextX = clampf(g.px + mx / 156.0f * speed * dt, 10, TOP_W - 10);
     float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, TOP_H - 10);
     if (!mapBlocked(nextX, g.py)) g.px = nextX;
@@ -461,6 +465,12 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
         float dx = g.px - z->x, dy = g.py - z->y;
         float d = sqrtf(dx * dx + dy * dy);
+        z->groanCd -= dt;
+        if (z->groanCd <= 0.0f && d < 112.0f) {
+            int groan = z->boss ? SFX_ZOMBIE_BRUTE : z->kind == Z_RUNNER ? SFX_ZOMBIE_RUNNER : z->kind == Z_TANK ? SFX_ZOMBIE_TANK : z->kind == Z_SPITTER ? SFX_ZOMBIE_SPITTER : SFX_ZOMBIE_NORMAL;
+            audioPlaySfx(groan);
+            z->groanCd = 3.0f + frand() * 3.5f;
+        } else if (z->groanCd <= 0.0f) z->groanCd = 0.5f;
         if (z->kind == Z_SPITTER && d < 125.0f && d > 38.0f) {
             z->spitCd -= dt;
             if (z->spitCd <= 0) {
@@ -690,7 +700,15 @@ static void drawArena(void) {
         float body = z->boss ? 1.65f : z->kind == Z_TANK ? 1.30f : z->kind == Z_RUNNER ? 0.88f : 1.0f;
         int palette = z->boss ? 1 : z->kind == Z_TANK ? 2 : z->kind == Z_SPITTER ? 3 : 0;
         C2D_DrawRectSolid(z->x-8*body,z->y+7*body,0.36f,16*body,3*body,C2D_Color32(10,14,13,135));
-        drawPixelSprite(z->x,z->y-1.0f*body,0.39f,1.42f*body,ZOMBIE_PIXELS,12,palette);
+        float stride = animClock * (z->kind == Z_RUNNER ? 17.0f : z->kind == Z_TANK || z->boss ? 6.5f : 10.5f) + i * 0.73f;
+        float step = sinf(stride);
+        float bob = fabsf(sinf(stride)) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
+        drawPixelSprite(z->x,z->y-1.0f*body-bob,0.39f,1.42f*body,ZOMBIE_PIXELS,12,palette);
+        u32 limb = z->boss ? C2D_Color32(105,48,39,255) : z->kind == Z_RUNNER ? C2D_Color32(68,135,70,255) : z->kind == Z_TANK ? C2D_Color32(75,54,44,255) : C2D_Color32(48,105,57,255);
+        C2D_DrawRectSolid(z->x-7.0f*body,z->y+1.5f*body+step*1.5f,0.40f,3.0f*body,5.0f*body,limb);
+        C2D_DrawRectSolid(z->x+4.0f*body,z->y+1.5f*body-step*1.5f,0.40f,3.0f*body,5.0f*body,limb);
+        C2D_DrawRectSolid(z->x-4.5f*body,z->y+7.5f*body+step*1.2f,0.41f,3.0f*body,2.0f*body,limb);
+        C2D_DrawRectSolid(z->x+1.5f*body,z->y+7.5f*body-step*1.2f,0.41f,3.0f*body,2.0f*body,limb);
         if (z->kind == Z_SPITTER) {
             C2D_DrawRectSolid(z->x-2*body,z->y+2*body,0.43f,4*body,2*body,C2D_Color32(159,220,91,255));
         }
@@ -742,7 +760,14 @@ static void drawArena(void) {
     if (!flash) {
         // Survivor now uses a crisp, detailed 12x12 pixel-art ranger sprite.
         C2D_DrawRectSolid(g.px-9,g.py+8,0.47f,18,3,C2D_Color32(7,12,18,145));
-        drawPixelSprite(g.px,g.py-1,0.54f,1.55f,PLAYER_PIXELS,12,0);
+        float playerStride = playerMoving ? sinf(animClock * 13.0f) : 0.0f;
+        float playerBob = playerMoving ? fabsf(playerStride) * 1.4f : sinf(animClock * 2.0f) * 0.25f;
+        drawPixelSprite(g.px,g.py-1-playerBob,0.54f,1.55f,PLAYER_PIXELS,12,0);
+        u32 boot = C2D_Color32(32,39,45,255);
+        C2D_DrawRectSolid(g.px-5.5f+playerStride*2.0f,g.py+7.5f-playerBob,0.55f,4.0f,3.0f,boot);
+        C2D_DrawRectSolid(g.px+1.5f-playerStride*2.0f,g.py+7.5f-playerBob,0.55f,4.0f,3.0f,boot);
+        C2D_DrawRectSolid(g.px-9.0f,g.py-1.0f+playerBob*0.2f+playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
+        C2D_DrawRectSolid(g.px+6.0f,g.py-1.0f+playerBob*0.2f-playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
     }
 }
 
