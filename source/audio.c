@@ -66,11 +66,11 @@ void audioPlaySfx(int kind) {
  for(int n=0;n<SFX_CHANNELS;n++){int c=(int)((nextChannel+n)%SFX_CHANNELS);if(!ndspChnIsPlaying(c+1)){slot=c;break;}}
  if(slot<0){slot=(int)(nextChannel%SFX_CHANNELS);ndspChnReset(slot+1);ndspChnSetInterp(slot+1,NDSP_INTERP_LINEAR);ndspChnSetFormat(slot+1,NDSP_FORMAT_MONO_PCM16);}
  nextChannel=(unsigned int)(slot+1)%SFX_CHANNELS;
- memcpy(sfxData[slot],clip.samples,clip.count*sizeof(int16_t));
+ for(unsigned int n=0;n<clip.count;n++) sfxData[slot][n]=(int16_t)((float)clip.samples[n]*clip.gain);
  DSP_FlushDataCache(sfxData[slot],clip.count*sizeof(int16_t));
  memset(&sfxBuf[slot],0,sizeof sfxBuf[slot]);
  sfxBuf[slot].data_vaddr=sfxData[slot];sfxBuf[slot].nsamples=clip.count;
- ndspChnSetRate(slot+1,RATE*clip.pitch);ndspChnSetVolume(slot+1,clip.gain,clip.gain);
+ ndspChnSetRate(slot+1,RATE*clip.pitch);
  ndspChnSetPaused(slot+1,false);ndspChnWaveBufAdd(slot+1,&sfxBuf[slot]);
 }
 void audioFini(void) {
