@@ -15,21 +15,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install 3DS libraries
-        run: dkp-pacman -Syu --noconfirm --needed 3ds-dev
+      - name: Install 3DS libraries and build dependencies
+        run: |
+          dkp-pacman -Syu --noconfirm --needed 3ds-dev
+          apt-get update
+          apt-get install -y cmake git build-essential
 
-      - name: Build the game
-        run: make
+      - name: Build bannertool
+        run: |
+          git clone --depth 1 https://github.com/carstene1ns/3ds-bannertool.git /tmp/3ds-bannertool
+          cmake -S /tmp/3ds-bannertool -B /tmp/3ds-bannertool/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/3ds-bannertool/build --parallel 2
+          install -m 755 /tmp/3ds-bannertool/build/bannertool /usr/local/bin/bannertool
 
-      - name: Keep a copy of the build
+      - name: Check makerom
+        run: |
+          if ! command -v makerom >/dev/null 2>&1; then
+            git clone --depth 1 --recurse-submodules https://github.com/3DSGuy/Project_CTR.git /tmp/Project_CTR
+            make -C /tmp/Project_CTR/makerom deps
+            make -C /tmp/Project_CTR/makerom --jobs=2
+            install -m 755 /tmp/Project_CTR/makerom/bin/makerom /usr/local/bin/makerom
+          fi
+          command -v makerom
+          command -v bannertool
+
+      - name: Build 3DSX and installable CIA
+        run: |
+          make clean
+          make --jobs=2
+          test -s zombiearcade.3dsx
+          test -s zombiearcade.cia
+
+      - name: Keep build downloads
         uses: actions/upload-artifact@v4
         with:
-          name: zombiearcade
-          path: zombiearcade.3dsx
+          name: zombiearcade-homebrew-and-cia
+          path: |
+            zombiearcade.3dsx
+            zombiearcade.cia
 
-      - name: Publish a download link
+      - name: Publish downloads
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Zombie Arcade (latest build)
-          files: zombiearcade.3dsx
+          files: |
+            zombiearcade.3dsx
+            zombiearcade.cia
+          overwrite_files: true

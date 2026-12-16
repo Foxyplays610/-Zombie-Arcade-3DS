@@ -4,9 +4,12 @@ endif
 
 TARGET     := zombiearcade
 APP_TITLE  := Zombie Arcade
-APP_DESC   := Top-down arcade zombie shooter
-APP_AUTHOR := You
-ICON       := $(DEVKITPRO)/libctru/default_icon.png
+APP_DESC   := Survive the undead horde
+APP_AUTHOR := Foxyplays610
+ICON       := assets/icon.png
+BANNER_IMAGE := assets/banner.png
+BANNERTOOL ?= bannertool
+MAKEROM    ?= makerom
 
 CC      := $(DEVKITARM)/bin/arm-none-eabi-gcc
 ARCH    := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
@@ -19,7 +22,7 @@ LIBS    := -lcitro2d -lcitro3d -lctru -lm
 SRCS := $(wildcard source/*.c)
 OBJS := $(SRCS:.c=.o)
 
-all: $(TARGET).3dsx
+all: $(TARGET).3dsx $(TARGET).cia
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -27,13 +30,23 @@ all: $(TARGET).3dsx
 $(TARGET).elf: $(OBJS)
 	$(CC) $(LDFLAGS) $(OBJS) $(LIBS) -o $@
 
-$(TARGET).smdh:
+$(TARGET).smdh: assets/icon.png
 	$(DEVKITPRO)/tools/bin/smdhtool --create "$(APP_TITLE)" "$(APP_DESC)" "$(APP_AUTHOR)" $(ICON) $@
 
 $(TARGET).3dsx: $(TARGET).elf $(TARGET).smdh
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=$(TARGET).smdh
 
+build:
+	mkdir -p build
+
+$(TARGET).cia: $(TARGET).elf assets/icon.png $(BANNER_IMAGE) packaging/zombiearcade.rsf | build
+	python3 -c 'import wave; w=wave.open("build/silence.wav","wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050); w.writeframes(b"\\x00\\x00"*22050*2); w.close()'
+	$(BANNERTOOL) makebanner -i $(BANNER_IMAGE) -a build/silence.wav -o build/banner.bnr
+	$(BANNERTOOL) makesmdh -s "$(APP_TITLE)" -l "$(APP_DESC)" -p "$(APP_AUTHOR)" -i $(ICON) -o build/icon.icn
+	$(MAKEROM) -f cia -o $@ -DAPP_ENCRYPTED=false -target t -exefslogo -elf $(TARGET).elf -rsf packaging/zombiearcade.rsf -icon build/icon.icn -banner build/banner.bnr
+
 clean:
-	rm -f $(OBJS) $(TARGET).elf $(TARGET).smdh $(TARGET).3dsx
+	rm -f $(OBJS) $(TARGET).elf $(TARGET).smdh $(TARGET).3dsx $(TARGET).cia
+	rm -rf build
 
 .PHONY: all clean
