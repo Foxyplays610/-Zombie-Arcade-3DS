@@ -714,7 +714,7 @@ static void drawBottom(void) {
 
     if (g.state == ST_TITLE) {
         drawText("ZOMBIE ARCADE", 12, 6, 0.9f, C2D_Color32(80,220,255,255));
-        const char *items[4]={"START ARCADE",survivalMode?"SURVIVAL: ON":"SURVIVAL MODE","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF"};
+        const char *items[4]={"START GAME",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF"};
         for(int i=0;i<4;i++) drawText(items[i],20,34+i*23,0.58f,i==menuSelection?C2D_Color32(255,210,70,255):white);
         drawText(LEVEL_NAMES[selectedLevel],205,80,0.44f,C2D_Color32(100,220,255,255));
         drawText("D-PAD: SELECT   A: CONFIRM",12,137,0.45f,grey);
