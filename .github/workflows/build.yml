@@ -10,26 +10,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
+    container: mirror.gcr.io/devkitpro/devkitarm:latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install devkitPro 3DS toolchain
+      - name: Install 3DS libraries and build dependencies
         run: |
-          sudo ln -sf /proc/self/mounts /etc/mtab
-          curl -fsSL https://apt.devkitpro.org/install-devkitpro-pacman -o /tmp/install-devkitpro-pacman
-          chmod +x /tmp/install-devkitpro-pacman
-          sudo /tmp/install-devkitpro-pacman
-          sudo dkp-pacman -Syu --noconfirm --needed 3ds-dev
-          echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
-          echo "DEVKITARM=/opt/devkitpro/devkitARM" >> "$GITHUB_ENV"
-          echo "/opt/devkitpro/tools/bin" >> "$GITHUB_PATH"
-          echo "/opt/devkitpro/devkitARM/bin" >> "$GITHUB_PATH"
-
-      - name: Install native packaging build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake git build-essential python3
+          dkp-pacman -Syu --noconfirm --needed 3ds-dev
+          apt-get update
+          apt-get install -y git build-essential
 
       - name: Build bannertool
         run: |
