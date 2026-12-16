@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "audio.h"
 
 #define TOP_W 400
 #define TOP_H 240
@@ -29,24 +30,19 @@
 #define MAP_COLS 20
 #define MAP_ROWS 12
 #define TILE_SIZE 20
-static const char *ARENA[MAP_ROWS] = {
-    "####################",
-    "#..................#",
-    "#..CC..............#",
-    "#..CC....##........#",
-    "#........##....CC..#",
-    "#..............CC..#",
-    "#..CC..............#",
-    "#..CC....##........#",
-    "#........##........#",
-    "#..............CC..#",
-    "#..................#",
-    "####################"
+static const char *MAPS[3][MAP_ROWS] = {
+{"####################","#..................#","#..CC..............#","#..CC....##........#","#........##....CC..#","#..............CC..#","#..CC..............#","#..CC....##........#","#........##........#","#..............CC..#","#..................#","####################"},
+{"####################","#....CC............#","#....CC............#","#...........###....#","#...........###....#","#..................#","#..###.............#","#..###.............#","#..............CC..#","#..............CC..#","#..................#","####################"},
+{"####################","#..................#","#.####.............#","#....#.............#","#....#....CC.......#","#....#....CC.......#","#.........####.....#","#.........#........#","#.........#....CC..#","#.........#....CC..#","#..................#","####################"}
 };
+static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
+static bool soundEnabled=true;
+static const char *LEVEL_NAMES[3]={"THE OUTSKIRTS","ABANDONED YARD","DEAD ZONE"};
 static bool mapBlocked(float x, float y) {
     int col = (int)(x / TILE_SIZE), row = (int)(y / TILE_SIZE);
     if (col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS) return true;
-    return ARENA[row][col] == '#' || ARENA[row][col] == 'C';
+    char tile=MAPS[currentMap][row][col];
+    return tile == '#' || tile == 'C';
 }
 
 
@@ -166,7 +162,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_NAME, ST_OVER } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER } State;
 
 typedef struct { float x, y, vx, vy; bool active, pierce, fire; int hit[2]; } Bullet;
 typedef struct { float x, y; int hp; bool active; float wa, wt, burn, burnTick; } Zombie;
@@ -181,7 +177,7 @@ typedef struct {
     Weapon weapon;
     float weaponT, swingT, swingCd;
     bool shield;
-    int lives, score, combo, wave, toSpawn, newRank;
+    int lives, score, combo, wave, toSpawn, newRank, level;
     float spawnT, waveDelay;
     Bullet bullets[MAX_BULLETS];
     Zombie zombies[MAX_ZOMBIES];
@@ -207,6 +203,8 @@ static float angDiff(float a, float b) { // absolute difference between two angl
 static void resetGame(void) {
     memset(&g, 0, sizeof g);
     g.state = ST_PLAY;
+    g.level = selectedLevel;
+    currentMap = selectedLevel;
     g.px = TOP_W / 2.0f;
     g.py = TOP_H / 2.0f;
     g.lives = 3;
@@ -217,6 +215,7 @@ static void resetGame(void) {
 static int multiplier(void) { return 1 + (g.combo / 10 > 9 ? 9 : g.combo / 10); }
 
 static void shoot(float angle) {
+    audioPlaySfx(SFX_SHOOT);
     bool fire = g.fireAmmo > 0;
     for (int i = 0; i < MAX_BULLETS; i++) {
         if (!g.bullets[i].active) {
@@ -239,7 +238,7 @@ static bool spawnZombie(void) {
             case 2:  x = 22 + frand() * (TOP_W - 44); y = 22; break;
             default: x = 22 + frand() * (TOP_W - 44); y = TOP_H - 22; break;
         }
-        g.zombies[i] = (Zombie){ x, y, 3 + g.wave / 4, true };
+        g.zombies[i] = (Zombie){ x, y, 3 + g.wave / 4 + g.level * 2, true };
         return true;
     }
     return false;
@@ -265,6 +264,7 @@ static void killZombie(Zombie *z, bool canDrop) {
     z->active = false;
     g.combo++;
     g.score += 100 * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1);
+    audioPlaySfx(SFX_KILL);
     if (canDrop && frand() < 0.08f) dropPickup(z->x, z->y);
 }
 
@@ -282,6 +282,7 @@ static void recordScore(void) {
 
 // One melee swing: hits every zombie inside the weapon's arc and reach.
 static void swingMelee(void) {
+    audioPlaySfx(SFX_MELEE);
     const WeaponDef *w = &WEAPONS[g.weapon];
     g.swingT = SWING_TIME;
     g.swingCd = w->cooldown;
@@ -380,7 +381,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     }
 
     // zombies
-    float base = 28.0f + (g.wave < 20 ? g.wave : 20) * 3.0f;
+    float base = 28.0f + (g.wave < 20 ? g.wave : 20) * 3.0f + g.level * 5.0f;
     float chase = g.timer[PU_FREEZE] > 0 ? 0.0f : base;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
@@ -427,6 +428,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 g.invuln = 1.0f;
             } else {
                 g.lives--;
+                audioPlaySfx(SFX_HURT);
                 g.combo = 0;
                 g.invuln = 2.0f;
                 if (g.lives <= 0) { endGame(); return; }
@@ -480,7 +482,8 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             g.waveDelay -= dt;
             if (g.waveDelay <= 0) {
                 g.wave++;
-                g.toSpawn = 6 + g.wave * 3;
+                g.toSpawn = 6 + g.wave * 3 + g.level * 2;
+                if (g.wave % 5 == 0 && g.level < 2) { g.level++; currentMap=g.level; audioPlaySfx(SFX_LEVEL); }
                 g.waveDelay = 2.0f;
             }
         }
@@ -499,7 +502,7 @@ static void drawArena(void) {
     bool stopped = g.timer[PU_TIMESTOP] > 0;
     // Top-down concrete arena: tiled floor, perimeter walls and crate cover.
     for (int row = 0; row < MAP_ROWS; row++) for (int col = 0; col < MAP_COLS; col++) {
-        char tile = ARENA[row][col];
+        char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
         if (tile == '#') {
             C2D_DrawRectSolid(x, y, 0.1f, TILE_SIZE, TILE_SIZE, C2D_Color32(52, 58, 67, 255));
@@ -620,13 +623,22 @@ static void drawBottom(void) {
     u32 grey = C2D_Color32(180, 180, 180, 255);
 
     if (g.state == ST_TITLE) {
-        drawText("ZOMBIE ARCADE", 12, 6, 0.8f, white);
-        drawText("SELECT: start     START: quit", 12, 32, 0.45f, grey);
-        for (int t = 0; t < PU_COUNT; t++)
-            drawText(PU_LEGEND[t], 10 + (t / 6) * 160, 58 + (t % 6) * 20, 0.45f, puColor(t, 255));
-        drawText("M gives a random melee weapon: swing with L / R", 10, 186, 0.38f, grey);
-        drawText("T freezes time 10s, then zombies lose you for 20s", 10, 201, 0.38f, grey);
-        drawText("Pad: move  ABXY/C-Stick: shoot  L/R: melee", 10, 220, 0.38f, grey);
+        drawText("ZOMBIE ARCADE", 12, 6, 0.9f, C2D_Color32(80,220,255,255));
+        const char *items[3]={"START GAME","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF"};
+        for(int i=0;i<3;i++) drawText(items[i],20,38+i*25,0.62f,i==menuSelection?C2D_Color32(255,210,70,255):white);
+        drawText(LEVEL_NAMES[selectedLevel],190,63,0.48f,C2D_Color32(100,220,255,255));
+        drawText("D-PAD: SELECT   A: CONFIRM",12,130,0.45f,grey);
+        drawText("CIRCLE PAD: MOVE   ABXY: SHOOT",12,154,0.42f,grey);
+        drawText("L/R: MELEE   START: PAUSE",12,174,0.42f,grey);
+        drawText("SURVIVE THE HORDE.",12,211,0.52f,C2D_Color32(255,90,80,255));
+        return;
+    }
+    if (g.state == ST_PAUSE) {
+        drawText("PAUSED",12,8,0.9f,C2D_Color32(255,210,70,255));
+        const char *items[4]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF","MAIN MENU"};
+        for(int i=0;i<4;i++) drawText(items[i],20,48+i*28,0.62f,i==pauseSelection?C2D_Color32(80,220,255,255):white);
+        drawText("D-PAD: SELECT   A: CONFIRM",12,190,0.45f,grey);
+        drawText("START: RESUME",12,214,0.42f,grey);
         return;
     }
 
@@ -685,6 +697,8 @@ int main(void) {
     bool cstickAvailable = R_SUCCEEDED(irrstInit());
 
     loadSave();
+    audioInit();
+    audioSetEnabled(soundEnabled);
     resetGame();
     g.state = ST_TITLE;
 
@@ -702,24 +716,50 @@ int main(void) {
         }
 
         if (g.state == ST_PLAY) {
-            update(1.0f / 60.0f, held, cp, cs);
-            if (g.state == ST_NAME) recordScore(); // keyboard runs here, between frames
-        } else if (down & KEY_SELECT) {
-            resetGame();
-        }
+            if(down & KEY_START){g.state=ST_PAUSE;pauseSelection=0;audioPlaySfx(SFX_MENU);}
+            else {update(1.0f/60.0f,held,cp,cs);if(g.state==ST_NAME)recordScore();}
+        } else if(g.state==ST_TITLE) {
+            if(down&KEY_DUP)menuSelection=(menuSelection+2)%3;
+            if(down&KEY_DDOWN)menuSelection=(menuSelection+1)%3;
+            if(down&KEY_A){
+                if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU);}
+                else if(menuSelection==1){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU);}
+                else {soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
+            }
+        } else if(g.state==ST_PAUSE) {
+            if(down&KEY_START)g.state=ST_PLAY;
+            if(down&KEY_DUP)pauseSelection=(pauseSelection+3)%4;
+            if(down&KEY_DDOWN)pauseSelection=(pauseSelection+1)%4;
+            if(down&KEY_A){
+                if(pauseSelection==0)g.state=ST_PLAY;
+                else if(pauseSelection==1)resetGame();
+                else if(pauseSelection==2){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
+                else g.state=ST_TITLE;
+                audioPlaySfx(SFX_MENU);
+            }
+        } else if((down&KEY_A)||(down&KEY_SELECT)) resetGame();
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         C2D_TextBufClear(textBuf);
         C2D_TargetClear(top, C2D_Color32(25, 25, 35, 255));
         C2D_SceneBegin(top);
-        if (g.state == ST_PLAY) drawArena();
-        else drawLeaderboard();
+        if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
+        else if(g.state==ST_OVER)drawLeaderboard();
+        else {
+            C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
+            C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
+            drawText("ZOMBIE",72,46,1.5f,C2D_Color32(90,220,245,255));
+            drawText("ARCADE",102,94,1.5f,C2D_Color32(255,85,75,255));
+            drawText("3DS SURVIVAL",120,145,0.55f,C2D_Color32(230,230,230,255));
+            for(int i=0;i<5;i++)C2D_DrawCircleSolid(45+i*75,205,0.3f,5,C2D_Color32(80+i*22,160,75,255));
+        }
         C2D_TargetClear(bot, C2D_Color32(15, 15, 20, 255));
         C2D_SceneBegin(bot);
         drawBottom();
         C3D_FrameEnd(0);
     }
 
+    audioFini();
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);
     C2D_Fini();
