@@ -10,22 +10,33 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    container: devkitpro/devkitarm:latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install 3DS libraries and build dependencies
+      - name: Install devkitPro 3DS toolchain
         run: |
-          dkp-pacman -Syu --noconfirm --needed 3ds-dev
-          pacman -Syu --noconfirm --needed cmake git base-devel python
+          sudo ln -sf /proc/self/mounts /etc/mtab
+          curl -fsSL https://apt.devkitpro.org/install-devkitpro-pacman -o /tmp/install-devkitpro-pacman
+          chmod +x /tmp/install-devkitpro-pacman
+          sudo /tmp/install-devkitpro-pacman
+          sudo dkp-pacman -Syu --noconfirm --needed 3ds-dev
+          echo "DEVKITPRO=/opt/devkitpro" >> "$GITHUB_ENV"
+          echo "DEVKITARM=/opt/devkitpro/devkitARM" >> "$GITHUB_ENV"
+          echo "/opt/devkitpro/tools/bin" >> "$GITHUB_PATH"
+          echo "/opt/devkitpro/devkitARM/bin" >> "$GITHUB_PATH"
+
+      - name: Install native packaging build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake git build-essential python3
 
       - name: Build bannertool
         run: |
           git clone --depth 1 https://github.com/carstene1ns/3ds-bannertool.git /tmp/3ds-bannertool
           cmake -S /tmp/3ds-bannertool -B /tmp/3ds-bannertool/build -DCMAKE_BUILD_TYPE=Release
           cmake --build /tmp/3ds-bannertool/build --parallel 2
-          install -m 755 /tmp/3ds-bannertool/build/bannertool /usr/local/bin/bannertool
+          sudo install -m 755 /tmp/3ds-bannertool/build/bannertool /usr/local/bin/bannertool
 
       - name: Check makerom
         run: |
@@ -33,7 +44,7 @@ jobs:
             git clone --depth 1 --recurse-submodules https://github.com/3DSGuy/Project_CTR.git /tmp/Project_CTR
             make -C /tmp/Project_CTR/makerom deps
             make -C /tmp/Project_CTR/makerom --jobs=2
-            install -m 755 /tmp/Project_CTR/makerom/bin/makerom /usr/local/bin/makerom
+            sudo install -m 755 /tmp/Project_CTR/makerom/bin/makerom /usr/local/bin/makerom
           fi
           command -v makerom
           command -v bannertool
