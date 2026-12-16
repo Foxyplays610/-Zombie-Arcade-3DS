@@ -565,23 +565,88 @@ static void drawText(const char *s, float x, float y, float scale, u32 color) {
     C2D_DrawText(&t, C2D_WithColor, x, y, 0.8f, scale, scale, color);
 }
 
+
+// ---------------------------------------------------------------- pixel-art renderer
+// Tiny hand-authored pixel sprites keep the visual style crisp and inexpensive
+// on both Old and New 3DS. Each character is one square pixel.
+static const char *PLAYER_PIXELS[12] = {
+    "....DDDD....", "...DCCCCD...", "..DCCWWCCD..", "..DCCVVCCD..",
+    "..DBBBBBBD..", ".DBBBBBBBBD.", ".DBBKKBBBKD.", ".DBBKKBBBKD.",
+    "..DBBBBBBD..", "...DK..KD...", "...DK..KD...", "....DDDD...."
+};
+static const char *ZOMBIE_PIXELS[12] = {
+    "....DDDD....", "...DGGGGD...", "..DGGGGGGD..", "..DGRGGRGD..",
+    "..DGGOGGGD..", "..DGGGGGGD..", ".DBGGGGGGBD.", ".DBBGGGBBBD.",
+    "..DDBBBBDD..", "...DK..KD...", "...DK..KD...", "....DDDD...."
+};
+static void drawPixelSprite(float cx, float cy, float z, float scale,
+                            const char **pixels, int height, int palette) {
+    int width = 12;
+    float left = cx - (width * scale) * 0.5f;
+    float top = cy - (height * scale) * 0.5f;
+    for (int py = 0; py < height; py++) {
+        for (int px = 0; px < width; px++) {
+            char p = pixels[py][px];
+            if (p == '.') continue;
+            u32 color = C2D_Color32(0,0,0,0);
+            switch (p) {
+                case 'D': color = C2D_Color32(22, 29, 31, 255); break;
+                case 'K': color = C2D_Color32(39, 43, 48, 255); break;
+                case 'B': color = palette == 1 ? C2D_Color32(83, 57, 48, 255) :
+                                  palette == 2 ? C2D_Color32(67, 49, 43, 255) :
+                                  C2D_Color32(43, 76, 91, 255); break;
+                case 'C': color = C2D_Color32(45, 114, 157, 255); break;
+                case 'W': color = C2D_Color32(143, 220, 239, 255); break;
+                case 'V': color = C2D_Color32(80, 226, 255, 255); break;
+                case 'S': color = C2D_Color32(195, 151, 116, 255); break;
+                case 'G':
+                    color = palette == 1 ? C2D_Color32(116, 91, 66, 255) :
+                            palette == 2 ? C2D_Color32(116, 163, 76, 255) :
+                            C2D_Color32(77, 151, 89, 255); break;
+                case 'R': color = C2D_Color32(255, 72, 57, 255); break;
+                case 'O': color = C2D_Color32(48, 31, 29, 255); break;
+            }
+            C2D_DrawRectSolid(left + px * scale, top + py * scale, z,
+                              scale, scale, color);
+        }
+    }
+}
+static void drawPixelCrate(float x, float y) {
+    C2D_DrawRectSolid(x+1,y+2,0.18f,18,17,C2D_Color32(42,29,24,255));
+    C2D_DrawRectSolid(x+2,y+1,0.19f,16,16,C2D_Color32(119,79,47,255));
+    C2D_DrawRectSolid(x+4,y+3,0.20f,12,3,C2D_Color32(177,126,72,255));
+    C2D_DrawRectSolid(x+4,y+14,0.20f,12,2,C2D_Color32(75,48,32,255));
+    C2D_DrawLine(x+3,y+3,C2D_Color32(65,42,29,255),x+17,y+17,C2D_Color32(65,42,29,255),1.4f,0.21f);
+    C2D_DrawLine(x+17,y+3,C2D_Color32(65,42,29,255),x+3,y+17,C2D_Color32(65,42,29,255),1.4f,0.21f);
+    C2D_DrawRectSolid(x+2,y+2,0.22f,2,2,C2D_Color32(211,168,105,255));
+    C2D_DrawRectSolid(x+16,y+2,0.22f,2,2,C2D_Color32(211,168,105,255));
+    C2D_DrawRectSolid(x+2,y+16,0.22f,2,2,C2D_Color32(211,168,105,255));
+    C2D_DrawRectSolid(x+16,y+16,0.22f,2,2,C2D_Color32(211,168,105,255));
+}
+
 static void drawArena(void) {
     bool stopped = g.timer[PU_TIMESTOP] > 0;
-    // Top-down concrete arena: tiled floor, perimeter walls and crate cover.
+    // Pixel-art industrial floor: concrete seams, grit, wall caps and timber crates.
     for (int row = 0; row < MAP_ROWS; row++) for (int col = 0; col < MAP_COLS; col++) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
         if (tile == '#') {
-            C2D_DrawRectSolid(x, y, 0.1f, TILE_SIZE, TILE_SIZE, C2D_Color32(52, 58, 67, 255));
-            C2D_DrawRectSolid(x + 1, y + 1, 0.12f, TILE_SIZE - 2, 3, C2D_Color32(91, 101, 112, 255));
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(39,48,57,255));
+            C2D_DrawRectSolid(x+1,y+1,0.12f,18,3,C2D_Color32(92,111,119,255));
+            C2D_DrawRectSolid(x+1,y+5,0.12f,18,13,C2D_Color32(57,68,73,255));
+            C2D_DrawRectSolid(x+3,y+18,0.13f,14,1,C2D_Color32(25,34,39,255));
+            if (((row*7+col*3)%5)==0)
+                C2D_DrawRectSolid(x+5,y+9,0.14f,5,2,C2D_Color32(112,119,112,255));
         } else {
-            u8 shade = ((row + col) & 1) ? 37 : 43;
-            C2D_DrawRectSolid(x, y, 0.1f, TILE_SIZE, TILE_SIZE, C2D_Color32(shade, shade + 5, shade + 7, 255));
-            if (tile == 'C') {
-                C2D_DrawRectSolid(x + 2, y + 2, 0.18f, 16, 16, C2D_Color32(112, 75, 43, 255));
-                C2D_DrawRectSolid(x + 4, y + 4, 0.19f, 12, 3, C2D_Color32(166, 119, 72, 255));
-                C2D_DrawLine(x + 3, y + 3, C2D_Color32(65, 43, 30, 255), x + 17, y + 17, C2D_Color32(65, 43, 30, 255), 1.5f, 0.2f);
+            u8 shade = ((row+col)&1) ? 43 : 49;
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(shade,shade+7,shade+8,255));
+            C2D_DrawRectSolid(x,y+19,0.12f,20,1,C2D_Color32(28,40,45,255));
+            C2D_DrawRectSolid(x+19,y,0.12f,1,20,C2D_Color32(28,40,45,255));
+            if (((row*11+col*5)%7)==0) {
+                C2D_DrawRectSolid(x+4,y+6,0.13f,2,1,C2D_Color32(82,91,87,255));
+                C2D_DrawRectSolid(x+7,y+7,0.13f,1,2,C2D_Color32(82,91,87,255));
             }
+            if (tile=='C') drawPixelCrate(x,y);
         }
     }
     if (stopped)
@@ -601,8 +666,15 @@ static void drawArena(void) {
         if (!p->active) continue;
         if (p->life < 2.0f && ((int)(p->life * 8)) % 2) continue;
         u32 pc = p->rareWeapon ? C2D_Color32(255,205,60,255) : puColor(p->type,255);
-        C2D_DrawRectSolid(p->x - 7, p->y - 7, 0.3f, 14, 14, pc);
-        drawText(p->rareWeapon ? "W" : PU_LABEL[p->type], p->x - 4, p->y - 9, 0.5f, C2D_Color32(0,0,0,255));
+        C2D_DrawRectSolid(p->x-7,p->y-5,0.30f,14,11,C2D_Color32(24,29,31,255));
+        C2D_DrawRectSolid(p->x-6,p->y-6,0.31f,12,11,pc);
+        C2D_DrawRectSolid(p->x-4,p->y-4,0.32f,8,2,C2D_Color32(255,255,255,210));
+        C2D_DrawRectSolid(p->x-2,p->y-3,0.33f,4,7,C2D_Color32(28,35,39,255));
+        C2D_DrawRectSolid(p->x-4,p->y-1,0.34f,8,3,C2D_Color32(28,35,39,255));
+        if (p->rareWeapon) {
+            C2D_DrawRectSolid(p->x-1,p->y-9,0.35f,2,7,C2D_Color32(255,240,160,255));
+            C2D_DrawRectSolid(p->x-4,p->y-8,0.35f,8,2,C2D_Color32(255,240,160,255));
+        }
     }
     bool frozen = g.timer[PU_FREEZE] > 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
@@ -614,15 +686,14 @@ static void drawArena(void) {
         if (stopped) col = C2D_Color32(130, 130, 150, 255);            // time-stopped: grey
         if (z->burn > 0) col = ((int)(z->burn * 10)) % 2 ? C2D_Color32(255, 140, 30, 255)
                                                          : C2D_Color32(200, 50, 20, 255);
-        // Layered zombie sprite with ragged arms and glowing eyes.
-        float body = z->boss ? 1.65f : z->kind == Z_TANK ? 1.3f : z->kind == Z_RUNNER ? 0.82f : 1.0f;
-        C2D_DrawCircleSolid(z->x + 1, z->y + 2, 0.32f, 8 * body, C2D_Color32(8, 12, 10, 120));
-        C2D_DrawRectSolid(z->x - 5 * body, z->y - 3 * body, 0.38f, 10 * body, 11 * body, col);
-        C2D_DrawRectSolid(z->x - 8 * body, z->y - 2 * body, 0.39f, 4 * body, 8 * body, C2D_Color32(55, 125, 55, 255));
-        C2D_DrawRectSolid(z->x + 4 * body, z->y - 2 * body, 0.39f, 4 * body, 8 * body, C2D_Color32(55, 125, 55, 255));
-        C2D_DrawCircleSolid(z->x, z->y - 5 * body, 0.4f, 5.5f * body, col);
-        C2D_DrawCircleSolid(z->x - 2 * body, z->y - 6 * body, 0.42f, 1.0f * body, C2D_Color32(255, 55, 45, 255));
-        C2D_DrawCircleSolid(z->x + 2 * body, z->y - 6 * body, 0.42f, 1.0f * body, C2D_Color32(255, 55, 45, 255));
+        // 12x12 pixel sprite; silhouettes and palette distinguish each infected class.
+        float body = z->boss ? 1.65f : z->kind == Z_TANK ? 1.30f : z->kind == Z_RUNNER ? 0.88f : 1.0f;
+        int palette = z->boss ? 1 : z->kind == Z_TANK ? 2 : z->kind == Z_SPITTER ? 3 : 0;
+        C2D_DrawRectSolid(z->x-8*body,z->y+7*body,0.36f,16*body,3*body,C2D_Color32(10,14,13,135));
+        drawPixelSprite(z->x,z->y-1.0f*body,0.39f,1.42f*body,ZOMBIE_PIXELS,12,palette);
+        if (z->kind == Z_SPITTER) {
+            C2D_DrawRectSolid(z->x-2*body,z->y+2*body,0.43f,4*body,2*body,C2D_Color32(159,220,91,255));
+        }
         if (!z->boss) {
             for (int hp = 0; hp < z->hp && hp < 8; hp++)
                 C2D_DrawRectSolid(z->x - 6 + hp * 2, z->y - 13, 0.45f, 1.5f, 2, C2D_Color32(255, 90, 80, 230));
@@ -669,15 +740,9 @@ static void drawArena(void) {
     bool flash = g.invuln > 0 && ((int)(g.invuln * 10)) % 2;
     if (g.shield) C2D_DrawCircleSolid(g.px, g.py, 0.48f, 12, C2D_Color32(90, 140, 255, 110));
     if (!flash) {
-        // Survivor sprite: boots, armour, backpack, face and luminous visor.
-        C2D_DrawCircleSolid(g.px, g.py + 2, 0.32f, 9, C2D_Color32(5, 8, 15, 130));
-        C2D_DrawRectSolid(g.px - 5, g.py + 1, 0.48f, 4, 5, C2D_Color32(35, 45, 65, 255));
-        C2D_DrawRectSolid(g.px + 1, g.py + 1, 0.48f, 4, 5, C2D_Color32(35, 45, 65, 255));
-        C2D_DrawRectSolid(g.px - 6, g.py - 5, 0.5f, 12, 10, C2D_Color32(45, 105, 175, 255));
-        C2D_DrawRectSolid(g.px - 8, g.py - 3, 0.51f, 3, 7, C2D_Color32(30, 65, 115, 255));
-        C2D_DrawCircleSolid(g.px, g.py - 7, 0.52f, 4.5f, C2D_Color32(205, 174, 140, 255));
-        C2D_DrawRectSolid(g.px - 3, g.py - 9, 0.54f, 6, 2, C2D_Color32(35, 42, 52, 255));
-        C2D_DrawRectSolid(g.px - 2, g.py - 7, 0.55f, 4, 1.5f, C2D_Color32(80, 220, 255, 255));
+        // Survivor now uses a crisp, detailed 12x12 pixel-art ranger sprite.
+        C2D_DrawRectSolid(g.px-9,g.py+8,0.47f,18,3,C2D_Color32(7,12,18,145));
+        drawPixelSprite(g.px,g.py-1,0.54f,1.55f,PLAYER_PIXELS,12,0);
     }
 }
 
