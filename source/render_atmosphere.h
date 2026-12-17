@@ -125,3 +125,72 @@ static void fxAtmosphere(void){
         C2D_DrawRectSolid(x,y,.657f,i%5==0?2:1,i%5==0?2:1,C2D_Color32(255,230,176,a));
     }
 }
+
+/* Cold nighttime mist and emissive, pixel-accurate zombie eyes.
+ * Darkness and reflections are composited before fog, eyes, and HUD. */
+typedef struct {float x1,x2,y,w,h;int alpha;} FxEyePair;
+static FxEyePair fxEyes[MAX_ZOMBIES];
+static int fxEyeCount;
+static void fxQueueZombieEyes(const Zombie *z,float body,float centerY,bool fallback,float bob){
+    if(fxNightAmount<.26f||fxEyeCount>=MAX_ZOMBIES)return;
+    float sight=fxNightZombieSight(z->x,z->y);
+    if(sight<=.015f)return;
+    float x1,x2,y,w,h;
+    if(!fallback){
+        // Correspond to the actual 32px art eyes: both standard walker frames
+        // have the same head position; crawler and armored have different eyes.
+        float p=25*body/32.0f;
+        int left=13,right=17,row=8,n=2,rows=1;
+        if(z->boss||z->kind==Z_TANK){left=11;right=19;}
+        else if(z->kind==Z_CRAWLER){left=19;right=24;row=13;rows=2;}
+        else if(z->kind==Z_SCREAMER){row=7;rows=2;}
+        else if(z->kind==Z_ARMORED){left=12;right=18;row=9;n=3;rows=2;}
+        x1=z->x-16*p+left*p;x2=z->x-16*p+right*p;
+        y=centerY-16*p-2+row*p;w=n*p;h=rows*p;
+    }else{
+        float p=1.42f*body;x1=z->x-6*p+4*p;x2=z->x-6*p+8*p;
+        y=z->y-body-bob-6*p+2*p;w=h=p;
+    }
+    // Same disparity as the zombie sprite; world positions never change.
+    float shift=1.9f*fxEye-g.camX;
+    float alpha=fxSmooth(.26f,.95f,fxNightAmount)*sight;
+    // At low illumination the eyes remain readable; bright flashlight light
+    // makes the emissive halo less conspicuous without extinguishing it.
+    float lit=fxBeamLight(z->x,z->y);
+    int power=(int)(240*alpha*(1-.22f*lit));
+    fxEyes[fxEyeCount++]=(FxEyePair){x1+shift,x2+shift,y-g.camY,fmaxf(1,w),fmaxf(1,h),power};
+}
+static void fxDrawNightFog(void){
+    if(fxNightAmount<.05f)return;
+    // A restrained blue-grey haze remains present at all night phases, in both
+    // graphics modes. The flashlight's bright centre still reads through it.
+    int base=(int)(14*fxNightAmount);
+    C2D_DrawRectangle(0,0,.693f,TOP_W,TOP_H,C2D_Color32(42,55,77,0),
+        C2D_Color32(42,55,77,base),C2D_Color32(42,55,77,base),C2D_Color32(42,55,77,base));
+    if(enhancedGraphics){
+        for(int i=0;i<5;i++){
+            float x=fmodf(i*127.0f+g.runTime*(6+i%3),600)-100+fxEye*.55f;
+            float y=15+fmodf(i*61.0f,213)+sinf(g.runTime*.36f+i)*9;
+            float lit=fxBeamLight(g.camX+x,g.camY+y);
+            fxRadial(x,y,121,36+(i%3)*12,.694f,71,93,119,(int)((21+lit*18)*fxNightAmount));
+        }
+    }else{
+        for(int i=0;i<3;i++){
+            float y=fmodf(i*89.0f+g.runTime*4,TOP_H+55)-25;
+            u32 c=C2D_Color32(64,85,108,(int)(14*fxNightAmount)),e=C2D_Color32(64,85,108,0);
+            C2D_DrawRectangle(0,y,.694f,TOP_W,16,e,e,c,c);
+            C2D_DrawRectangle(0,y+16,.694f,TOP_W,19,c,c,e,e);
+        }
+    }
+}
+static void fxDrawZombieEyes(void){
+    for(int i=0;i<fxEyeCount;i++){
+        FxEyePair *e=&fxEyes[i];if(e->alpha<5)continue;
+        for(int k=0;k<2;k++){
+            float x=k?e->x2:e->x1;
+            // Two faint, small red halos and the actual luminous eye pixels.
+            C2D_DrawRectSolid(x-1,e->y-1,.696f,e->w+2,e->h+2,C2D_Color32(172,12,22,e->alpha/4));
+            C2D_DrawRectSolid(x,e->y,.697f,e->w,e->h,C2D_Color32(255,42,44,e->alpha));
+        }
+    }
+}

@@ -1,11 +1,15 @@
-/* 3DS-friendly lighting: collision-aware ray fan + shaded screen-space mesh.
- * No render-to-texture allocation, texture uploads, or gameplay mutations. */
+/* Collision-aware flashlight plus moonlit ambient fog. No gameplay mutation.
+ * Rays end on the first solid tile; only its front surface receives reflected
+ * light. The same visibility test hides actors and eye glows behind obstacles. */
 #define BEAM_MAX_RAYS 81
 #define BEAM_HALF .72f
 #define BEAM_RANGE 158.0f
+#define NIGHT_SIGHT 185.0f
 typedef struct {
     int n;
     float dx,dy,ray[BEAM_MAX_RAYS];
+    int col[BEAM_MAX_RAYS],row[BEAM_MAX_RAYS];
+    int face[BEAM_MAX_RAYS]; // 0 left, 1 right, 2 top, 3 bottom
     bool on;
 } FxBeam;
 static FxBeam beam;
@@ -19,56 +23,97 @@ static void fxPrepareBeam(void){
     for(int i=0;i<beam.n;i++){
         float a=g.face-BEAM_HALF+2*BEAM_HALF*i/(beam.n-1);
         float dx=cosf(a),dy=sinf(a),d;
-        for(d=3;d<BEAM_RANGE;d+=3)if(mapBlocked(g.px+dx*d,g.py+dy*d))break;
-        beam.ray[i]=fminf(BEAM_RANGE,d+1.5f); // reveal wall face, never the room beyond
+        beam.col[i]=beam.row[i]=-1;beam.face[i]=-1;
+        for(d=2;d<=BEAM_RANGE;d+=2){
+            float x=g.px+dx*d,y=g.py+dy*d;
+            if(mapBlocked(x,y)){
+                int c=(int)floorf(x/TILE_SIZE),r=(int)floorf(y/TILE_SIZE);
+                int pc=(int)floorf((x-dx*2)/TILE_SIZE),pr=(int)floorf((y-dy*2)/TILE_SIZE);
+                if(c>=0&&c<mapCols()&&r>=0&&r<mapRows()){
+                    beam.col[i]=c;beam.row[i]=r;
+                    if(c!=pc)beam.face[i]=dx>0?0:1;
+                    else if(r!=pr)beam.face[i]=dy>0?2:3;
+                    else beam.face[i]=fabsf(dx)>fabsf(dy)?(dx>0?0:1):(dy>0?2:3);
+                }
+                break;
+            }
+        }
+        beam.ray[i]=fminf(BEAM_RANGE,d);
     }
 }
+static float fxBeamEdge(float a){
+    return 1-fxSmooth(BEAM_HALF*.72f,BEAM_HALF,fabsf(a));
+}
 static float fxBeamLight(float x,float y){
-    if(!beam.on)return 0;
+    if(!beam.on||fxNightAmount<=.001f)return 0;
     float rx=x-g.px,ry=y-g.py,d2=rx*rx+ry*ry;
-    if(d2>BEAM_RANGE*BEAM_RANGE)return 0;
+    // A hit wall's visible surface can extend just beyond the cone's radius.
+    if(d2>(BEAM_RANGE+22)*(BEAM_RANGE+22))return 0;
     float d=sqrtf(d2);
-    // A tiny spill around the survivor's feet, only while the light is on.
-    float spill=d<15.0f?1.0f-fxSmooth(7,15,d):0;
+    float spill=d<17?1-fxSmooth(7,17,d):0;
     if(spill>0&&bulletHitsWall(g.px,g.py,x,y))spill=0;
     float along=rx*beam.dx+ry*beam.dy;
     if(along<=0)return spill;
     float side=-rx*beam.dy+ry*beam.dx;
-    if(fabsf(side)>along*0.89f)return spill;
+    if(fabsf(side)>along*.89f)return spill;
     float a=atan2f(side,along);
     if(fabsf(a)>=BEAM_HALF)return spill;
     float f=(a+BEAM_HALF)*(beam.n-1)/(2*BEAM_HALF);
     int k=(int)f;if(k<0)k=0;if(k>=beam.n-1)k=beam.n-2;
-    // Conservative ray interpolation prevents light leaking through corners.
-    float reach=fminf(beam.ray[k],beam.ray[k+1]);
-    if(d>reach)return spill;
-    float lit=(1-fxSmooth(BEAM_HALF*.78f,BEAM_HALF,fabsf(a)))*
-              (1-fxSmooth(BEAM_RANGE*.62f,BEAM_RANGE,d))*
-              (1-fxSmooth(fmaxf(0,reach-5),reach,d));
+    int nearest=beam.ray[k]<=beam.ray[k+1]?k:k+1;
+    float reach=beam.ray[nearest],edge=fxBeamEdge(a);
+    float range=1-fxSmooth(BEAM_RANGE*.66f,BEAM_RANGE,d);
+    float lit=0;
+    if(d<reach) {
+        // Bright all the way up to a surface, not a dark ring at the contact.
+        lit=edge*range;
+        if(beam.face[nearest]>=0&&d>reach-18)
+            lit=fmaxf(lit,edge*.52f*fxSmooth(reach-18,reach,d));
+    }
+    // Only a directly struck solid TILE gets the reflected highlight. Never
+    // extend lighting to a walkable tile or the second solid tile behind it.
+    if(d>=reach-2&&d<reach+30){
+        int c=(int)floorf(x/TILE_SIZE),r=(int)floorf(y/TILE_SIZE);
+        for(int i=k;i<=k+1;i++){
+            if(beam.face[i]<0||beam.col[i]!=c||beam.row[i]!=r)continue;
+            float depth=d-beam.ray[i];
+            if(depth<-3||depth>26)continue;
+            float fall=1-fxSmooth(5,27,fmaxf(0,depth));
+            float dist=1-fxSmooth(50,BEAM_RANGE,beam.ray[i]);
+            lit=fmaxf(lit,edge*(.52f+.48f*dist)*fall);
+        }
+    }
     return fmaxf(spill,lit);
 }
 static bool fxActorVisible(float x,float y){
-    // At full night even a partially interpolated mesh boundary cannot reveal
-    // an infected/loot marker behind a wall. During dusk the fade is gradual.
-    return fxNightAmount<.97f||fxBeamLight(x,y)>.015f;
+    // Loot and projectiles still require flashlight visibility at full night.
+    return fxNightAmount<.97f||(fxBeamLight(x,y)>.015f&&!bulletHitsWall(g.px,g.py,x,y));
+}
+static float fxNightZombieSight(float x,float y){
+    float dx=x-g.px,dy=y-g.py,d2=dx*dx+dy*dy;
+    if(d2>NIGHT_SIGHT*NIGHT_SIGHT||bulletHitsWall(g.px,g.py,x,y))return 0;
+    return 1-fxSmooth(103,NIGHT_SIGHT,sqrtf(d2));
+}
+static bool fxZombieVisible(float x,float y){
+    return fxNightAmount<.97f||fxNightZombieSight(x,y)>.01f;
 }
 static unsigned char fxDark[31][51],fxWarm[31][51];
 static void fxDrawNightMask(void){
     if(fxNightAmount<=.001f)return;
-    int base=(int)roundf(clampf(fxNightAmount,0,1)*255);
+    // A cold moonlit floor remains barely visible even with the flashlight off.
+    int base=(int)roundf(clampf(fxNightAmount,0,1)*220);
     if(!beam.on){
-        C2D_DrawRectSolid(0,0,.69f,TOP_W,TOP_H,C2D_Color32(0,0,0,base));
+        C2D_DrawRectSolid(0,0,.69f,TOP_W,TOP_H,C2D_Color32(8,13,23,base));
         return;
     }
     int step=enhancedGraphics?8:16;
     int nx=TOP_W/step,ny=TOP_H/step;
-    // Sample the floor plane for each eye; no offset is applied to the mask
-    // itself. Each small eye separation uses exactly the same world ray fan.
     float groundShift=-1.25f*fxEye;
     for(int y=0;y<=ny;y++)for(int x=0;x<=nx;x++){
-        float lit=fxBeamLight(g.camX+x*step-groundShift,g.camY+y*step);
+        float wx=g.camX+x*step-groundShift,wy=g.camY+y*step;
+        float lit=fxBeamLight(wx,wy);
         fxDark[y][x]=(unsigned char)roundf(base*(1-clampf(lit,0,1)));
-        fxWarm[y][x]=(unsigned char)roundf((enhancedGraphics?34:15)*fxNightAmount*lit);
+        fxWarm[y][x]=(unsigned char)roundf((enhancedGraphics?39:24)*fxNightAmount*lit);
     }
     for(int y=0;y<ny;y++){
         int x=0;
@@ -77,18 +122,51 @@ static void fxDrawNightMask(void){
             if(a==base&&b==base&&c==base&&d==base){
                 int end=x+1;
                 while(end<nx&&fxDark[y][end+1]==base&&fxDark[y+1][end+1]==base)end++;
-                C2D_DrawRectSolid(x*step,y*step,.69f,(end-x)*step,step,C2D_Color32(0,0,0,base));
+                C2D_DrawRectSolid(x*step,y*step,.69f,(end-x)*step,step,C2D_Color32(8,13,23,base));
                 x=end;continue;
             }
             if(a||b||c||d)C2D_DrawRectangle(x*step,y*step,.69f,step,step,
-                C2D_Color32(0,0,0,a),C2D_Color32(0,0,0,b),C2D_Color32(0,0,0,c),C2D_Color32(0,0,0,d));
-            if(enhancedGraphics){
-                a=fxWarm[y][x];b=fxWarm[y][x+1];c=fxWarm[y+1][x];d=fxWarm[y+1][x+1];
-                if(a||b||c||d)C2D_DrawRectangle(x*step,y*step,.691f,step,step,
-                    C2D_Color32(244,217,159,a),C2D_Color32(244,217,159,b),
-                    C2D_Color32(244,217,159,c),C2D_Color32(244,217,159,d));
-            }
+                C2D_Color32(8,13,23,a),C2D_Color32(8,13,23,b),C2D_Color32(8,13,23,c),C2D_Color32(8,13,23,d));
+            a=fxWarm[y][x];b=fxWarm[y][x+1];c=fxWarm[y+1][x];d=fxWarm[y+1][x+1];
+            if(a||b||c||d)C2D_DrawRectangle(x*step,y*step,.691f,step,step,
+                C2D_Color32(244,217,159,a),C2D_Color32(244,217,159,b),
+                C2D_Color32(244,217,159,c),C2D_Color32(244,217,159,d));
             x++;
+        }
+    }
+}
+typedef struct {int c,r,face;float strength;} FxSurface;
+// Reflected edge highlights are deduplicated and limited to first-hit tiles.
+static void fxDrawWallReflections(void){
+    if(!beam.on||fxNightAmount<.01f)return;
+    FxSurface hits[BEAM_MAX_RAYS];int count=0;
+    for(int i=0;i<beam.n;i++){
+        if(beam.face[i]<0)continue;
+        float a=-BEAM_HALF+2*BEAM_HALF*i/(beam.n-1);
+        float s=fxBeamEdge(a)*(.38f+.62f*(1-fxSmooth(45,BEAM_RANGE,beam.ray[i])));
+        if(s<.06f)continue;
+        int j;for(j=0;j<count;j++)if(hits[j].c==beam.col[i]&&hits[j].r==beam.row[i]&&hits[j].face==beam.face[i])break;
+        if(j==count)hits[count++]=(FxSurface){beam.col[i],beam.row[i],beam.face[i],s};
+        else hits[j].strength=fmaxf(hits[j].strength,s);
+    }
+    for(int i=0;i<count;i++){
+        FxSurface *h=&hits[i];float x=h->c*TILE_SIZE-g.camX+.55f*fxEye,y=h->r*TILE_SIZE-g.camY;
+        if(x<-20||y<-20||x>TOP_W||y>TOP_H)continue;
+        char tile=MAPS[currentMap][h->r][h->c];
+        bool metal=tile=='W'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'||tile=='V';
+        bool edgeTile=metal||tile=='#'||tile=='E'||tile=='A'||tile=='F';
+        // Crates and props get reflected illumination in the mask, without a
+        // rectangular decal that would outline their invisible collision box.
+        if(!edgeTile)continue;
+        int alpha=(int)((metal?125:92)*h->strength*fxNightAmount);
+        u32 br=metal?C2D_Color32(241,239,205,alpha):C2D_Color32(247,210,144,alpha);
+        u32 clear=metal?C2D_Color32(241,239,205,0):C2D_Color32(247,210,144,0);
+        float w=enhancedGraphics?6:4;
+        switch(h->face){
+        case 0:C2D_DrawRectangle(x,y+1,.692f,w,18,br,clear,br,clear);break;
+        case 1:C2D_DrawRectangle(x+20-w,y+1,.692f,w,18,clear,br,clear,br);break;
+        case 2:C2D_DrawRectangle(x+1,y,.692f,18,w,br,br,clear,clear);break;
+        case 3:C2D_DrawRectangle(x+1,y+20-w,.692f,18,w,clear,clear,br,br);break;
         }
     }
 }

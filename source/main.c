@@ -1458,7 +1458,7 @@ static void drawPixelCrate(float x, float y) {
 }
 
 static void drawArena(void) {
-    prepareLight();fxPrepareBeam();fxWorld=true;fxRaisedTile=false;fxBloomCount=fxEnvBloomCount=0;
+    prepareLight();fxPrepareBeam();fxWorld=true;fxRaisedTile=false;fxBloomCount=fxEnvBloomCount=0;fxEyeCount=0;
     bool stopped = g.timer[PU_TIMESTOP] > 0;
     C3D_Mtx cameraView;
     C2D_ViewSave(&cameraView);
@@ -1589,7 +1589,7 @@ static void drawArena(void) {
     bool frozen = g.timer[PU_FREEZE] > 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
-        if (!z->active || !onScreen(z->x,z->y,40)||!fxActorVisible(z->x,z->y)) continue;
+        if (!z->active || !onScreen(z->x,z->y,40)||!fxZombieVisible(z->x,z->y)) continue;
         u32 col = z->boss ? C2D_Color32(165, 65, 45, 255) : z->kind == Z_RUNNER ? C2D_Color32(80, 220, 100, 255) : z->kind == Z_TANK ? C2D_Color32(135, 95, 65, 255) : z->kind == Z_SPITTER ? C2D_Color32(170, 90, 205, 255) : C2D_Color32(70, 170, 70, 255);
         if (g.confuse > 0) col = C2D_Color32(150, 170, 70, 255);       // lost: sickly yellow-green
         if (frozen) col = C2D_Color32(140, 200, 255, 255);
@@ -1604,6 +1604,7 @@ static void drawArena(void) {
         float stride = animClock * (z->kind == Z_RUNNER ? 17.0f : z->kind == Z_TANK || z->boss ? 6.5f : 10.5f) + i * 0.73f;
         float step = sinf(stride);
         float bob = fabsf(sinf(stride)) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
+        fxQueueZombieEyes(z,body,z->y-((frozen||stopped)?0:bob*.5f),!artReady,bob);
         if (artReady) {
             int base=zombieArt(z->kind,z->boss);
             C2D_ImageTint tint;
@@ -1622,6 +1623,8 @@ static void drawArena(void) {
             C2D_DrawRectSolid(z->x-2*body,z->y+2*body,0.43f,4*body,2*body,C2D_Color32(159,220,91,255));
         }
         }
+        // Do not expose bright health indicators outside the player's beam.
+        if(!fxActorVisible(z->x,z->y))continue;
         if(z->screamFx>0){
             float rr=(1-z->screamFx)*34+10;
             for(int k=0;k<12;k++){float a=k*PI_F/6.0f;C2D_DrawCircleSolid(z->x+cosf(a)*rr,z->y+sinf(a)*rr,.44f,1.5f,C2D_Color32(238,194,120,(int)(z->screamFx*180)));}
@@ -1695,11 +1698,7 @@ static void drawArena(void) {
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
     C2D_ViewRestore(&cameraView);fxWorld=false;fxRaisedTile=false;
-    drawWeather();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDamageVignette();
-    if(fxNightAmount>.97f&&!g.flashlight){
-        C2D_DrawRectSolid(82,8,.72f,236,23,C2D_Color32(12,19,26,235));
-        drawText("FLASHLIGHT OFF - D-PAD RIGHT",89,13,.44f,C2D_Color32(238,210,139,255));
-    }
+    drawWeather();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDrawWallReflections();fxDrawNightFog();fxDrawZombieEyes();fxDamageVignette();
     if(g.lootNotice>0&&g.lootResult>0&&g.lootResult<LOOT_COUNT) {
         C2D_DrawRectSolid(52,211,.72f,296,24,C2D_Color32(18,23,34,230));
         drawText(LOOT_MESSAGES[g.lootResult],62,216,.46f,C2D_Color32(255,221,127,255));
