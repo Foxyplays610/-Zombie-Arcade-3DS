@@ -41,14 +41,32 @@ static bool secretRoomOpen=false;
 static bool survivalMode=false;
 static const char *LEVEL_NAMES[3]={"THE OUTSKIRTS","ABANDONED YARD","DEAD ZONE"};
 static bool mapBlocked(float x, float y) {
-    int col = (int)(x / TILE_SIZE), row = (int)(y / TILE_SIZE);
+    int col = (int)floorf(x / TILE_SIZE), row = (int)floorf(y / TILE_SIZE);
     if (col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS) return true;
-    if (x > 300 && x < 370 && y > 25 && y < 85 && (x < 308 || x > 362 || y < 33 || y > 77)) {
-        bool doorway = y > 47 && y < 63 && x < 310;
-        if (!doorway || !secretRoomOpen) return true;
-    }
-    char tile=MAPS[currentMap][row][col];
+    char tile = MAPS[currentMap][row][col];
     return tile == '#' || tile == 'C';
+}
+
+// All moving bodies use the same tile geometry. No decorative/secret-room
+// overlay is allowed to create collision that is absent from the map itself.
+static bool mapBlockedBody(float x, float y, float radius) {
+    const float d = radius * 0.70710678f;
+    return mapBlocked(x, y) ||
+           mapBlocked(x-radius, y) || mapBlocked(x+radius, y) ||
+           mapBlocked(x, y-radius) || mapBlocked(x, y+radius) ||
+           mapBlocked(x-d, y-d) || mapBlocked(x+d, y-d) ||
+           mapBlocked(x-d, y+d) || mapBlocked(x+d, y+d);
+}
+
+// Sample the full bullet segment so fast projectiles cannot tunnel through tiles.
+static bool bulletHitsWall(float x0, float y0, float x1, float y1) {
+    float dx=x1-x0, dy=y1-y0;
+    int steps=(int)(sqrtf(dx*dx+dy*dy)/3.0f)+1;
+    for(int s=1;s<=steps;s++) {
+        float t=(float)s/(float)steps;
+        if(mapBlocked(x0+dx*t,y0+dy*t)) return true;
+    }
+    return false;
 }
 
 // Collision uses a body radius so sprites cannot clip through the edge of walls/crates.
@@ -269,13 +287,23 @@ static void shoot(float angle) {
 static bool spawnZombie(void) {
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         if (g.zombies[i].active) continue;
-        float x, y;
-        switch (rand() % 4) {
-            case 0:  x = 22;              y = 22 + frand() * (TOP_H - 44); break;
-            case 1:  x = TOP_W - 22;     y = 22 + frand() * (TOP_H - 44); break;
-            case 2:  x = 22 + frand() * (TOP_W - 44); y = 22; break;
-            default: x = 22 + frand() * (TOP_W - 44); y = TOP_H - 22; break;
+
+        // Pick a genuinely walkable tile anywhere on the current map. This
+        // prevents edge spawns inside border walls and avoids spawning on crates.
+        float x=0.0f, y=0.0f;
+        bool found=false;
+        for (int attempt=0; attempt<160; attempt++) {
+            int col=1+rand()%(MAP_COLS-2);
+            int row=1+rand()%(MAP_ROWS-2);
+            if (MAPS[currentMap][row][col] != '.') continue;
+            float tx=col*TILE_SIZE+TILE_SIZE*0.5f;
+            float ty=row*TILE_SIZE+TILE_SIZE*0.5f;
+            if (mapBlockedBody(tx,ty,7.0f)) continue;
+            if (dist2(tx,ty,g.px,g.py) < 105.0f*105.0f) continue;
+            x=tx; y=ty; found=true; break;
         }
+        if (!found) return false;
+
         bool boss = (g.wave > 0 && g.wave % 5 == 0 && g.toSpawn == 1);
         ZombieKind kind = Z_NORMAL;
         if (!boss) { int roll = rand() % 100; if (roll < 14) kind = Z_RUNNER; else if (roll < 25) kind = Z_TANK; else if (roll < 39) kind = Z_SPITTER; }
@@ -348,7 +376,10 @@ static void swingMelee(void) {
         float d = sqrtf(dx * dx + dy * dy);
         // A melee swing hits reliably in close range, including enemies beside/behind the survivor.
         if (d > w->range + 16.0f) continue;
-        if (d > 0.01f) { z->x += dx / d * w->knock; z->y += dy / d * w->knock; }
+        if (d > 0.01f) {
+            float kx=z->x+dx/d*w->knock, ky=z->y+dy/d*w->knock;
+            if (!mapBlockedBody(kx,ky,7.0f)) { z->x=kx; z->y=ky; }
+        }
         z->hp -= (w->damage + 1);
         if (z->hp <= 0) killZombie(z, true);
     }
@@ -365,8 +396,8 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     playerMoving = (mx != 0.0f || my != 0.0f);
     float nextX = clampf(g.px + mx / 156.0f * speed * dt, 10, TOP_W - 10);
     float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, TOP_H - 10);
-    if (!mapBlocked(nextX, g.py)) g.px = nextX;
-    if (!mapBlocked(g.px, nextY)) g.py = nextY;
+    if (!mapBlockedBody(nextX, g.py, 7.0f)) g.px = nextX;
+    if (!mapBlockedBody(g.px, nextY, 7.0f)) g.py = nextY;
 
     // aiming: ABXY first, then C-stick
     float ax = 0, ay = 0;
