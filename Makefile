@@ -24,6 +24,7 @@ OBJS := $(SRCS:.c=.o)
 
 all: $(TARGET).3dsx $(TARGET).cia
 
+source/main.o: source/art32.h
 source/audio.o: source/audio_assets.h
 
 source/audio_assets.h: tools/fetch_audio_assets.py $(wildcard assets/audio/*.wav)

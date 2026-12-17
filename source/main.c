@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "audio.h"
+#include "art32.h"
 
 #define TOP_W 400
 #define TOP_H 240
@@ -690,7 +691,108 @@ static void drawText(const char *s, float x, float y, float scale, u32 color) {
 }
 
 
-// ---------------------------------------------------------------- pixel-art renderer
+// GPU atlas: 64 32x32 cells, 256 KiB of linear memory. One quad per tile or actor.
+#define ART_ATLAS_SIZE 256
+static C3D_Tex artTexture;
+static Tex3DS_SubTexture artSub[ART_COUNT];
+static bool artReady = false;
+static unsigned artMorton(unsigned x, unsigned y) {
+    return (x&1u) | ((y&1u)<<1) | ((x&2u)<<1) |
+           ((y&2u)<<2) | ((x&4u)<<2) | ((y&4u)<<3);
+}
+static bool initArt(void) {
+    if (!C3D_TexInit(&artTexture, ART_ATLAS_SIZE, ART_ATLAS_SIZE, GPU_RGBA8)) return false;
+    u32 *pixels = (u32 *)artTexture.data;
+    memset(pixels, 0, ART_ATLAS_SIZE*ART_ATLAS_SIZE*sizeof(u32));
+    for (int id=0; id<ART_COUNT; ++id) {
+        const unsigned ox=(id%8)*32, oy=(id/8)*32;
+        unsigned n=0;
+        for(unsigned r=artOffsets[id]; r<artOffsets[id+1]; ++r) {
+            const unsigned count=artRuns[r]>>10, color=artRuns[r]&1023;
+            for(unsigned k=0; k<count; ++k, ++n) {
+                unsigned x=ox+(n%32), y=ART_ATLAS_SIZE-1-(oy+n/32);
+                unsigned idx=((y/8)*(ART_ATLAS_SIZE/8)+x/8)*64+artMorton(x,y);
+                pixels[idx]=artColors[color];
+            }
+        }
+        artSub[id]=(Tex3DS_SubTexture){
+            .width=32,.height=32,
+            .left=(float)ox/ART_ATLAS_SIZE,.right=(float)(ox+32)/ART_ATLAS_SIZE,
+            .top=1.0f-(float)oy/ART_ATLAS_SIZE,.bottom=1.0f-(float)(oy+32)/ART_ATLAS_SIZE
+        };
+    }
+    C3D_TexSetFilter(&artTexture, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetWrap(&artTexture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    C3D_TexFlush(&artTexture);
+    return true;
+}
+static inline void artDraw(int id,float x,float y,float z,float w,float h,const C2D_ImageTint *tint) {
+    C2D_Image image={.tex=&artTexture,.subtex=&artSub[id]};
+    C2D_DrawImageAt(image,x,y,z,tint,w/32.0f,h/32.0f);
+}
+static inline bool onScreen(float x,float y,float margin) {
+    return x>=g.camX-margin && x<=g.camX+TOP_W+margin &&
+           y>=g.camY-margin && y<=g.camY+TOP_H+margin;
+}
+static int artTile(int row,int col,char t) {
+    unsigned hash=(unsigned)(row*73+col*151+row*col*11+currentMap*19);
+    int house=((row>=14?2:0)+(col>=24?1:0))%3;
+    switch(t) {
+    case '#': return ART_WALL0+house;
+    case 'W': return ART_WINDOW0+house;
+    case 's': return ART_SIDE0+(hash%2);
+    case '=':
+        if ((row==5||row==10||row==17)&&col%2==0) return ART_ROAD1;
+        if ((col==8||col==19||col==30)&&row%2==0) return ART_ROAD2;
+        return hash%8==0?ART_ROAD3:ART_ROAD0;
+    case 'i':
+        if (hash%17==0) return ART_FLOORBLOOD;
+        if (house!=1 && hash%13==0) return ART_RUG;
+        return ART_FLOOR0+house;
+    case 'C': return g.openedCrates[row][col]?ART_CRATEOPEN:ART_CRATE;
+    case 'D': return ART_DOOR;
+    default: return hash%23==0?ART_GRASS3:hash%13==0?ART_GRASS2:ART_GRASS0+(hash%2);
+    }
+}
+static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
+    // The road wreck is exactly the pre-existing 4x2 blocked rectangle.
+    for(int row=minRow;row<maxRow;row++) for(int col=minCol;col<maxCol;col++) {
+        char t=MAPS[currentMap][row][col];
+        if(row>=10&&row<=11&&col>=34&&col<=37&&t=='#') {
+            artDraw(ART_ROAD0,col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
+            continue;
+        }
+        artDraw(artTile(row,col,t),col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
+    }
+    if(onScreen(720,220,55)) {
+        artDraw(ART_CARL,680,200,0.15f,40,40,NULL);
+        artDraw(ART_CARR,720,200,0.15f,40,40,NULL);
+    }
+    // Pools of amber light blend across adjacent tiles, after drawing the ground.
+    int r0=minRow>2?minRow-2:0, c0=minCol>2?minCol-2:0;
+    int r1=maxRow+2<MAP_ROWS?maxRow+2:MAP_ROWS, c1=maxCol+2<MAP_COLS?maxCol+2:MAP_COLS;
+    for(int row=r0;row<r1;row++) for(int col=c0;col<c1;col++) {
+        if(MAPS[currentMap][row][col]=='W') {
+            artDraw(ART_GLOW,col*20-19,row*20-15,0.16f,58,58,NULL);
+        }
+    }
+    // Street lighting sits on existing solid boundary blocks, not in walk lanes.
+    const int lamps[4][2]={{12,4},{14,19},{3,21},{6,21}};
+    for(int i=0;i<4;i++) {
+        int col=lamps[i][0],row=lamps[i][1];
+        if(MAPS[currentMap][row][col]!='#'||!onScreen(col*20+10,row*20+10,45)) continue;
+        artDraw(ART_GLOW,col*20-25,row*20-25,0.16f,70,70,NULL);
+        artDraw(ART_LAMP,col*20,row*20-5,0.19f,20,25,NULL);
+    }
+}
+static int artFrame(float stride) {
+    return stride>0.30f?1:stride<-0.30f?2:0;
+}
+static void drawArtActor(int id,float x,float y,float z,float size,const C2D_ImageTint *tint) {
+    artDraw(id,x-size*0.5f,y-size*0.5f-2.0f,z,size,size,tint);
+}
+
+// ---------------------------------------------------------------- fallback pixel-art renderer
 // Tiny hand-authored pixel sprites keep the visual style crisp and inexpensive
 // on both Old and New 3DS. Each character is one square pixel.
 static const char *PLAYER_PIXELS[12] = {
@@ -758,7 +860,8 @@ static void drawArena(void) {
     int minRow=(int)(g.camY/TILE_SIZE), maxRow=(int)((g.camY+TOP_H)/TILE_SIZE)+1;
     if(maxCol>MAP_COLS)maxCol=MAP_COLS;
     if(maxRow>MAP_ROWS)maxRow=MAP_ROWS;
-    for (int row = minRow; row < maxRow; row++) for (int col = minCol; col < maxCol; col++) {
+    if (artReady) drawArtTiles(minCol,maxCol,minRow,maxRow);
+    else for (int row = minRow; row < maxRow; row++) for (int col = minCol; col < maxCol; col++) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
         if (tile == '#' || tile == 'W') {
@@ -826,7 +929,7 @@ static void drawArena(void) {
         }
     }
     if (stopped)
-        C2D_DrawRectSolid(0, 0, 0.2f, TOP_W, TOP_H, C2D_Color32(110, 90, 170, 110));
+        C2D_DrawRectSolid(g.camX, g.camY, 0.2f, TOP_W, TOP_H, C2D_Color32(110, 90, 170, 110));
 
     if (secretRoomOpen) {
         C2D_DrawRectSolid(308,33,0.22f,54,44,C2D_Color32(55,45,30,255));
@@ -839,7 +942,7 @@ static void drawArena(void) {
     }
     for (int i = 0; i < MAX_PICKUPS; i++) {
         Pickup *p = &g.pickups[i];
-        if (!p->active) continue;
+        if (!p->active || !onScreen(p->x,p->y,18)) continue;
         if (p->life < 2.0f && ((int)(p->life * 8)) % 2) continue;
         u32 pc = p->rareWeapon ? C2D_Color32(255,205,60,255) : puColor(p->type,255);
         C2D_DrawRectSolid(p->x-7,p->y-5,0.30f,14,11,C2D_Color32(24,29,31,255));
@@ -855,7 +958,7 @@ static void drawArena(void) {
     bool frozen = g.timer[PU_FREEZE] > 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
-        if (!z->active) continue;
+        if (!z->active || !onScreen(z->x,z->y,40)) continue;
         u32 col = z->boss ? C2D_Color32(165, 65, 45, 255) : z->kind == Z_RUNNER ? C2D_Color32(80, 220, 100, 255) : z->kind == Z_TANK ? C2D_Color32(135, 95, 65, 255) : z->kind == Z_SPITTER ? C2D_Color32(170, 90, 205, 255) : C2D_Color32(70, 170, 70, 255);
         if (g.confuse > 0) col = C2D_Color32(150, 170, 70, 255);       // lost: sickly yellow-green
         if (frozen) col = C2D_Color32(140, 200, 255, 255);
@@ -869,6 +972,14 @@ static void drawArena(void) {
         float stride = animClock * (z->kind == Z_RUNNER ? 17.0f : z->kind == Z_TANK || z->boss ? 6.5f : 10.5f) + i * 0.73f;
         float step = sinf(stride);
         float bob = fabsf(sinf(stride)) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
+        if (artReady) {
+            int base=z->boss?ART_BOSS0:z->kind==Z_TANK?ART_TANK0:z->kind==Z_RUNNER?ART_RUNNER0:z->kind==Z_SPITTER?ART_SPITTER0:ART_NORMAL0;
+            C2D_ImageTint tint;
+            bool effect=frozen||stopped||g.confuse>0||z->burn>0;
+            if(effect) C2D_PlainImageTint(&tint,col,0.40f);
+            int frame=(frozen||stopped)?0:artFrame(step);
+            drawArtActor(base+frame,z->x,z->y-((frozen||stopped)?0:bob*0.5f),0.39f,25.0f*body,effect?&tint:NULL);
+        } else {
         drawPixelSprite(z->x,z->y-1.0f*body-bob,0.39f,1.42f*body,ZOMBIE_PIXELS,12,palette);
         u32 limb = z->boss ? C2D_Color32(105,48,39,255) : z->kind == Z_RUNNER ? C2D_Color32(68,135,70,255) : z->kind == Z_TANK ? C2D_Color32(75,54,44,255) : C2D_Color32(48,105,57,255);
         C2D_DrawRectSolid(z->x-7.0f*body,z->y+1.5f*body+step*1.5f,0.40f,3.0f*body,5.0f*body,limb);
@@ -877,6 +988,7 @@ static void drawArena(void) {
         C2D_DrawRectSolid(z->x+1.5f*body,z->y+7.5f*body-step*1.2f,0.41f,3.0f*body,2.0f*body,limb);
         if (z->kind == Z_SPITTER) {
             C2D_DrawRectSolid(z->x-2*body,z->y+2*body,0.43f,4*body,2*body,C2D_Color32(159,220,91,255));
+        }
         }
         if (!z->boss) {
             for (int hp = 0; hp < z->hp && hp < 8; hp++)
@@ -888,7 +1000,7 @@ static void drawArena(void) {
     }
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g.bullets[i];
-        if (!b->active) continue;
+        if (!b->active || !onScreen(b->x,b->y,8)) continue;
         if (b->hostile) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 4.0f, C2D_Color32(90, 255, 80, 255));
         else if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
@@ -922,6 +1034,18 @@ static void drawArena(void) {
         C2D_DrawRectSolid(g.px-9,g.py+8,0.47f,18,3,C2D_Color32(7,12,18,145));
         float playerStride = playerMoving ? sinf(animClock * 13.0f) : 0.0f;
         float playerBob = playerMoving ? fabsf(playerStride) * 1.4f : sinf(animClock * 2.0f) * 0.25f;
+        if (artReady) {
+            float dx=cosf(g.face),dy=sinf(g.face);
+            int dir=fabsf(dx)>fabsf(dy)?(dx>0?3:1):(dy>0?0:2);
+            drawArtActor(ART_PLAYER0_0+dir*3+artFrame(playerStride),g.px,g.py-playerBob*0.4f,0.54f,28,NULL);
+            // Brief muzzle flash, driven by existing shot cooldown (visual only).
+            float interval=g.timer[PU_RAPID]>0?0.08f:0.18f;
+            if (g.fireCd>interval-0.035f) {
+                float tipx=g.px+dx*12,tipy=g.py+dy*12;
+                artDraw(ART_GLOW,tipx-12,tipy-12,0.56f,24,24,NULL);
+                C2D_DrawLine(tipx,tipy,C2D_Color32(255,234,173,255),tipx+dx*4,tipy+dy*4,C2D_Color32(255,156,60,255),3,0.57f);
+            }
+        } else {
         drawPixelSprite(g.px,g.py-1-playerBob,0.54f,1.55f,PLAYER_PIXELS,12,0);
         u32 boot = C2D_Color32(32,39,45,255);
         C2D_DrawRectSolid(g.px-5.5f+playerStride*2.0f,g.py+7.5f-playerBob,0.55f,4.0f,3.0f,boot);
@@ -929,6 +1053,7 @@ static void drawArena(void) {
         C2D_DrawRectSolid(g.px-9.0f,g.py-1.0f+playerBob*0.2f+playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
         C2D_DrawRectSolid(g.px+6.0f,g.py-1.0f+playerBob*0.2f-playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
     }
+        }
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
     C2D_ViewRestore(&cameraView);
@@ -1064,6 +1189,7 @@ int main(void) {
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
     C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
     C2D_Prepare();
+    artReady=initArt();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     textBuf = C2D_TextBufNew(1024);
@@ -1170,6 +1296,7 @@ int main(void) {
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);
     C2D_Fini();
+    if (artReady) C3D_TexDelete(&artTexture);
     C3D_Fini();
     gfxExit();
     return 0;
