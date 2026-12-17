@@ -16,6 +16,7 @@
 #include "art32.h"
 #include "art32_texture.h"
 #include "yard_texture.h"
+#include "weapon_texture.h"
 
 #define TOP_W 400
 #define TOP_H 240
@@ -380,6 +381,7 @@ typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weap
 typedef struct {
     State state;
     float px, py, face, invuln, fireCd;
+    float gunKick, muzzleT, swingAngle; // presentation timers only
     float camX, camY;
     float lightClock,lootNotice,weatherClock,runTime,reloadT,safeRest,flowTimer;
     int safeRestWave;
@@ -476,7 +478,7 @@ static bool safeAction(void){
 }
 static void selectGun(int gun) {
     if(gun<0||gun>=G_COUNT||!g.owned[gun])return;
-    if(g.gun!=(GunKind)gun){g.gun=(GunKind)gun;g.reloadT=0;audioPlaySfx(SFX_MENU_CONFIRM);}
+    if(g.gun!=(GunKind)gun){g.gun=(GunKind)gun;g.reloadT=0;g.gunKick=0;g.muzzleT=0;audioPlaySfx(SFX_MENU_CONFIRM);}
 }
 static void cycleGun(void){for(int i=1;i<=G_COUNT;i++){int k=(g.gun+i)%G_COUNT;if(g.owned[k]){selectGun(k);break;}}}
 static void startReload(void) {
@@ -579,6 +581,7 @@ static void fireGun(float angle) {
     if(g.reloadT>0)return;
     if(g.mag[k]<=0){if(g.ammo[k])startReload();else if(g.lootNotice<=0)notice(LOOT_NO_AMMO);return;}
     g.mag[k]--;
+    g.gunKick=.105f;g.muzzleT=g.silencer?.055f:.045f;
     audioPlaySfx(SFX_SHOOT);
     float noiseRadius=g.silencer?58.0f:(k==G_SHOTGUN?230.0f:190.0f);
     for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active&&dist2(g.zombies[i].x,g.zombies[i].y,g.px,g.py)<noiseRadius*noiseRadius){g.zombies[i].alerted=true;g.zombies[i].alertTimer=9;}
@@ -723,6 +726,7 @@ static void swingMelee(void) {
     audioPlaySfx(SFX_MELEE);
     const WeaponDef *w = &WEAPONS[g.weapon];
     g.swingT = SWING_TIME;
+    g.swingAngle=g.face;
     g.swingCd = w->cooldown;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
@@ -780,6 +784,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
     // gun
     g.fireCd -= dt;
+    g.gunKick=fmaxf(0,g.gunKick-dt);g.muzzleT=fmaxf(0,g.muzzleT-dt);
     if((ax!=0||ay!=0)&&g.fireCd<=0)fireGun(atan2f(ay,ax));
 
     // melee
@@ -1146,6 +1151,7 @@ static bool initYardArt(void){
     }
     Tex3DS_TextureFree(sheet);C3D_TexSetFilter(&yardTexture,GPU_NEAREST,GPU_NEAREST);C3D_TexSetWrap(&yardTexture,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);return true;
 }
+#include "weapon_render.h"
 static void yardGradeDraw(int grade,int id,float x,float y,const C2D_ImageTint *tint,float depth){
     C2D_Image im={.tex=&yardTexture,.subtex=&yardSub[grade][id]};
     C2D_DrawImageAt(im,x,y,depth,tint,20.0f/32.0f,20.0f/32.0f);
@@ -1553,7 +1559,11 @@ static void drawArena(void) {
         C2D_DrawRectSolid(p->x-4,p->y-4,0.32f,8,2,C2D_Color32(255,255,255,210));
         C2D_DrawRectSolid(p->x-2,p->y-3,0.33f,4,7,C2D_Color32(28,35,39,255));
         C2D_DrawRectSolid(p->x-4,p->y-1,0.34f,8,3,C2D_Color32(28,35,39,255));
-        if (p->rareWeapon) {
+        if (p->rareWeapon&&weaponArtReady) {
+            C2D_DrawRectSolid(p->x-12,p->y-10,.35f,24,20,C2D_Color32(38,45,46,250));
+            C2D_DrawRectSolid(p->x-11,p->y+8,.36f,22,1,C2D_Color32(244,194,83,255));
+            weaponWorldDraw(meleeSprite(p->dropWeapon,true),p->x,p->y,.37f,0,.73f,16,false,1);
+        } else if (p->rareWeapon) {
             C2D_DrawRectSolid(p->x-1,p->y-9,0.35f,2,7,C2D_Color32(255,240,160,255));
             C2D_DrawRectSolid(p->x-4,p->y-8,0.35f,8,2,C2D_Color32(255,240,160,255));
         }
@@ -1616,7 +1626,7 @@ static void drawArena(void) {
     }
 
     // melee weapon: held in front of the player, plus a sweeping arc while swinging
-    if (g.weapon != W_NONE) {
+    if (!weaponArtReady && g.weapon != W_NONE) {
         const WeaponDef *w = &WEAPONS[g.weapon];
         float dx = cosf(g.face), dy = sinf(g.face);
         u32 wc = wColor(g.weapon, 255);
@@ -1646,9 +1656,8 @@ static void drawArena(void) {
             float dx=cosf(g.face),dy=sinf(g.face);
             int dir=fabsf(dx)>fabsf(dy)?(dx>0?3:1):(dy>0?0:2);
             drawArtActor(ART_PLAYER0_0+dir*3+artFrame(playerStride),g.px,g.py-playerBob*0.4f,0.54f,28,NULL);
-            // Brief muzzle flash, driven by existing shot cooldown (visual only).
-            float interval=GUNS[g.gun].cool*(g.timer[PU_RAPID]>0?.48f:1);
-            if (g.fireCd>interval-0.035f) {
+            // Only the fallback renderer uses the legacy flash.
+            if (!weaponArtReady && g.muzzleT>0) {
                 float tipx=g.px+dx*12,tipy=g.py+dy*12;
                 artDraw(ART_GLOW,tipx-12,tipy-12,0.56f,24,24,NULL);
                 C2D_DrawLine(tipx,tipy,C2D_Color32(255,234,173,255),tipx+dx*4,tipy+dy*4,C2D_Color32(255,156,60,255),3,0.57f);
@@ -1661,6 +1670,7 @@ static void drawArena(void) {
         C2D_DrawRectSolid(g.px-9.0f,g.py-1.0f+playerBob*0.2f+playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
         C2D_DrawRectSolid(g.px+6.0f,g.py-1.0f+playerBob*0.2f-playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
     }
+        drawHeldWeapon(playerBob);
         }
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
@@ -1712,6 +1722,10 @@ static void hudArt(int id,float x,float y,float size){
     else {C2D_DrawRectSolid(x+size*.2f,y+size*.15f,.3f,size*.6f,size*.7f,hudCol(112,121,104));}
 }
 static void hudGunIcon(int k,float x,float y,u32 c){
+    if(weaponArtReady){
+        weaponGradeDraw(0,gunSprite(k,g.silencer&&g.owned[k]),x+16,y+16,.36f,0,1.0f,16,16,false,g.owned[k]?1.0f:.42f);
+        return;
+    }
     int w=k==G_PISTOL?17:k==G_SHOTGUN?31:25;
     C2D_DrawRectSolid(x,y,.35f,w,5,c);
     C2D_DrawRectSolid(x+2,y+5,.35f,5,7,c);
@@ -1817,10 +1831,10 @@ static void drawInventory(void){
     char buf[64];u32 white=hudCol(237,235,215),gold=hudCol(244,194,109),muted=hudCol(152,171,170);
     for(int k=0;k<G_COUNT;k++){
         int x=6+k*104;hudPanel(x,73,99,44,k==(int)g.gun);
-        hudGunIcon(k,x+6,79,g.owned[k]?gold:muted);
-        drawText(GUNS[k].name,x+37,76,.39f,g.owned[k]?white:muted);
+        hudGunIcon(k,x+4,78,g.owned[k]?gold:muted);
+        drawText(GUNS[k].name,x+38,78,.37f,g.owned[k]?white:muted);
         if(g.owned[k])snprintf(buf,sizeof buf,"%d / %d",g.mag[k],g.ammo[k]);else snprintf(buf,sizeof buf,"LOCKED");
-        drawText(buf,x+7,99,.43f,g.owned[k]?white:muted);
+        drawText(buf,x+38,98,.36f,g.owned[k]?white:muted);
     }
     hudPanel(6,121,151,39,false);hudArt(ART_MEDKIT,10,124,31);
     snprintf(buf,sizeof buf,"MEDKIT x%d",g.medkits);drawText(buf,45,126,.46f,white);drawText("TAP: +2 LIFE",45,144,.33f,gold);
@@ -1833,6 +1847,11 @@ static void drawInventory(void){
     snprintf(buf,sizeof buf,"DMG +%d",g.damageUpgrade);drawText(buf,94,168,.40f,white);
     drawText(g.silencer?"SILENCER":"NO SILENCER",163,168,.36f,g.silencer?gold:muted);
     drawText(g.quietShoes?"QUIET SHOES":"NORMAL SHOES",232,168,.34f,g.quietShoes?gold:muted);
+    if(weaponArtReady&&g.weapon!=W_NONE){
+        weaponGradeDraw(0,meleeSprite(g.weapon,true),103,182,.36f,0,.58f,16,16,false,1);
+        snprintf(buf,sizeof buf,"MELEE: %s",WEAPONS[g.weapon].name);
+        drawText(buf,118,181,.31f,white);
+    }
 }
 static void drawIndex(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(129,150,152);char buf[32];
@@ -1909,6 +1928,7 @@ int main(void) {
     C2D_Prepare();
     artReady=initArt();
     yardArtReady=artReady&&initYardArt();
+    weaponArtReady=initWeaponArt();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     textBuf = C2D_TextBufNew(2048);
@@ -2009,6 +2029,7 @@ int main(void) {
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);
     C2D_Fini();
+    if (weaponArtReady) C3D_TexDelete(&weaponTexture);
     if (yardArtReady) C3D_TexDelete(&yardTexture);
     if (artReady) C3D_TexDelete(&artTexture);
     C3D_Fini();
