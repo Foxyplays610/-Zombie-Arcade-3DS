@@ -25,7 +25,7 @@ OBJS := $(SRCS:.c=.o) source/music_data.o
 
 all: $(TARGET).3dsx $(TARGET).cia
 
-source/main.o: source/art32.h source/art32_texture.h source/yard_texture.h source/weapon_texture.h source/weapon_render.h
+source/main.o: source/art32.h source/art32_texture.h source/yard_texture.h source/weapon_texture.h source/weapon_render.h source/render_layers.h source/render_lighting.h
 
 source/weapon_texture.h: tools/pack_weapons.py tools/pack_art32.py assets/weapons.png | build
 	python3 tools/pack_weapons.py --tex3ds "$(TEX3DS)" --source assets/weapons.png --output $@ --build-dir build

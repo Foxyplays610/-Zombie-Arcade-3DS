@@ -381,7 +381,7 @@ typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weap
 typedef struct {
     State state;
     float px, py, face, invuln, fireCd;
-    float gunKick, muzzleT, swingAngle; // presentation timers only
+    float gunKick, muzzleT, swingAngle, damageFlash; // presentation timers only
     float camX, camY;
     float lightClock,lootNotice,weatherClock,runTime,reloadT,safeRest,flowTimer;
     int safeRestWave;
@@ -784,7 +784,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
     // gun
     g.fireCd -= dt;
-    g.gunKick=fmaxf(0,g.gunKick-dt);g.muzzleT=fmaxf(0,g.muzzleT-dt);
+    g.gunKick=fmaxf(0,g.gunKick-dt);g.muzzleT=fmaxf(0,g.muzzleT-dt);g.damageFlash=fmaxf(0,g.damageFlash-dt);
     if((ax!=0||ay!=0)&&g.fireCd<=0)fireGun(atan2f(ay,ax));
 
     // melee
@@ -817,7 +817,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             if (dist2(b->x,b->y,g.px,g.py) < 11.0f*11.0f && g.invuln <= 0) {
                 b->active=false;
                 if (g.shield) { g.shield=false; g.invuln=0.8f; }
-                else { g.lives--; g.combo=0; g.invuln=1.5f; audioPlaySfx(SFX_HURT); if (g.lives<=0) { endGame(); return; } }
+                else { g.lives--;g.damageFlash=.6f; g.combo=0; g.invuln=1.5f; audioPlaySfx(SFX_HURT); if (g.lives<=0) { endGame(); return; } }
             }
             continue;
         }
@@ -951,7 +951,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 g.shield = false;
                 g.invuln = 1.0f;
             } else {
-                g.lives--;
+                g.lives--;g.damageFlash=.6f;
                 audioPlaySfx(SFX_HURT);
                 g.combo = 0;
                 g.invuln = 2.0f;
@@ -1056,11 +1056,14 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 }
 
 // ---------------------------------------------------------------- drawing
+#include "render_layers.h"
 static void drawText(const char *s, float x, float y, float scale, u32 color) {
     C2D_Text t;
     C2D_TextParse(&t, textBuf, s);
     C2D_TextOptimize(&t);
-    C2D_DrawText(&t, C2D_WithColor, x, y, 0.8f, scale, scale, color);
+    // World labels belong to the world plane, below darkness; HUD stays flat.
+    float depth=fxWorld?.255f:.8f;
+    C2D_DrawText(&t, C2D_WithColor, x+fxPlane(depth), y, depth, scale, scale, color);
 }
 
 
@@ -1113,7 +1116,10 @@ static void prepareLight(void) {
     lightGlow=GLOW_AMOUNTS[lightA]*(1-lightMix)+GLOW_AMOUNTS[lightB]*lightMix;
     sunShadow=SUN_SHADOWS[lightA]*(1-lightMix)+SUN_SHADOWS[lightB]*lightMix;
     if(powerOut())lightGlow*=.08f;
+    fxNightAmount=(lightA==3?1-lightMix:0)+(lightB==3?lightMix:0);
+    if(powerOut()&&fxNightAmount>.05f)fxNightAmount=fmaxf(fxNightAmount,.90f);
 }
+#include "render_lighting.h"
 static bool initArt(void) {
     Tex3DS_Texture sheet=Tex3DS_TextureImport(artTextureData,sizeof(artTextureData),
                                               &artTexture,NULL,false);
@@ -1153,7 +1159,7 @@ static bool initYardArt(void){
 }
 #include "weapon_render.h"
 static void yardGradeDraw(int grade,int id,float x,float y,const C2D_ImageTint *tint,float depth){
-    C2D_Image im={.tex=&yardTexture,.subtex=&yardSub[grade][id]};
+    C2D_Image im={.tex=&yardTexture,.subtex=&yardSub[fxGrade(grade)][id]};
     C2D_DrawImageAt(im,x,y,depth,tint,20.0f/32.0f,20.0f/32.0f);
 }
 static void yardDraw(int id,float x,float y){
@@ -1174,7 +1180,7 @@ static int yardTile(int row,int col,char t){
     }
 }
 static inline void artGradeDraw(int grade,int id,float x,float y,float z,float w,float h,const C2D_ImageTint *tint) {
-    C2D_Image image={.tex=&artTexture,.subtex=&artSub[grade][id]};
+    C2D_Image image={.tex=&artTexture,.subtex=&artSub[fxGrade(grade)][id]};
     C2D_DrawImageAt(image,x,y,z,tint,w/32.0f,h/32.0f);
 }
 static inline void artDraw(int id,float x,float y,float z,float w,float h,const C2D_ImageTint *tint) {
@@ -1194,6 +1200,7 @@ static void environmentGlow(float x,float y,float w,float h) {
     C2D_ImageTint tint;
     C2D_AlphaImageTint(&tint,lightGlow);
     artDraw(ART_GLOW,x,y,0.16f,w,h,&tint);
+    if(enhancedGraphics&&lightGlow>.3f){C2D_AlphaImageTint(&tint,lightGlow*.34f);artDraw(ART_GLOW,x+w*.25f,y+h*.25f,.162f,w*.5f,h*.5f,&tint);}
 }
 static inline bool onScreen(float x,float y,float margin) {
     return x>=g.camX-margin && x<=g.camX+TOP_W+margin &&
@@ -1238,6 +1245,12 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
             artDraw(ART_ROAD0,col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
             continue;
         }
+        // Raise solid props above the stereo floor, filling the foundation
+        // first so subpixel eye offsets cannot expose cracks in the map.
+        if(fxEye!=0&&mapBlocked(col*20+10,row*20+10)){
+            C2D_DrawRectSolid(col*20,row*20,.099f,20,20,C2D_Color32(32,37,42,255));
+            fxRaisedTile=true;
+        }
         int yi=currentMap==1&&yardArtReady?yardTile(row,col,t):-1;
         if(yi>=0)yardDraw(yi,col*20,row*20);
         else artDraw(artTile(row,col,t),col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
@@ -1258,16 +1271,17 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
             if(vertical)C2D_DrawRectSolid(x+9,y,.13f,2,20,sill);
             else C2D_DrawRectSolid(x,y+9,.13f,20,2,sill);
         }
+        fxRaisedTile=false;
     }
     const int wrecks[3][3]={{33,17,0},{18,17,0},{34,10,1}};
     for(int i=0;i<3;i++){if(currentMap==1||(currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
-        if(onScreen(x+40,y+20,58)){artDraw(ART_CARL,x,y,.15f,40,40,NULL);artDraw(ART_CARR,x+40,y,.15f,40,40,NULL);}
+        if(onScreen(x+40,y+20,58)){artDraw(ART_CARL,x,y,.18f,40,40,NULL);artDraw(ART_CARR,x+40,y,.18f,40,40,NULL);}
     }
     if(currentMap==1&&onScreen(580,220,58)){
-        artDraw(ART_CARL,540,200,.15f,40,40,NULL);artDraw(ART_CARR,580,200,.15f,40,40,NULL);
+        artDraw(ART_CARL,540,200,.18f,40,40,NULL);artDraw(ART_CARR,580,200,.18f,40,40,NULL);
     }
     // Sunlight and long dusk shadows fall only across WALKABLE tiles.
-    if(sunShadow>0.02f) {
+    if(!enhancedGraphics&&sunShadow>0.02f) {
         float length=3.0f+5.0f*sunShadow;
         u32 color=C2D_Color32(25,24,48,(int)(65*sunShadow));
         for(int row=minRow;row<maxRow;row++) for(int col=minCol;col<maxCol;col++) {
@@ -1278,6 +1292,8 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
             if(row+1<mapRows() && !mapBlocked(x+10,y+30)) C2D_DrawRectSolid(x+2,y+20,0.14f,18,length,color);
         }
     }
+    fxGroundShadows(minCol,maxCol,minRow,maxRow);
+    fxWetGround(minCol,maxCol,minRow,maxRow);
     // Pools of amber light blend across adjacent tiles, after drawing the ground.
     int r0=minRow>2?minRow-2:0, c0=minCol>2?minCol-2:0;
     int r1=maxRow+2<mapRows()?maxRow+2:mapRows(), c1=maxCol+2<mapCols()?maxCol+2:mapCols();
@@ -1340,22 +1356,13 @@ static void drawWorldLabels(void){
         else C2D_DrawRectSolid(1001,101,.3f,18,18,C2D_Color32(218,168,65,255));
     }
 }
-static void drawFlashlight(void){
-    if(!g.flashlight||(!powerOut()&&lightGlow<.45f))return;
-    // A bounded fan of short rays, each clipped independently by walls.
-    for(int i=0;i<17;i++){
-        float a=g.face-.40f+i*.05f,dx=cosf(a),dy=sinf(a),x=g.px,y=g.py;
-        for(int d=5;d<=105;d+=5){float nx=g.px+dx*d,ny=g.py+dy*d;if(mapBlocked(nx,ny))break;x=nx;y=ny;}
-        if(dist2(x,y,g.px,g.py)>25)C2D_DrawLine(g.px,g.py,C2D_Color32(255,228,157,13),x,y,C2D_Color32(255,222,142,32),6.0f,.26f);
-    }
-}
 static void drawWeather(void){
     if(currentMap==1){
         if(g.weatherClock>=84&&g.weatherClock<122){
             char tile=MAPS[1][(int)(g.py/20)][(int)(g.px/20)];
             if(tile!='j'&&tile!='R'&&tile!='M'){
                 for(int i=0;i<5;i++){float x=fmodf(i*173.0f+g.runTime*18,530)-60,y=24+fmodf(i*49.0f,211);
-                    C2D_DrawCircleSolid(x,y,.61f,31,C2D_Color32(163,179,174,12));}
+                    C2D_DrawCircleSolid(x+fxEye*.55f,y,.61f,31,C2D_Color32(163,179,174,12));}
                 C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(106,132,128,12));
             }
         }
@@ -1372,14 +1379,14 @@ static void drawWeather(void){
         int n=storm?52:28;
         for(int i=0;i<n;i++){float x=fmodf(i*93.71f+g.runTime*41,414)-7,y=fmodf(i*57.39f+g.runTime*(storm?185:130),258)-9;
             u32 a=C2D_Color32(143,189,215,storm?90:65),b=C2D_Color32(179,219,239,20);
-            C2D_DrawLine(x,y,a,x-4,y+10,b,1.0f,.61f);
+            C2D_DrawLine(x+fxEye*2.4f,y,a,x-4+fxEye*2.4f,y+10,b,1.0f,.61f);
         }
         // One soft lightning pulse every 13 seconds, not a rapid strobe.
         if(storm){float pulse=fmodf(t-70,13.0f);if(pulse<.20f)C2D_DrawRectSolid(0,0,.63f,400,240,C2D_Color32(215,225,255,(int)(44*(1-pulse/.20f))));}
     }
     if(t>=102&&t<130&&!indoors){
         for(int i=0;i<7;i++){float x=fmodf(i*137.0f+g.runTime*10,510)-65,y=20+fmodf(i*53.0f,210);
-            C2D_DrawCircleSolid(x,y,.61f,43,C2D_Color32(164,186,202,17));}
+            C2D_DrawCircleSolid(x+fxEye*.55f,y,.61f,43,C2D_Color32(164,186,202,17));}
         C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(118,150,168,18));
     }
 }
@@ -1449,7 +1456,7 @@ static void drawPixelCrate(float x, float y) {
 }
 
 static void drawArena(void) {
-    prepareLight();
+    prepareLight();fxPrepareBeam();fxWorld=true;fxRaisedTile=false;
     bool stopped = g.timer[PU_TIMESTOP] > 0;
     C3D_Mtx cameraView;
     C2D_ViewSave(&cameraView);
@@ -1457,6 +1464,7 @@ static void drawArena(void) {
     // Pixel-art industrial floor: concrete seams, grit, wall caps and timber crates.
     int minCol=(int)(g.camX/TILE_SIZE), maxCol=(int)((g.camX+TOP_W)/TILE_SIZE)+1;
     int minRow=(int)(g.camY/TILE_SIZE), maxRow=(int)((g.camY+TOP_H)/TILE_SIZE)+1;
+    if(fxEye!=0){if(minCol>0)minCol--;if(minRow>0)minRow--;maxCol++;maxRow++;}
     if(maxCol>mapCols())maxCol=mapCols();
     if(maxRow>mapRows())maxRow=mapRows();
     if (artReady) drawArtTiles(minCol,maxCol,minRow,maxRow);
@@ -1539,7 +1547,14 @@ static void drawArena(void) {
 
     drawWorldLabels();
     if(currentMap<=1&&powerOut())C2D_DrawRectSolid(g.camX,g.camY,.25f,TOP_W,TOP_H,C2D_Color32(18,30,56,57));
-    drawFlashlight();
+    // Brief local muzzle lighting, masked by nighttime visibility below.
+    if(enhancedGraphics&&artReady&&g.muzzleT>0&&!g.silencer&&g.swingT<=0){
+        WeaponPose p=gunPose(0);
+        if(!bulletHitsWall(g.px,g.py,p.tipx,p.tipy)){
+            C2D_ImageTint tint;C2D_AlphaImageTint(&tint,.42f*clampf(g.muzzleT/.045f,0,1));
+            artDraw(ART_GLOW,p.tipx-22,p.tipy-22,.27f,44,44,&tint);
+        }
+    }
     if (secretRoomOpen&&currentMap==2) {
         C2D_DrawRectSolid(308,33,0.22f,54,44,C2D_Color32(55,45,30,255));
         C2D_DrawRectSolid(300,25,0.23f,70,8,C2D_Color32(130,105,70,255));
@@ -1551,7 +1566,7 @@ static void drawArena(void) {
     }
     for (int i = 0; i < MAX_PICKUPS; i++) {
         Pickup *p = &g.pickups[i];
-        if (!p->active || !onScreen(p->x,p->y,18)) continue;
+        if (!p->active || !onScreen(p->x,p->y,18)||!fxActorVisible(p->x,p->y)) continue;
         if (p->life < 2.0f && ((int)(p->life * 8)) % 2) continue;
         u32 pc = p->rareWeapon ? C2D_Color32(255,205,60,255) : puColor(p->type,255);
         C2D_DrawRectSolid(p->x-7,p->y-5,0.30f,14,11,C2D_Color32(24,29,31,255));
@@ -1571,7 +1586,7 @@ static void drawArena(void) {
     bool frozen = g.timer[PU_FREEZE] > 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
-        if (!z->active || !onScreen(z->x,z->y,40)) continue;
+        if (!z->active || !onScreen(z->x,z->y,40)||!fxActorVisible(z->x,z->y)) continue;
         u32 col = z->boss ? C2D_Color32(165, 65, 45, 255) : z->kind == Z_RUNNER ? C2D_Color32(80, 220, 100, 255) : z->kind == Z_TANK ? C2D_Color32(135, 95, 65, 255) : z->kind == Z_SPITTER ? C2D_Color32(170, 90, 205, 255) : C2D_Color32(70, 170, 70, 255);
         if (g.confuse > 0) col = C2D_Color32(150, 170, 70, 255);       // lost: sickly yellow-green
         if (frozen) col = C2D_Color32(140, 200, 255, 255);
@@ -1581,7 +1596,8 @@ static void drawArena(void) {
         // 12x12 pixel sprite; silhouettes and palette distinguish each infected class.
         float body=z->boss?1.65f:z->kind==Z_TANK?1.30f:z->kind==Z_RUNNER?.88f:z->kind==Z_ARMORED?1.12f:1.0f;
         int palette = z->boss ? 1 : z->kind == Z_TANK ? 2 : z->kind == Z_SPITTER ? 3 : 0;
-        C2D_DrawRectSolid(z->x-8*body,z->y+7*body,0.36f,16*body,3*body,C2D_Color32(10,14,13,135));
+        fxActorShadow(z->x,z->y,body,.36f);
+        if(z->burn>0)fxHeatShimmer(z->x,z->y);
         float stride = animClock * (z->kind == Z_RUNNER ? 17.0f : z->kind == Z_TANK || z->boss ? 6.5f : 10.5f) + i * 0.73f;
         float step = sinf(stride);
         float bob = fabsf(sinf(stride)) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
@@ -1618,7 +1634,7 @@ static void drawArena(void) {
     }
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g.bullets[i];
-        if (!b->active || !onScreen(b->x,b->y,8)) continue;
+        if (!b->active || !onScreen(b->x,b->y,8)||!fxActorVisible(b->x,b->y)) continue;
         if (b->hostile) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 4.0f, C2D_Color32(90, 255, 80, 255));
         else if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
@@ -1649,7 +1665,7 @@ static void drawArena(void) {
     if (g.shield) C2D_DrawCircleSolid(g.px, g.py, 0.48f, 12, C2D_Color32(90, 140, 255, 110));
     if (!flash) {
         // Survivor now uses a crisp, detailed 12x12 pixel-art ranger sprite.
-        C2D_DrawRectSolid(g.px-9,g.py+8,0.47f,18,3,C2D_Color32(7,12,18,145));
+        fxActorShadow(g.px,g.py,1.0f,.47f);
         float playerStride = playerMoving ? sinf(animClock * 13.0f) : 0.0f;
         float playerBob = playerMoving ? fabsf(playerStride) * 1.4f : sinf(animClock * 2.0f) * 0.25f;
         if (artReady) {
@@ -1674,7 +1690,12 @@ static void drawArena(void) {
         }
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
-    C2D_ViewRestore(&cameraView);drawWeather();
+    C2D_ViewRestore(&cameraView);fxWorld=false;fxRaisedTile=false;
+    drawWeather();fxDrawNightMask();fxDamageVignette();
+    if(fxNightAmount>.97f&&!g.flashlight){
+        C2D_DrawRectSolid(82,8,.72f,236,23,C2D_Color32(12,19,26,235));
+        drawText("FLASHLIGHT OFF - D-PAD RIGHT",89,13,.44f,C2D_Color32(238,210,139,255));
+    }
     if(g.lootNotice>0&&g.lootResult>0&&g.lootResult<LOOT_COUNT) {
         C2D_DrawRectSolid(52,211,.72f,296,24,C2D_Color32(18,23,34,230));
         drawText(LOOT_MESSAGES[g.lootResult],62,216,.46f,C2D_Color32(255,221,127,255));
@@ -1683,7 +1704,7 @@ static void drawArena(void) {
         drawText(nearSafeDoor()?(safeBarricaded?"UP: REMOVE BARRICADE":"UP: BARRICADE FROM INSIDE"):"UP: OPEN CONTAINER",101,216,.45f,C2D_Color32(255,221,127,255));
     }
     for (int i = 0; i < MAX_ZOMBIES; i++) {
-        if (g.zombies[i].active && g.zombies[i].boss) {
+        if (g.zombies[i].active && g.zombies[i].boss && fxActorVisible(g.zombies[i].x,g.zombies[i].y)) {
             drawText("BRUTE BOSS", 155, 7, 0.55f, C2D_Color32(255, 90, 65, 255)); break;
         }
     }
@@ -1741,27 +1762,29 @@ static void terminalBg(void){
 static void drawMenus(void){
     u32 white=hudCol(234,231,211),gold=hudCol(245,196,111),muted=hudCol(156,177,177);
     char lightOption[32];snprintf(lightOption,sizeof(lightOption),"LIGHTING: %s",LIGHT_MODES[lightingMode]);
+    const char *fxOption=enhancedGraphics?"FX: ENHANCED":"FX: STANDARD";
+    const char *stereoOption=stereoEnabled?"3D: SLIDER":"3D: OFF";
     hudPanel(5,7,310,225,false);
     if(g.state==ST_TITLE){
         drawText("ZOMBIE ARCADE",13,12,.79f,gold);
-        const char *items[5]={"START GAME",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption};
-        for(int i=0;i<5;i++){
-            if(i==menuSelection)hudPanel(11,37+i*22,188,21,true);
-            drawText(items[i],17,40+i*22,.52f,i==menuSelection?gold:white);
+        const char *items[7]={"START GAME",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption};
+        for(int i=0;i<7;i++){
+            if(i==menuSelection)hudPanel(11,34+i*18,188,18,true);
+            drawText(items[i],17,35+i*18,.44f,i==menuSelection?gold:white);
         }
-        hudPanel(206,37,101,109,false);hudArt(ART_PLAYER0_0,219,41,72);
-        drawText("3DS SURVIVAL",212,116,.37f,muted);
-        drawText(LEVEL_NAMES[selectedLevel],15,150,.42f,muted);
+        hudPanel(206,34,101,126,false);hudArt(ART_PLAYER0_0,219,42,72);
+        drawText("SELECTED LEVEL",212,117,.30f,muted);
+        drawText(LEVEL_NAMES[selectedLevel],210,136,.32f,gold);
         drawText("CIRCLE PAD: MOVE | ABXY: FIRE",15,169,.42f,white);
         drawText("UP: SEARCH  DOWN: RELOAD",15,185,.42f,white);
         drawText("LEFT: GUN  RIGHT: LIGHT  L/R: MELEE",15,201,.38f,white);
         drawText("D-PAD: SELECT / A: CONFIRM",15,218,.36f,gold);
     }else if(g.state==ST_PAUSE){
         drawText("PAUSED",13,12,.79f,gold);
-        const char *items[5]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,"MAIN MENU"};
-        for(int i=0;i<5;i++){
-            if(i==pauseSelection)hudPanel(11,40+i*27,205,25,true);
-            drawText(items[i],18,44+i*27,.56f,i==pauseSelection?gold:white);
+        const char *items[7]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption,"MAIN MENU"};
+        for(int i=0;i<7;i++){
+            if(i==pauseSelection)hudPanel(11,39+i*21,205,20,true);
+            drawText(items[i],18,41+i*21,.48f,i==pauseSelection?gold:white);
         }
         hudArt(ART_BOSS0,224,60,76);
         drawText("START: RESUME",16,193,.47f,white);
@@ -1877,7 +1900,7 @@ static void drawStatusPanel(void){
     hudPanel(101,120,213,35,false);
     snprintf(buf,sizeof buf,"%s  /  %s",weatherName(),LIGHT_GRADES[lightMix<.5f?lightA:lightB]);
     drawText(buf,108,124,.43f,gold);
-    drawText(g.flashlight?"LIGHT ON":"LIGHT OFF",108,141,.35f,muted);
+    drawText(g.flashlight?"LIGHT ON":"LIGHT OFF",108,141,.35f,g.flashlight?green:hudCol(242,116,91));
     if(powerOut())drawText("BLACKOUT",242,141,.35f,hudCol(241,123,92));
     hudPanel(101,159,213,33,false);
     if(hasShelter()&&safeBarricaded){
@@ -1921,15 +1944,36 @@ static void drawBottom(void){
     }
 }
 
+static void drawTopScene(C3D_RenderTarget *target,float eye){
+    fxWorld=false;fxRaisedTile=false;fxEye=eye;
+    C2D_TargetClear(target,C2D_Color32(25,25,35,255));
+    C2D_SceneBegin(target);
+    if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
+    else if(g.state==ST_OVER)drawLeaderboard();
+    else {
+        C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
+        C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
+        drawText("ZOMBIE",72,46,1.5f,C2D_Color32(90,220,245,255));
+        drawText("ARCADE",102,94,1.5f,C2D_Color32(255,85,75,255));
+        drawText("3DS SURVIVAL",120,145,0.55f,C2D_Color32(230,230,230,255));
+        for(int i=0;i<5;i++)C2D_DrawCircleSolid(45+i*75,205,0.3f,5,C2D_Color32(80+i*22,160,75,255));
+    }
+    fxWorld=false;fxRaisedTile=false;fxEye=0;
+}
+
 int main(void) {
     gfxInitDefault();
-    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
-    C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
+    bool isNew=false;APT_CheckNew3DS(&isNew);loadGraphicsPrefs(isNew);
+    // Two-eye rendering requires additional command/vertex budget. The
+    // standard quality mode uses a smaller night mesh and no extra shadows.
+    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE*2);
+    C2D_Init(8192);
     C2D_Prepare();
     artReady=initArt();
     yardArtReady=artReady&&initYardArt();
     weaponArtReady=initWeaponArt();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+    C3D_RenderTarget *right = NULL; // allocated only when actual stereoscopic output is needed
     C3D_RenderTarget *bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     textBuf = C2D_TextBufNew(2048);
     srand((unsigned)svcGetSystemTick());
@@ -1978,24 +2022,28 @@ int main(void) {
             else {update(1.0f/60.0f,held,cp,cs);if(g.state==ST_NAME)recordScore();}
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
-            if(down&KEY_DUP){menuSelection=(menuSelection+4)%5;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%5;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DUP){menuSelection=(menuSelection+6)%7;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%7;audioPlaySfx(SFX_MENU);}
             if(down&KEY_A){
                 if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==1){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==2){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==3){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
-                else {lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==4){lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==5){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==6){stereoEnabled=!stereoEnabled;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
             }
         } else if(g.state==ST_PAUSE) {
             if(down&KEY_START)g.state=ST_PLAY;
-            if(down&KEY_DUP){pauseSelection=(pauseSelection+4)%5;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%5;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DUP){pauseSelection=(pauseSelection+6)%7;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%7;audioPlaySfx(SFX_MENU);}
             if(down&KEY_A){
                 if(pauseSelection==0)g.state=ST_PLAY;
                 else if(pauseSelection==1)resetGame();
                 else if(pauseSelection==2){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
                 else if(pauseSelection==3)lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);
+                else if(pauseSelection==4){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();}
+                else if(pauseSelection==5){stereoEnabled=!stereoEnabled;saveGraphicsPrefs();}
                 else g.state=ST_TITLE;
                 audioPlaySfx(SFX_MENU_CONFIRM);
             }
@@ -2005,20 +2053,19 @@ int main(void) {
         audioSetMusic(g.state==ST_PLAY?(currentMap==1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER)?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
+        // The physical slider controls depth; 2DS and slider-zero use only
+        // the left target, and simulation still updates once per frame.
+        float slider=clampf(osGet3DSliderState(),0,1);
+        bool stereo=stereoEnabled&&slider>.01f&&(g.state==ST_PLAY||g.state==ST_PAUSE);
+        if(stereo&&!right){
+            gfxSet3D(true);right=C2D_CreateScreenTarget(GFX_TOP,GFX_RIGHT);
+            if(!right){stereo=false;stereoEnabled=false;saveGraphicsPrefs();}
+        }
+        gfxSet3D(stereo);
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         C2D_TextBufClear(textBuf);
-        C2D_TargetClear(top, C2D_Color32(25, 25, 35, 255));
-        C2D_SceneBegin(top);
-        if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
-        else if(g.state==ST_OVER)drawLeaderboard();
-        else {
-            C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
-            C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
-            drawText("ZOMBIE",72,46,1.5f,C2D_Color32(90,220,245,255));
-            drawText("ARCADE",102,94,1.5f,C2D_Color32(255,85,75,255));
-            drawText("3DS SURVIVAL",120,145,0.55f,C2D_Color32(230,230,230,255));
-            for(int i=0;i<5;i++)C2D_DrawCircleSolid(45+i*75,205,0.3f,5,C2D_Color32(80+i*22,160,75,255));
-        }
+        drawTopScene(top,stereo?slider:0);
+        if(stereo)drawTopScene(right,-slider);
         C2D_TargetClear(bot, C2D_Color32(15, 15, 20, 255));
         C2D_SceneBegin(bot);
         drawBottom();
@@ -2032,6 +2079,7 @@ int main(void) {
     if (weaponArtReady) C3D_TexDelete(&weaponTexture);
     if (yardArtReady) C3D_TexDelete(&yardTexture);
     if (artReady) C3D_TexDelete(&artTexture);
+    gfxSet3D(false);
     C3D_Fini();
     gfxExit();
     return 0;

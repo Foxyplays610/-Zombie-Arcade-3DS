@@ -26,7 +26,7 @@ static int meleeSprite(Weapon w,bool icon){
 }
 static void weaponGradeDraw(int grade,int id,float x,float y,float depth,float angle,float scale,float pivotX,float pivotY,bool flip,float alpha){
     if(!weaponArtReady||id<0||id>=16||alpha<=0.0f)return;
-    C2D_Image im={.tex=&weaponTexture,.subtex=&weaponSub[flip?1:0][grade][id]};
+    C2D_Image im={.tex=&weaponTexture,.subtex=&weaponSub[flip?1:0][fxGrade(grade)][id]};
     C2D_DrawParams p={{x,y,scale*32.0f,scale*32.0f},{pivotX*scale,(flip?32.0f-pivotY:pivotY)*scale},depth,angle};
     C2D_ImageTint tint;const C2D_ImageTint *tp=NULL;
     if(alpha<.999f){C2D_AlphaImageTint(&tint,alpha);tp=&tint;}
