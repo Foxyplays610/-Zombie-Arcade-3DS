@@ -59,8 +59,7 @@ static void buildMaps(void) {
             if(h==1||h==3) MAPS[m][y+3][x+w-2]='C';
         }
         // Sidewalks frame the main streets; windows break up otherwise solid facades.
-        mapRect(m,1,8,38,9,'s'); mapRect(m,1,14,38,15,'s');
-        mapRect(m,10,1,11,22,'s'); mapRect(m,28,1,29,22,'s');
+        mapRect(m,1,9,38,9,'s'); mapRect(m,1,13,38,13,'s');
         for(int h=0;h<4;h++) {
             int x=hx[h], y=hy[h], w=hw[h];
             MAPS[m][y][x+2]='W'; MAPS[m][y][x+w-2]='W';
@@ -762,13 +761,19 @@ static void drawArena(void) {
     for (int row = minRow; row < maxRow; row++) for (int col = minCol; col < maxCol; col++) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
-        if (tile == '#') {
+        if (tile == '#' || tile == 'W') {
             C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(39,48,57,255));
             C2D_DrawRectSolid(x+1,y+1,0.12f,18,3,C2D_Color32(92,111,119,255));
             C2D_DrawRectSolid(x+1,y+5,0.12f,18,13,C2D_Color32(57,68,73,255));
             C2D_DrawRectSolid(x+3,y+18,0.13f,14,1,C2D_Color32(25,34,39,255));
             if (((row*7+col*3)%5)==0)
                 C2D_DrawRectSolid(x+5,y+9,0.14f,5,2,C2D_Color32(112,119,112,255));
+            if (tile=='W') {
+                C2D_DrawRectSolid(x+4,y+5,0.15f,12,10,C2D_Color32(28,43,49,255));
+                C2D_DrawRectSolid(x+5,y+6,0.16f,10,8,C2D_Color32(91,151,165,255));
+                C2D_DrawRectSolid(x+9.5f,y+6,0.17f,1,8,C2D_Color32(36,53,59,255));
+                C2D_DrawRectSolid(x+5,y+9.5f,0.17f,10,1,C2D_Color32(36,53,59,255));
+            }
         } else if (tile=='=') {
             C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(48,53,59,255));
             C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(54,59,64,255));
@@ -1014,7 +1019,7 @@ static void drawBottom(void) {
         drawText("OUTSKIRTS MAP",12,82,0.58f,C2D_Color32(100,220,255,255));
         for(int r=0;r<MAP_ROWS;r++) for(int c=0;c<MAP_COLS;c++) {
             char t=MAPS[currentMap][r][c];
-            u32 mc=t=='#'?C2D_Color32(95,105,112,255):t=='C'?C2D_Color32(180,120,55,255):t=='D'?C2D_Color32(210,155,75,255):t=='='?C2D_Color32(95,88,65,255):C2D_Color32(45,70,55,255);
+            u32 mc=t=='#'?C2D_Color32(95,105,112,255):t=='C'?C2D_Color32(180,120,55,255):t=='D'?C2D_Color32(210,155,75,255):(t=='='?C2D_Color32(95,88,65,255):(t=='s'?C2D_Color32(120,115,100,255):(t=='i'?C2D_Color32(135,90,55,255):C2D_Color32(45,70,55,255))));
             C2D_DrawRectSolid(22+c*8.5f,105+r*4.4f,0.1f,7.5f,3.5f,mc);
         }
         C2D_DrawRectSolid(22+(int)(g.px/TILE_SIZE)*8.5f,105+(int)(g.py/TILE_SIZE)*4.4f,0.2f,4,4,C2D_Color32(255,70,70,255));
