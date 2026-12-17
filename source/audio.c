@@ -62,19 +62,27 @@ void audioSetEnabled(bool enabled) {
 void audioPlaySfx(int kind) {
  if(!audioReady||!audioEnabled)return;
  SfxClip clip=getClip(kind); if(!clip.samples||!clip.count||clip.count>MAX_SFX_SAMPLES)return;
- int slot=-1;
- for(int n=0;n<SFX_CHANNELS;n++){int c=(int)((nextChannel+n)%SFX_CHANNELS);if(!ndspChnIsPlaying(c+1)){slot=c;break;}}
- if(slot<0){slot=(int)(nextChannel%SFX_CHANNELS);ndspChnReset(slot+1);ndspChnSetInterp(slot+1,NDSP_INTERP_LINEAR);ndspChnSetFormat(slot+1,NDSP_FORMAT_MONO_PCM16);}
- nextChannel=(unsigned int)(slot+1)%SFX_CHANNELS;
+ // Reuse channels in strict round-robin order. Clear the DSP queue BEFORE
+ // touching a buffer: the DSP may still own a buffer even when playback has
+ // just ended, and overwriting it can cause audio corruption or a system hang.
+ int slot=(int)(nextChannel%SFX_CHANNELS);
+ int ch=slot+1;
+ ndspChnWaveBufClear(ch);
+ nextChannel=(nextChannel+1)%SFX_CHANNELS;
  for(unsigned int n=0;n<clip.count;n++) sfxData[slot][n]=(int16_t)((float)clip.samples[n]*clip.gain);
  DSP_FlushDataCache(sfxData[slot],clip.count*sizeof(int16_t));
  memset(&sfxBuf[slot],0,sizeof sfxBuf[slot]);
  sfxBuf[slot].data_vaddr=sfxData[slot];sfxBuf[slot].nsamples=clip.count;
- ndspChnSetRate(slot+1,RATE*clip.pitch);
- ndspChnSetPaused(slot+1,false);ndspChnWaveBufAdd(slot+1,&sfxBuf[slot]);
+ ndspChnSetRate(ch,RATE*clip.pitch);
+ ndspChnSetPaused(ch,false);ndspChnWaveBufAdd(ch,&sfxBuf[slot]);
 }
 void audioFini(void) {
- if(audioReady)ndspExit();if(musicData)linearFree(musicData);
+ if(audioReady) {
+  for(int i=0;i<SFX_CHANNELS;i++) ndspChnWaveBufClear(i+1);
+  ndspChnWaveBufClear(0);
+  ndspExit();
+ }
+ if(musicData)linearFree(musicData);
  for(int i=0;i<SFX_CHANNELS;i++)if(sfxData[i])linearFree(sfxData[i]);
  musicData=NULL;for(int i=0;i<SFX_CHANNELS;i++)sfxData[i]=NULL;audioReady=false;
 }
