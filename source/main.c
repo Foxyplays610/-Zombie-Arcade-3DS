@@ -27,14 +27,47 @@
 #define CONFUSE_SECONDS 20.0f
 #define WEAPON_SECONDS 25.0f
 #define SWING_TIME 0.15f
-#define MAP_COLS 20
-#define MAP_ROWS 12
+#define MAP_COLS 40
+#define MAP_ROWS 24
 #define TILE_SIZE 20
-static const char *MAPS[3][MAP_ROWS] = {
-{"####################","#..................#","#..CC..............#","#..CC....##........#","#........##....CC..#","#..............CC..#","#..CC..............#","#..CC....##........#","#........##........#","#..............CC..#","#..................#","####################"},
-{"####################","#....CC............#","#....CC............#","#...........###....#","#...........###....#","#..................#","#..###.............#","#..###.............#","#..............CC..#","#..............CC..#","#..................#","####################"},
-{"####################","#..................#","#.####.............#","#....#.............#","#....#....CC.......#","#....#....CC.......#","#.........####.....#","#.........#........#","#.........#....CC..#","#.........#....CC..#","#..................#","####################"}
-};
+static char MAPS[3][MAP_ROWS][MAP_COLS+1];
+static void mapRect(int map,int x0,int y0,int x1,int y1,char tile) {
+    for(int y=y0;y<=y1;y++) for(int x=x0;x<=x1;x++)
+        if(x>=0&&x<MAP_COLS&&y>=0&&y<MAP_ROWS) MAPS[map][y][x]=tile;
+}
+static void buildMaps(void) {
+    for(int m=0;m<3;m++) {
+        for(int y=0;y<MAP_ROWS;y++) {
+            for(int x=0;x<MAP_COLS;x++) MAPS[m][y][x]=(x==0||y==0||x==MAP_COLS-1||y==MAP_ROWS-1)?'#':'.';
+            MAPS[m][y][MAP_COLS]=0;
+        }
+        mapRect(m,18,1,21,22,'=');
+        mapRect(m,1,10,38,13,'=');
+        mapRect(m,8,1,9,22,'=');
+        mapRect(m,30,1,31,22,'=');
+        mapRect(m,1,5,38,6,'=');
+        mapRect(m,1,17,38,18,'=');
+        const int hx[4]={2,24,2,24}, hy[4]={2,2,14,14};
+        const int hw[4]={9,13,10,13};
+        for(int h=0;h<4;h++) {
+            int x=hx[h],y=hy[h],w=hw[h];
+            mapRect(m,x,y,x+w,y+6,'#');
+            mapRect(m,x+1,y+1,x+w-1,y+5,'.');
+            MAPS[m][y+6][x+w/2]='D';
+            MAPS[m][y+5][x+2]='C';
+            MAPS[m][y+5][x+3]='C';
+            if(h==1||h==3) MAPS[m][y+3][x+w-2]='C';
+        }
+        mapRect(m,12,2,13,4,'#'); mapRect(m,34,10,37,11,'#');
+        mapRect(m,3,21,6,21,'#'); mapRect(m,14,19,16,20,'#');
+        for(int k=0;k<3;k++) {
+            int x=14+k*8, y=8+(k%2)*8;
+            MAPS[m][y][x]='C'; MAPS[m][y][x+1]='C';
+        }
+        if(m==1) { mapRect(m,14,2,16,4,'#'); mapRect(m,34,19,37,21,'#'); }
+        if(m==2) { mapRect(m,12,14,15,16,'#'); mapRect(m,34,2,37,4,'#'); }
+    }
+}
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
 static bool soundEnabled=true;
 static bool secretRoomOpen=false;
@@ -203,6 +236,7 @@ typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weap
 typedef struct {
     State state;
     float px, py, face, invuln, fireCd;
+    float camX, camY;
     float timer[PU_COUNT];
     float confuse;                  // zombies "lost" timer after a time stop
     int fireAmmo;                   // fire rounds left
@@ -247,13 +281,15 @@ static void resetGame(void) {
     g.survival = survivalMode;
     secretRoomOpen = false;
     currentMap = selectedLevel;
-    g.px = TOP_W / 2.0f;
-    g.py = TOP_H / 2.0f;
+    g.px = 19.5f * TILE_SIZE;
+    g.py = 11.5f * TILE_SIZE;
     if (mapBlocked(g.px, g.py)) {
         for (int row=1; row<MAP_ROWS-1; row++) for (int col=1; col<MAP_COLS-1; col++) {
             if (MAPS[currentMap][row][col] == '.') { g.px=col*TILE_SIZE+10; g.py=row*TILE_SIZE+10; row=MAP_ROWS; break; }
         }
     }
+    g.camX=clampf(g.px-TOP_W*0.5f,0,MAP_COLS*TILE_SIZE-TOP_W);
+    g.camY=clampf(g.py-TOP_H*0.5f,0,MAP_ROWS*TILE_SIZE-TOP_H);
     g.lives = g.survival ? 1 : 3;
     g.newRank = -1;
     g.waveDelay = 1.0f;
@@ -390,10 +426,13 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     if (fabsf(mx) < 15) mx = 0;
     if (fabsf(my) < 15) my = 0;
     playerMoving = (mx != 0.0f || my != 0.0f);
-    float nextX = clampf(g.px + mx / 156.0f * speed * dt, 10, TOP_W - 10);
-    float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, TOP_H - 10);
+    float nextX = clampf(g.px + mx / 156.0f * speed * dt, 10, MAP_COLS*TILE_SIZE - 10);
+    float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, MAP_ROWS*TILE_SIZE - 10);
     if (!mapBlockedBody(nextX, g.py, 7.0f)) g.px = nextX;
     if (!mapBlockedBody(g.px, nextY, 7.0f)) g.py = nextY;
+
+    g.camX=clampf(g.px-TOP_W*0.5f,0,MAP_COLS*TILE_SIZE-TOP_W);
+    g.camY=clampf(g.py-TOP_H*0.5f,0,MAP_ROWS*TILE_SIZE-TOP_H);
 
     // aiming: ABXY first, then C-stick
     float ax = 0, ay = 0;
@@ -445,7 +484,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         float nextX=b->x+b->vx*dt, nextY=b->y+b->vy*dt;
         if (bulletHitsWall(oldX,oldY,nextX,nextY)) { b->active=false; continue; }
         b->x=nextX; b->y=nextY;
-        if (b->x < -5 || b->x > TOP_W + 5 || b->y < -5 || b->y > TOP_H + 5) { b->active = false; continue; }
+        if (b->x < -5 || b->x > MAP_COLS*TILE_SIZE + 5 || b->y < -5 || b->y > MAP_ROWS*TILE_SIZE + 5) { b->active = false; continue; }
         if (b->hostile) {
             if (dist2(b->x,b->y,g.px,g.py) < 11.0f*11.0f && g.invuln <= 0) {
                 b->active=false;
@@ -704,8 +743,14 @@ static void drawPixelCrate(float x, float y) {
 
 static void drawArena(void) {
     bool stopped = g.timer[PU_TIMESTOP] > 0;
+    C2D_ViewSave();
+    C2D_ViewTranslate(-g.camX,-g.camY);
     // Pixel-art industrial floor: concrete seams, grit, wall caps and timber crates.
-    for (int row = 0; row < MAP_ROWS; row++) for (int col = 0; col < MAP_COLS; col++) {
+    int minCol=(int)(g.camX/TILE_SIZE), maxCol=(int)((g.camX+TOP_W)/TILE_SIZE)+1;
+    int minRow=(int)(g.camY/TILE_SIZE), maxRow=(int)((g.camY+TOP_H)/TILE_SIZE)+1;
+    if(maxCol>MAP_COLS)maxCol=MAP_COLS;
+    if(maxRow>MAP_ROWS)maxRow=MAP_ROWS;
+    for (int row = minRow; row < maxRow; row++) for (int col = minCol; col < maxCol; col++) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
         if (tile == '#') {
@@ -725,6 +770,8 @@ static void drawArena(void) {
                 C2D_DrawRectSolid(x+7,y+7,0.13f,1,2,C2D_Color32(82,91,87,255));
             }
             if (tile=='C') drawPixelCrate(x,y);
+            if (tile=='D') { C2D_DrawRectSolid(x+3,y+3,0.14f,14,17,C2D_Color32(105,72,43,255)); C2D_DrawRectSolid(x+13,y+11,0.15f,2,2,C2D_Color32(235,190,90,255)); }
+            if (tile=='=') C2D_DrawRectSolid(x+2,y+9,0.13f,5,2,C2D_Color32(105,96,70,255));
         }
     }
     if (stopped)
@@ -796,6 +843,8 @@ static void drawArena(void) {
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
                 b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
     }
+
+    C2D_ViewRestore();
 
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         if (g.zombies[i].active && g.zombies[i].boss) {
@@ -940,10 +989,10 @@ static void drawBottom(void) {
         drawText("OUTSKIRTS MAP",12,82,0.58f,C2D_Color32(100,220,255,255));
         for(int r=0;r<MAP_ROWS;r++) for(int c=0;c<MAP_COLS;c++) {
             char t=MAPS[currentMap][r][c];
-            u32 mc=t=='#'?C2D_Color32(95,105,112,255):t=='C'?C2D_Color32(180,120,55,255):C2D_Color32(45,70,55,255);
-            C2D_DrawRectSolid(22+c*13,105+r*7,0.1f,11,5,mc);
+            u32 mc=t=='#'?C2D_Color32(95,105,112,255):t=='C'?C2D_Color32(180,120,55,255):t=='D'?C2D_Color32(210,155,75,255):t=='='?C2D_Color32(95,88,65,255):C2D_Color32(45,70,55,255);
+            C2D_DrawRectSolid(22+c*8.5f,105+r*4.4f,0.1f,7.5f,3.5f,mc);
         }
-        C2D_DrawRectSolid(22+(int)(g.px/TILE_SIZE)*13,105+(int)(g.py/TILE_SIZE)*7,0.2f,5,5,C2D_Color32(255,70,70,255));
+        C2D_DrawRectSolid(22+(int)(g.px/TILE_SIZE)*8.5f,105+(int)(g.py/TILE_SIZE)*4.4f,0.2f,4,4,C2D_Color32(255,70,70,255));
     } else if (bottomTab == 3) {
         drawText("ZOMBIE INDEX",12,82,0.62f,C2D_Color32(100,220,255,255));
         const char *zn[4]={"WALKER","RUNNER","TANK","SPITTER"};
@@ -973,6 +1022,7 @@ int main(void) {
     // keep ABXY shooting available there without reading an uninitialized handle.
     bool cstickAvailable = R_SUCCEEDED(irrstInit());
 
+    buildMaps();
     loadSave();
     audioInit();
     audioSetEnabled(soundEnabled);
