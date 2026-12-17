@@ -59,6 +59,11 @@ static bool mapBlockedBody(float x, float y, float radius) {
 }
 
 // Sample the full bullet segment so fast projectiles cannot tunnel through tiles.
+static bool lineOfSight(float x0,float y0,float x1,float y1) {
+    float dx=x1-x0, dy=y1-y0; int steps=(int)(sqrtf(dx*dx+dy*dy)/5.0f)+1;
+    for(int i=1;i<steps;i++){float t=(float)i/(float)steps;if(mapBlocked(x0+dx*t,y0+dy*t))return false;}
+    return true;
+}
 static bool bulletHitsWall(float x0, float y0, float x1, float y1) {
     float dx=x1-x0, dy=y1-y0;
     int steps=(int)(sqrtf(dx*dx+dy*dy)/3.0f)+1;
@@ -192,7 +197,7 @@ typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER } State;
 
 typedef enum { Z_NORMAL, Z_RUNNER, Z_TANK, Z_SPITTER } ZombieKind;
 typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int hit[2]; } Bullet;
-typedef struct { float x, y; int hp, maxHp; bool active; float wa, wt, burn, burnTick, spitCd, groanCd; bool boss; ZombieKind kind; } Zombie;
+typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer; bool boss; ZombieKind kind; } Zombie;
 typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
 
 typedef struct {
@@ -210,12 +215,17 @@ typedef struct {
     Bullet bullets[MAX_BULLETS];
     Zombie zombies[MAX_ZOMBIES];
     Pickup pickups[MAX_PICKUPS];
+    bool silencer, quietShoes;
+    int damageUpgrade, medkits;
+    int zombieKills[4];
+    bool openedCrates[MAP_ROWS][MAP_COLS];
 } Game;
 
 static Game g;
 static C2D_TextBuf textBuf;
 static float animClock = 0.0f;
 static bool playerMoving = false;
+static int bottomTab = 0;
 
 static float frand(void) { return rand() / (float)RAND_MAX; }
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -247,12 +257,16 @@ static void resetGame(void) {
     g.lives = g.survival ? 1 : 3;
     g.newRank = -1;
     g.waveDelay = 1.0f;
+    g.medkits = 1;
+    bottomTab = 0;
 }
 
 static int multiplier(void) { return 1 + (g.combo / 10 > 9 ? 9 : g.combo / 10); }
 
 static void shoot(float angle) {
     audioPlaySfx(SFX_SHOOT);
+    float noiseRadius = g.silencer ? 58.0f : 190.0f;
+    for (int zi=0; zi<MAX_ZOMBIES; zi++) if (g.zombies[zi].active && dist2(g.zombies[zi].x,g.zombies[zi].y,g.px,g.py) < noiseRadius*noiseRadius) { g.zombies[zi].alerted=true; g.zombies[zi].alertTimer=9.0f; }
     bool fire = g.fireAmmo > 0;
     for (int i = 0; i < MAX_BULLETS; i++) {
         if (!g.bullets[i].active) {
@@ -324,6 +338,7 @@ static void dropRareWeapon(float x, float y) {
 
 static void killZombie(Zombie *z, bool canDrop) {
     z->active = false;
+    if ((unsigned)z->kind < 4) g.zombieKills[z->kind]++;
     g.combo++;
     g.score += (z->boss ? (1000 + g.wave * 100) : 100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1) * (g.survival ? 2 : 1);
     audioPlaySfx(SFX_KILL);
@@ -370,7 +385,7 @@ static void swingMelee(void) {
 static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     animClock += dt;
     // movement (circle pad dy is up-positive, screen y is down-positive)
-    float speed = PLAYER_SPEED * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
+    float speed = PLAYER_SPEED * (g.quietShoes ? 1.12f : 1.0f) * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
     float mx = cp.dx, my = -cp.dy;
     if (fabsf(mx) < 15) mx = 0;
     if (fabsf(my) < 15) my = 0;
@@ -449,7 +464,8 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             } else {
                 b->active = false;
             }
-            if (--z->hp <= 0) {
+            z->hp -= (1 + g.damageUpgrade);
+            if (z->hp <= 0) {
                 killZombie(z, true);
             } else if (b->fire) {            // fire rounds set the target burning
                 if (z->burn <= 0) z->burnTick = 0.5f;
@@ -476,11 +492,15 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             }
         }
 
-        if (g.confuse > 0) {
-            // lost zombies shamble around randomly instead of hunting the player
+        float sightRange = 112.0f;
+        if (dist2(z->x,z->y,g.px,g.py) < sightRange*sightRange && lineOfSight(z->x,z->y,g.px,g.py)) {
+            z->alerted=true; z->alertTimer=5.0f;
+        }
+        if (z->alerted) { z->alertTimer-=dt; if(z->alertTimer<=0) z->alerted=false; }
+        if (g.confuse > 0 || !z->alerted) {
             z->wt -= dt;
-            if (z->wt <= 0) { z->wa = frand() * 2.0f * PI_F; z->wt = 0.6f + frand() * 1.2f; }
-            float ws = chase * 0.6f;
+            if (z->wt <= 0) { z->wa = frand() * 2.0f * PI_F; z->wt = 0.8f + frand() * 1.8f; }
+            float ws = chase * (g.confuse > 0 ? 0.6f : 0.22f);
             float nx=z->x+cosf(z->wa)*ws*dt, ny=z->y+sinf(z->wa)*ws*dt;
             if(!mapBlockedBody(nx,z->y,7.0f)) z->x=nx;
             if(!mapBlockedBody(z->x,ny,7.0f)) z->y=ny;
