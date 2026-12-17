@@ -15,6 +15,7 @@
 #define ART32_IDS_ONLY
 #include "art32.h"
 #include "art32_texture.h"
+#include "yard_texture.h"
 
 #define TOP_W 400
 #define TOP_H 240
@@ -38,11 +39,17 @@ static char MAPS[3][MAP_ROWS][MAP_COLS+1];
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
 static bool safeBarricaded=false;
 static float barricadeHp=0;
-static int mapCols(void){return currentMap==0?56:40;}
-static int mapRows(void){return currentMap==0?36:24;}
+static int mapCols(void){return currentMap<=1?56:40;}
+static int mapRows(void){return currentMap<=1?36:24;}
 #define SAFE_COL 8
 #define SAFE_ROW 24
-static bool safeInterior(int col,int row){return currentMap==0&&col>=4&&col<=12&&row>=25&&row<=32;}
+static int safeCol(void){return currentMap==1?49:SAFE_COL;}
+static int safeRow(void){return currentMap==1?25:SAFE_ROW;}
+static bool hasShelter(void){return currentMap<=1;}
+static bool safeInterior(int col,int row){
+    if(currentMap==1)return col>=46&&col<=52&&row>=26&&row<=32;
+    return currentMap==0&&col>=4&&col<=12&&row>=25&&row<=32;
+}
 static void mapRect(int map,int x0,int y0,int x1,int y1,char tile) {
     for(int y=y0;y<=y1;y++) for(int x=x0;x<=x1;x++)
         if(x>=0&&x<MAP_COLS&&y>=0&&y<MAP_ROWS) MAPS[map][y][x]=tile;
@@ -103,14 +110,66 @@ static void buildOutskirts(void) {
     mapRect(0,33,17,36,18,'V');mapRect(0,18,17,21,18,'V');
     MAPS[0][22][15]='C';MAPS[0][14][36]='C';MAPS[0][13][50]='T';
 }
+// The Abandoned Yard: a looped industrial complex with clear, multiple exits.
+static void yardBuilding(int x0,int y0,int x1,int y1){
+    mapRect(1,x0,y0,x1,y1,'#');
+    mapRect(1,x0+1,y0+1,x1-1,y1-1,'j');
+    for(int c=x0+2;c<x1;c+=4)MAPS[1][y0][c]='W';
+}
+static void buildYard(void){
+    mapRect(1,1,1,54,34,'k');       // cracked loading apron
+    mapRect(1,24,1,30,34,'q');      // central freight avenue
+    mapRect(1,26,1,26,34,'v');
+    mapRect(1,1,18,54,20,'q');
+    mapRect(1,1,19,54,19,'r');      // freight spur, rails are WALKABLE
+    MAPS[1][19][26]='r';
+    // Northwest receiving warehouse, broad roller openings on two facades.
+    yardBuilding(2,2,20,13);
+    mapRect(1,8,13,11,13,'D');mapRect(1,20,7,20,9,'D');
+    mapRect(1,5,4,9,4,'S');mapRect(1,13,4,17,4,'S');
+    mapRect(1,4,9,6,9,'H');mapRect(1,15,10,17,10,'H');
+    MAPS[1][6][5]='C';MAPS[1][11][5]='C';MAPS[1][6][17]='C';MAPS[1][11][18]='C';
+    mapRect(1,8,11,11,12,'M');
+    // Dispatch depot: public lobby and a compact locked equipment cage.
+    yardBuilding(34,2,53,12);
+    mapRect(1,42,12,45,12,'D');mapRect(1,34,6,34,8,'D');mapRect(1,53,9,53,10,'D');
+    mapRect(1,47,3,47,7,'F');mapRect(1,47,7,52,7,'F');MAPS[1][7][50]='A';
+    mapRect(1,37,4,40,4,'H');mapRect(1,37,9,39,9,'S');
+    MAPS[1][5][43]='C';MAPS[1][10][40]='C';MAPS[1][9][49]='C';MAPS[1][4][49]='C';
+    mapRect(1,42,10,45,11,'M');
+    // Freight container stacks, each with walk-around lanes (no solid overlays).
+    mapRect(1,3,15,8,16,'U');mapRect(1,11,15,16,16,'J');
+    mapRect(1,3,22,8,23,'K');mapRect(1,11,22,16,23,'U');
+    mapRect(1,35,15,40,16,'J');mapRect(1,44,15,49,16,'U');
+    mapRect(1,34,21,39,22,'K');mapRect(1,44,21,49,22,'J');
+    MAPS[1][17][7]='C';MAPS[1][17][15]='L';MAPS[1][21][6]='C';
+    MAPS[1][17][39]='C';MAPS[1][17][48]='L';MAPS[1][23][38]='C';
+    // Fabrication workshop, two ways in and an interconnected work floor.
+    yardBuilding(2,25,21,33);
+    mapRect(1,9,25,12,25,'D');mapRect(1,21,28,21,30,'D');
+    mapRect(1,5,27,7,27,'H');mapRect(1,16,29,18,29,'H');
+    MAPS[1][29][4]='C';MAPS[1][31][9]='C';MAPS[1][27][17]='C';
+    mapRect(1,11,28,13,30,'M');
+    // Maintenance garage & medical shelter, a single barricadable office door.
+    yardBuilding(31,25,41,33);mapRect(1,35,25,37,25,'D');mapRect(1,41,28,41,29,'D');
+    MAPS[1][27][33]='H';MAPS[1][31][39]='H';MAPS[1][29][33]='C';MAPS[1][31][36]='C';
+    yardBuilding(45,25,53,33);mapRect(1,46,26,52,32,'R');MAPS[1][25][49]='E';
+    MAPS[1][27][46]='C';MAPS[1][31][52]='C';MAPS[1][30][46]='B';MAPS[1][30][52]='S';
+    // A few isolated fencing segments create cover without cutting off districts.
+    mapRect(1,22,3,22,8,'F');mapRect(1,32,3,32,8,'F');mapRect(1,22,21,22,23,'F');
+    MAPS[1][14][23]='L';MAPS[1][23][31]='L';MAPS[1][31][24]='C';
+    // Wrecked service truck beside the rail line, exact 4x2 footprint.
+    mapRect(1,27,10,30,11,'V');
+}
 static void buildMaps(void) {
     for(int m=0;m<3;m++) {
-        int cols=m==0?56:40,rows=m==0?36:24;
+        int cols=m<=1?56:40,rows=m<=1?36:24;
         for(int y=0;y<MAP_ROWS;y++) {
             for(int x=0;x<MAP_COLS;x++) MAPS[m][y][x]=(x==0||y==0||x>=cols-1||y>=rows-1)?'#':'.';
             MAPS[m][y][MAP_COLS]=0;
         }
         if(m==0){buildOutskirts();continue;}
+        if(m==1){buildYard();continue;}
         mapRect(m,18,1,21,22,'=');
         mapRect(m,1,10,38,13,'=');
         mapRect(m,8,1,9,22,'=');
@@ -153,7 +212,7 @@ static bool mapBlocked(float x, float y) {
     int col = (int)floorf(x / TILE_SIZE), row = (int)floorf(y / TILE_SIZE);
     if (col < 0 || col >= mapCols() || row < 0 || row >= mapRows()) return true;
     char tile = MAPS[currentMap][row][col];
-    return tile=='#'||tile=='W'||tile=='C'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='V'||(tile=='E'&&safeBarricaded)||(tile=='A'&&!secretRoomOpen);
+    return tile=='#'||tile=='W'||tile=='C'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='V'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'||(tile=='E'&&safeBarricaded)||(tile=='A'&&!secretRoomOpen);
 }
 
 // All moving bodies use the same tile geometry. No decorative/secret-room
@@ -404,13 +463,13 @@ static void addAmmo(int gun,int n){
     g.ammo[gun]+=n;if(g.ammo[gun]>GUNS[gun].maxReserve)g.ammo[gun]=GUNS[gun].maxReserve;
 }
 static bool nearSafeDoor(void){
-    return currentMap==0&&dist2(g.px,g.py,SAFE_COL*20+10,SAFE_ROW*20+10)<36*36;
+    return hasShelter()&&dist2(g.px,g.py,safeCol()*20+10,safeRow()*20+10)<36*36;
 }
 static bool safeAction(void){
     if(!nearSafeDoor()) return false;
     if(safeBarricaded){safeBarricaded=false;pathDirty=true;notice(LOOT_UNBAR);audioPlaySfx(SFX_MENU_CONFIRM);return true;}
     bool inside=safeInterior((int)(g.px/20),(int)(g.py/20));
-    float x=SAFE_COL*20+10,y=SAFE_ROW*20+10;
+    float x=safeCol()*20+10,y=safeRow()*20+10;
     if(!inside||dist2(g.px,g.py,x,y)<20*20){notice(LOOT_DOOR_BUSY);return true;}
     for(int i=0;i<MAX_ZOMBIES;i++) if(g.zombies[i].active&&dist2(g.zombies[i].x,g.zombies[i].y,x,y)<20*20){notice(LOOT_DOOR_BUSY);return true;}
     safeBarricaded=true;barricadeHp=100;g.safeRest=0;pathDirty=true;notice(LOOT_BARRICADE);audioPlaySfx(SFX_LEVEL);return true;
@@ -445,6 +504,13 @@ static void searchContainer(void) {
         else reward=LOOT_AMMO;
     } else if(currentMap==0&&row>=24&&col>=45) reward=LOOT_AMMO;
     else if(currentMap==0&&row>=24&&col>=33) reward=rand()%2?LOOT_MEDKIT:LOOT_BANDAGE;
+    else if(currentMap==1){
+        if(safeInterior(col,row))reward=rand()%2?LOOT_MEDKIT:LOOT_BANDAGE;
+        else if(col<=20&&row<14)reward=!g.owned[G_SHOTGUN]?LOOT_SHOTGUN:LOOT_AMMO;
+        else if(col>=31&&row>=25)reward=!g.owned[G_SMG]?LOOT_SMG:LOOT_AMMO;
+        else if(row>=25&&col<22)reward=LOOT_DAMAGE;
+        else if(col>=34&&row<13)reward=!g.owned[G_SMG]?LOOT_SMG:LOOT_AMMO;
+    }
         g.crateReward[row][col]=(u8)reward;
     }
     if(reward==LOOT_SILENCER&&g.silencer) reward=LOOT_MEDKIT;
@@ -476,8 +542,8 @@ static void resetGame(void) {
     secretRoomOpen = false;
     safeBarricaded=false;barricadeHp=0;pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
     currentMap = selectedLevel;
-    g.px = (currentMap==0?27.5f:19.5f) * TILE_SIZE;
-    g.py = (currentMap==0?18.5f:11.5f) * TILE_SIZE;
+    g.px = (currentMap==0?27.5f:currentMap==1?27.5f:19.5f) * TILE_SIZE;
+    g.py = (currentMap==0?18.5f:currentMap==1?31.5f:11.5f) * TILE_SIZE;
     if (mapBlocked(g.px, g.py)) {
         for (int row=1; row<mapRows()-1; row++) for (int col=1; col<mapCols()-1; col++) {
             if ((MAPS[currentMap][row][col] == '.' || MAPS[currentMap][row][col] == 's' || MAPS[currentMap][row][col] == '=')) { g.px=col*TILE_SIZE+10; g.py=row*TILE_SIZE+10; row=mapRows(); break; }
@@ -529,7 +595,7 @@ static void refreshPaths(float dt){
     if(g.flowTimer>0&&!pathDirty&&pc==pathPlayerCol&&pr==pathPlayerRow)return;
     g.flowTimer=.35f;pathDirty=false;pathPlayerCol=pc;pathPlayerRow=pr;
     memset(pathDist,0xff,sizeof pathDist);
-    if(currentMap==0&&safeBarricaded&&safeInterior(pc,pr)){pc=SAFE_COL;pr=SAFE_ROW-1;}
+    if(hasShelter()&&safeBarricaded&&safeInterior(pc,pr)){pc=safeCol();pr=safeRow()-1;}
     if(pc<0||pc>=mapCols()||pr<0||pr>=mapRows()||mapBlockedBody(pc*20+10,pr*20+10,7))return;
     static unsigned short q[MAP_COLS*MAP_ROWS];
     int head=0,tail=0;pathDist[pr][pc]=0;q[tail++]=pr*MAP_COLS+pc;
@@ -547,7 +613,7 @@ static void refreshPaths(float dt){
 static void chaseTarget(Zombie *z,float *tx,float *ty){
     *tx=g.px;*ty=g.py;
     if(lineOfSight(z->x,z->y,g.px,g.py))return;
-    if(currentMap==0&&safeBarricaded&&safeInterior((int)(z->x/20),(int)(z->y/20))&&safeInterior((int)(g.px/20),(int)(g.py/20)))return;
+    if(hasShelter()&&safeBarricaded&&safeInterior((int)(z->x/20),(int)(z->y/20))&&safeInterior((int)(g.px/20),(int)(g.py/20)))return;
     int c=(int)(z->x/20),r=(int)(z->y/20);
     if(c<0||c>=mapCols()||r<0||r>=mapRows())return;
     unsigned short best=pathDist[r][c];
@@ -558,14 +624,14 @@ static void chaseTarget(Zombie *z,float *tx,float *ty){
         if(pathDist[nr][nc]<best){best=pathDist[nr][nc];*tx=nc*20+10;*ty=nr*20+10;}
     }
     // When the safehouse is sealed, let alerted zombies approach the door.
-    if(best==65535&&currentMap==0&&safeBarricaded&&safeInterior((int)(g.px/20),(int)(g.py/20))){*tx=SAFE_COL*20+10;*ty=SAFE_ROW*20-10;}
+    if(best==65535&&hasShelter()&&safeBarricaded&&safeInterior((int)(g.px/20),(int)(g.py/20))){*tx=safeCol()*20+10;*ty=safeRow()*20-10;}
 }
 static bool validSpawnTile(int col,int row){
     if(col<1||col>=mapCols()-1||row<1||row>=mapRows()-1)return false;
     char tile=MAPS[currentMap][row][col];
-    if(tile!='.'&&tile!='s'&&tile!='='&&tile!='i')return false;
+    if(tile!='.'&&tile!='s'&&tile!='='&&tile!='i'&&tile!='j'&&tile!='k'&&tile!='q'&&tile!='r'&&tile!='v'&&tile!='M')return false;
     if(safeInterior(col,row)||pathDist[row][col]==65535)return false;
-    if(currentMap==0&&!secretRoomOpen&&col>=46&&col<=52&&row>=3&&row<=6)return false;
+    if(!secretRoomOpen&&((currentMap==0&&col>=46&&col<=52&&row>=3&&row<=6)||(currentMap==1&&col>=48&&col<=52&&row>=3&&row<=6)))return false;
     float tx=col*20+10,ty=row*20+10;
     return !mapBlockedBody(tx,ty,7)&&dist2(tx,ty,g.px,g.py)>=105.0f*105.0f;
 }
@@ -588,7 +654,8 @@ static bool spawnZombie(void) {
         bool boss = (g.wave > 0 && g.wave % 5 == 0 && g.toSpawn == 1);
         ZombieKind kind = Z_NORMAL;
         if (!boss) {int roll=rand()%100;
-            if(roll<12)kind=Z_RUNNER;else if(roll<21)kind=Z_TANK;else if(roll<32)kind=Z_SPITTER;
+            if(currentMap==1&&roll>=85)kind=Z_ARMORED;
+            else if(roll<12)kind=Z_RUNNER;else if(roll<21)kind=Z_TANK;else if(roll<32)kind=Z_SPITTER;
             else if(roll<44)kind=Z_CRAWLER;else if(roll<52&&g.wave>=2)kind=Z_SCREAMER;else if(roll<59&&g.wave>=3)kind=Z_ARMORED;
         }
         int hp = boss ? (18 + g.wave * 3 + g.level * 4) : (3 + g.wave / 4 + g.level * 2);
@@ -791,6 +858,11 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         if(playerMoving&&dist2(z->x,z->y,g.px,g.py)<soundRange*soundRange){z->alerted=true;z->alertTimer=4.0f;}
         float sightRange=z->kind==Z_SCREAMER?145.0f:112.0f;
         if(currentMap==0&&g.weatherClock>=102&&g.weatherClock<130)sightRange*=.76f;
+        if(currentMap==1&&g.weatherClock>=84&&g.weatherClock<122)sightRange*=.88f;
+        if(currentMap==1&&playerMoving&&!g.quietShoes){
+            char under=MAPS[1][(int)(g.py/20)][(int)(g.px/20)];
+            if((under=='r'||under=='v'||under=='M')&&dist2(z->x,z->y,g.px,g.py)<65*65){z->alerted=true;z->alertTimer=3.5f;}
+        }
         if (dist2(z->x,z->y,g.px,g.py) < sightRange*sightRange && lineOfSight(z->x,z->y,g.px,g.py)) {
             z->alerted=true; z->alertTimer=5.0f;
         }
@@ -860,7 +932,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 z->spitCd = 2.8f;
             }
         }
-        if(currentMap==0&&safeBarricaded&&z->alerted&&dist2(z->x,z->y,SAFE_COL*20+10,SAFE_ROW*20+10)<32*32&&chase>0){
+        if(hasShelter()&&safeBarricaded&&z->alerted&&dist2(z->x,z->y,safeCol()*20+10,safeRow()*20+10)<32*32&&chase>0){
             barricadeHp-=dt*(z->boss?28:z->kind==Z_TANK?15:7);
             if(barricadeHp<=0){safeBarricaded=false;pathDirty=true;notice(LOOT_BROKEN);}
         }
@@ -920,14 +992,14 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     }
 
     // Safehouse rest is limited to once per wave, and requires a clear room.
-    if(currentMap==0&&safeBarricaded&&safeInterior((int)(g.px/20),(int)(g.py/20))&&g.safeRestWave!=g.wave){
+    if(hasShelter()&&safeBarricaded&&safeInterior((int)(g.px/20),(int)(g.py/20))&&g.safeRestWave!=g.wave){
         bool clear=true;for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active&&safeInterior((int)(g.zombies[i].x/20),(int)(g.zombies[i].y/20)))clear=false;
         if(clear&&!playerMoving&&g.fireCd<=0)g.safeRest+=dt;else g.safeRest=0;
         if(g.safeRest>=4){g.safeRest=0;g.safeRestWave=g.wave;if(g.lives<5)g.lives++;addAmmo(G_PISTOL,24);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,6);if(g.owned[G_SMG])addAmmo(G_SMG,24);notice(LOOT_REST);}
     }
     // The wave-three police armory has a real door in the collision grid.
     if(g.wave>=3&&!secretRoomOpen){secretRoomOpen=true;pathDirty=true;audioPlaySfx(SFX_LEVEL);}
-    float armX=currentMap==0?1010.0f:338,armY=currentMap==0?110.0f:55;
+    float armX=currentMap<=1?1010.0f:338,armY=currentMap<=1?110.0f:55;
     if (secretRoomOpen && !g.secretClaimed && dist2(g.px,g.py,armX,armY) < 15.0f*15.0f) {
         g.secretClaimed=true; g.weapon=(Weapon)(1+rand()%(W_COUNT-1)); g.weaponT=WEAPON_SECONDS*2.0f;
         g.score+=1500; audioPlaySfx(SFX_LEVEL);
@@ -989,18 +1061,29 @@ static void drawText(const char *s, float x, float y, float scale, u32 color) {
 
 // Official tex3ds texture, four lighting quadrants in one atlas (one texture bind).
 #define ART_ATLAS_SIZE 512
-static C3D_Tex artTexture;
+static C3D_Tex artTexture, yardTexture;
+static Tex3DS_SubTexture yardSub[4][16];
+static bool yardArtReady=false;
 static Tex3DS_SubTexture artSub[4][ART_COUNT];
 static bool artReady = false;
 static int lightA=1,lightB=1;
 static float lightMix=0.0f,lightGlow=0.0f,sunShadow=0.0f;
 static const float GLOW_AMOUNTS[4]={0.45f,0.0f,0.75f,1.0f};
 static const float SUN_SHADOWS[4]={0.25f,0.7f,1.0f,0.0f};
-static const char *weatherName(void){if(currentMap!=0)return "CLEAR";float t=g.weatherClock;return t<34||t>=130?"CLEAR":t<70?"RAIN":t<102?"STORM":"FOG";}
-static bool powerOut(void){return currentMap==0&&g.weatherClock>=82&&g.weatherClock<96;}
+static const char *weatherName(void){if(currentMap==1)return g.weatherClock>=84&&g.weatherClock<122?"HAZE":"CLEAR";if(currentMap!=0)return "CLEAR";float t=g.weatherClock;return t<34||t>=130?"CLEAR":t<70?"RAIN":t<102?"STORM":"FOG";}
+static bool powerOut(void){return (currentMap==0&&g.weatherClock>=82&&g.weatherClock<96)||(currentMap==1&&g.weatherClock>=66&&g.weatherClock<80);}
 static const char *districtName(void){
-    if(currentMap!=0)return LEVEL_NAMES[currentMap];
     int c=(int)(g.px/20),r=(int)(g.py/20);
+    if(currentMap==1){
+        if(safeInterior(c,r))return "FOREMAN'S OFFICE";
+        if(r<=13&&c<=20)return "RECEIVING WAREHOUSE";
+        if(r<=13&&c>=34)return "DISPATCH DEPOT";
+        if(r>=25&&c<=21)return "FABRICATION";
+        if(r>=25&&c>=31&&c<=41)return "MAINTENANCE GARAGE";
+        if(c>=24&&c<=30)return "FREIGHT AVENUE";
+        return "CONTAINER YARD";
+    }
+    if(currentMap!=0)return LEVEL_NAMES[currentMap];
     if(safeInterior(c,r))return "SAFEHOUSE";
     if(r<15&&c>=32)return "POLICE DISTRICT";
     if(r>=22&&c>=44)return "GAS STATION";
@@ -1051,6 +1134,39 @@ static bool initArt(void) {
     C3D_TexSetWrap(&artTexture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     return true;
 }
+static bool initYardArt(void){
+    Tex3DS_Texture sheet=Tex3DS_TextureImport(yardTextureData,sizeof(yardTextureData),&yardTexture,NULL,false);
+    if(!sheet)return false;
+    const Tex3DS_SubTexture *whole=Tex3DS_GetSubTexture(sheet,0);
+    if(!whole||whole->width!=256||whole->height!=256){Tex3DS_TextureFree(sheet);C3D_TexDelete(&yardTexture);return false;}
+    float du=whole->right-whole->left,dv=whole->bottom-whole->top;
+    for(int grade=0;grade<4;grade++)for(int i=0;i<16;i++){
+        float ox=(float)((grade%2)*4+i%4)/8.0f,oy=(float)((grade/2)*4+i/4)/8.0f;
+        yardSub[grade][i]=(Tex3DS_SubTexture){.width=32,.height=32,.left=whole->left+du*ox,.right=whole->left+du*(ox+.125f),.top=whole->top+dv*oy,.bottom=whole->top+dv*(oy+.125f)};
+    }
+    Tex3DS_TextureFree(sheet);C3D_TexSetFilter(&yardTexture,GPU_NEAREST,GPU_NEAREST);C3D_TexSetWrap(&yardTexture,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);return true;
+}
+static void yardGradeDraw(int grade,int id,float x,float y,const C2D_ImageTint *tint,float depth){
+    C2D_Image im={.tex=&yardTexture,.subtex=&yardSub[grade][id]};
+    C2D_DrawImageAt(im,x,y,depth,tint,20.0f/32.0f,20.0f/32.0f);
+}
+static void yardDraw(int id,float x,float y){
+    if(lightA==lightB||lightMix<.01f){yardGradeDraw(lightA,id,x,y,NULL,.10f);return;}
+    if(lightMix>.99f){yardGradeDraw(lightB,id,x,y,NULL,.10f);return;}
+    C2D_ImageTint tint;C2D_AlphaImageTint(&tint,lightMix);
+    yardGradeDraw(lightA,id,x,y,NULL,.10f);yardGradeDraw(lightB,id,x,y,&tint,.1002f);
+}
+static int yardTile(int row,int col,char t){
+    switch(t){
+    case '#':return 5;case 'W':return 6;case 'q':return 2;case 'r':return 3;case 'v':return 4;
+    case 'j':return ((row*19+col*7)%23==0)?15:1;case 'V':return 2;
+    case 'R':return 1;case 'D':return 7;case 'M':return 14;
+    case 'A':return secretRoomOpen?7:13;case 'E':return safeBarricaded?13:7;
+    case 'U':return 8;case 'J':return 9;case 'K':return 10;case 'H':return 11;case 'L':return 12;case 'F':return 13;
+    case 'C':case 'B':case 'S':return -1;
+    default:return 0;
+    }
+}
 static inline void artGradeDraw(int grade,int id,float x,float y,float z,float w,float h,const C2D_ImageTint *tint) {
     C2D_Image image={.tex=&artTexture,.subtex=&artSub[grade][id]};
     C2D_DrawImageAt(image,x,y,z,tint,w/32.0f,h/32.0f);
@@ -1081,6 +1197,8 @@ static int artTile(int row,int col,char t) {
     unsigned hash=(unsigned)(row*73+col*151+row*col*11+currentMap*19);
     int house=((row>=14?2:0)+(col>=24?1:0))%3;
     switch(t) {
+    case 'k':case 'q':case 'r':case 'v':return ART_ROAD0;case 'j':case 'M':return ART_FLOOR1;
+    case 'U':case 'J':case 'K':case 'H':case 'L':return ART_BARRICADE;
     case '#': return ART_WALL0+house;
     case 'W': return ART_WINDOW0+house;
     case 's': return ART_SIDE0+(hash%2);
@@ -1093,7 +1211,7 @@ static int artTile(int row,int col,char t) {
         if (house!=1 && hash%13==0) return ART_RUG;
         return ART_FLOOR0+house;
     case 'C': return g.openedCrates[row][col]?ART_CRATEOPEN:ART_CRATE;
-    case 'D': return currentMap==0?ART_FLOOR0+house:ART_DOOR;
+    case 'D': return currentMap<=1?ART_FLOOR0+house:ART_DOOR;
     case 'A': return secretRoomOpen?ART_FLOOR1:ART_BARRICADE;
     case 'E': return safeBarricaded?ART_BARRICADE:ART_FLOOR0;
     case 'R': return hash%11==0?ART_RUG:ART_FLOOR0;
@@ -1110,12 +1228,22 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
     // The road wreck is exactly the pre-existing 4x2 blocked rectangle.
     for(int row=minRow;row<maxRow;row++) for(int col=minCol;col<maxCol;col++) {
         char t=MAPS[currentMap][row][col];
-        if(currentMap!=0&&row>=10&&row<=11&&col>=34&&col<=37&&t=='#') {
+        if(currentMap==2&&row>=10&&row<=11&&col>=34&&col<=37&&t=='#') {
             artDraw(ART_ROAD0,col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
             continue;
         }
-        artDraw(artTile(row,col,t),col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
-        if(currentMap==0&&(t=='D'||(t=='E'&&!safeBarricaded)||(t=='A'&&secretRoomOpen))){
+        int yi=currentMap==1&&yardArtReady?yardTile(row,col,t):-1;
+        if(yi>=0)yardDraw(yi,col*20,row*20);
+        else artDraw(artTile(row,col,t),col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
+        if(currentMap==1&&(t=='U'||t=='J'||t=='K')){
+            // Continuous cargo-container edge caps; every panel is a solid tile.
+            float x=col*20,y=row*20;u32 rim=C2D_Color32(52,52,48,215);
+            if(col==0||MAPS[1][row][col-1]!=t)C2D_DrawRectSolid(x,y,.13f,2,20,rim);
+            if(col==mapCols()-1||MAPS[1][row][col+1]!=t)C2D_DrawRectSolid(x+18,y,.13f,2,20,rim);
+            if(row==0||MAPS[1][row-1][col]!=t)C2D_DrawRectSolid(x,y,.13f,20,1,rim);
+            if(row==mapRows()-1||MAPS[1][row+1][col]!=t)C2D_DrawRectSolid(x,y+18,.13f,20,2,rim);
+        }
+        if((currentMap==0||(currentMap==1&&!yardArtReady))&&(t=='D'||(t=='E'&&!safeBarricaded)||(t=='A'&&secretRoomOpen))){
             // A flat bright threshold, not a crate-shaped door sprite. Open tiles
             // are visibly empty and use the exact walkable collision geometry.
             float x=col*20.0f,y=row*20.0f;
@@ -1126,8 +1254,11 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         }
     }
     const int wrecks[3][3]={{33,17,0},{18,17,0},{34,10,1}};
-    for(int i=0;i<3;i++){if((currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
+    for(int i=0;i<3;i++){if(currentMap==1||(currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
         if(onScreen(x+40,y+20,58)){artDraw(ART_CARL,x,y,.15f,40,40,NULL);artDraw(ART_CARR,x+40,y,.15f,40,40,NULL);}
+    }
+    if(currentMap==1&&onScreen(580,220,58)){
+        artDraw(ART_CARL,540,200,.15f,40,40,NULL);artDraw(ART_CARR,580,200,.15f,40,40,NULL);
     }
     // Sunlight and long dusk shadows fall only across WALKABLE tiles.
     if(sunShadow>0.02f) {
@@ -1152,11 +1283,13 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
     // Street lighting sits on existing solid boundary blocks, not in walk lanes.
     const int legacyLamps[4][2]={{12,4},{14,19},{3,21},{6,21}};
     const int townLamps[8][2]={{2,8},{23,8},{33,12},{53,12},{3,24},{13,24},{33,24},{53,25}};
-    int lampsN=currentMap==0?8:4;
+    const int yardLamps[8][2]={{2,13},{20,13},{34,12},{53,12},{2,25},{21,25},{31,25},{53,25}};
+    int lampsN=currentMap<=1?8:4;
     for(int i=0;i<lampsN;i++) {
-        int col=currentMap==0?townLamps[i][0]:legacyLamps[i][0],row=currentMap==0?townLamps[i][1]:legacyLamps[i][1];
+        int col=currentMap==0?townLamps[i][0]:currentMap==1?yardLamps[i][0]:legacyLamps[i][0];
+        int row=currentMap==0?townLamps[i][1]:currentMap==1?yardLamps[i][1]:legacyLamps[i][1];
         if(MAPS[currentMap][row][col]!='#'||!onScreen(col*20+10,row*20+10,45)) continue;
-        environmentGlow(col*20-30,row*20-30,80,80);
+        if(currentMap!=1||i%3!=1||fmodf(g.runTime+i*.73f,4.3f)>.46f)environmentGlow(col*20-30,row*20-30,80,80);
         artDraw(ART_LAMP,col*20,row*20-5,0.19f,20,25,NULL);
     }
 }
@@ -1168,7 +1301,25 @@ static int zombieArt(int kind,bool boss){
     default:return ART_NORMAL0;}
 }
 static void drawWorldLabels(void){
-    if(currentMap!=0)return;
+    if(currentMap==2)return;
+    if(currentMap==1){
+        const struct{int x,y;const char *label;int width;} signs[]={
+            {3,2,"RECEIVING / 01",109},{35,2,"DISPATCH / 02",107},{3,33,"FABRICATION",100},
+            {31,33,"MAINTENANCE",106},{45,33,"FOREMAN",91},{48,7,"LOCKUP",65}};
+        for(int i=0;i<6;i++){
+            if(i==5&&secretRoomOpen)continue;
+            float x=signs[i].x*20,y=signs[i].y*20+2;
+            if(!onScreen(x+signs[i].width/2,y+8,60))continue;
+            C2D_DrawRectSolid(x,y,.21f,signs[i].width,15,C2D_Color32(36,48,52,240));
+            C2D_DrawRectSolid(x,y,.22f,signs[i].width,2,C2D_Color32(200,165,83,255));
+            drawText(signs[i].label,x+4,y+2,.40f,C2D_Color32(237,216,168,255));
+        }
+        if(secretRoomOpen&&!g.secretClaimed&&onScreen(1010,110,20)){
+            if(artReady)artDraw(ART_CRATE,1000,100,.3f,20,20,NULL);
+            else C2D_DrawRectSolid(1001,101,.3f,18,18,C2D_Color32(218,168,65,255));
+        }
+        return;
+    }
     const struct{int x,y;const char *label;int size;} signs[]={
         {35,2,"POLICE",64},{4,33,"SAFEHOUSE",91},{34,33,"MARKET",68},{46,33,"FUEL",60}};
     for(int i=0;i<4;i++){
@@ -1193,6 +1344,17 @@ static void drawFlashlight(void){
     }
 }
 static void drawWeather(void){
+    if(currentMap==1){
+        if(g.weatherClock>=84&&g.weatherClock<122){
+            char tile=MAPS[1][(int)(g.py/20)][(int)(g.px/20)];
+            if(tile!='j'&&tile!='R'&&tile!='M'){
+                for(int i=0;i<5;i++){float x=fmodf(i*173.0f+g.runTime*18,530)-60,y=24+fmodf(i*49.0f,211);
+                    C2D_DrawCircleSolid(x,y,.61f,31,C2D_Color32(163,179,174,12));}
+                C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(106,132,128,12));
+            }
+        }
+        return;
+    }
     if(currentMap!=0)return;
     float t=g.weatherClock;
     bool indoors=false;int col=(int)(g.px/20),row=(int)(g.py/20);
@@ -1295,7 +1457,7 @@ static void drawArena(void) {
     else for (int row = minRow; row < maxRow; row++) for (int col = minCol; col < maxCol; col++) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
-        if(tile=='V'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='A'||tile=='E'){
+        if(tile=='V'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='A'||tile=='E'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'){
             bool closed=mapBlocked(x+10,y+10);C2D_DrawRectSolid(x,y,.1f,20,20,C2D_Color32(81,67,53,255));
             C2D_DrawRectSolid(x+2,y+2,.12f,16,16,closed?C2D_Color32(134,100,64,255):C2D_Color32(143,116,76,255));
             if(closed)C2D_DrawRectSolid(x+3,y+7,.13f,14,5,C2D_Color32(55,46,40,255));
@@ -1317,7 +1479,7 @@ static void drawArena(void) {
                 C2D_DrawRectSolid(x+5,y+9.5f,0.17f,10,1,C2D_Color32(65,43,35,255));
                 C2D_DrawRectSolid(x+6,y+7,0.18f,2,2,C2D_Color32(255,226,158,255));
             }
-        } else if (tile=='=') {
+        } else if (tile=='='||tile=='q'||tile=='k'||tile=='r'||tile=='v') {
             C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(31,39,45,255));
             C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(43,49,51,255));
             if ((row%4)==1) C2D_DrawRectSolid(x+2,y+9,0.13f,16,1,C2D_Color32(170,133,86,110));
@@ -1326,7 +1488,7 @@ static void drawArena(void) {
                 C2D_DrawRectSolid(x+3,y+3,0.14f,14,2,C2D_Color32(205,157,87,255));
                 C2D_DrawRectSolid(x+8,y+5,0.14f,4,3,C2D_Color32(255,207,124,110));
             }
-        } else if (tile=='i'||tile=='R') {
+        } else if (tile=='i'||tile=='R'||tile=='j'||tile=='M') {
             C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(75,48,38,255));
             C2D_DrawRectSolid(x+1,y+2,0.12f,18,16,C2D_Color32(139,91,57,255));
             C2D_DrawRectSolid(x+2,y+6,0.13f,16,1,C2D_Color32(91,54,39,255));
@@ -1356,7 +1518,7 @@ static void drawArena(void) {
                 C2D_DrawRectSolid(x+14,y+13,0.15f,2,2,C2D_Color32(50,27,27,255));
             }
             if (tile=='C') drawPixelCrate(x,y);
-            if(tile=='D'&&currentMap==0){
+            if(tile=='D'&&currentMap<=1){
                 C2D_DrawRectSolid(x,y,.14f,20,20,C2D_Color32(151,111,76,255));
                 C2D_DrawRectSolid(x,y+9,.15f,20,2,C2D_Color32(235,195,127,255));
             } else if (tile=='D') {
@@ -1370,9 +1532,9 @@ static void drawArena(void) {
         C2D_DrawRectSolid(g.camX, g.camY, 0.2f, TOP_W, TOP_H, C2D_Color32(110, 90, 170, 110));
 
     drawWorldLabels();
-    if(currentMap==0&&powerOut())C2D_DrawRectSolid(g.camX,g.camY,.25f,TOP_W,TOP_H,C2D_Color32(18,30,56,57));
+    if(currentMap<=1&&powerOut())C2D_DrawRectSolid(g.camX,g.camY,.25f,TOP_W,TOP_H,C2D_Color32(18,30,56,57));
     drawFlashlight();
-    if (secretRoomOpen&&currentMap!=0) {
+    if (secretRoomOpen&&currentMap==2) {
         C2D_DrawRectSolid(308,33,0.22f,54,44,C2D_Color32(55,45,30,255));
         C2D_DrawRectSolid(300,25,0.23f,70,8,C2D_Color32(130,105,70,255));
         C2D_DrawRectSolid(300,77,0.23f,70,8,C2D_Color32(130,105,70,255));
@@ -1604,6 +1766,9 @@ static u32 mapColor(char t,int row,int col){
     if(t=='E')return safeBarricaded?hudCol(209,133,72):hudCol(106,217,153);
     if(t=='A')return secretRoomOpen?hudCol(105,205,193):hudCol(223,103,76);
     if(t=='R')return hudCol(61,141,108);
+    if(t=='U')return hudCol(153,87,69);if(t=='J')return hudCol(76,132,144);if(t=='K')return hudCol(162,146,84);
+    if(t=='H'||t=='L')return hudCol(105,105,92);if(t=='M'||t=='j')return hudCol(79,96,107);
+    if(t=='r'||t=='v')return hudCol(148,125,90);if(t=='q'||t=='k')return hudCol(53,66,67);
     if(t=='#'||t=='W'||t=='B'||t=='S'||t=='P'||t=='V'||t=='F'||t=='T')return hudCol(112,105,95);
     if(t=='D')return hudCol(125,194,155);
     if(t=='i')return hudCol(79,96,107);
@@ -1634,12 +1799,16 @@ static void drawMapPanel(void){
     }
     C2D_DrawCircleSolid(x0+g.px/20*cell,y0+g.py/20*cell,.25f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
-    drawText("TOWN MAP",lx,77,.50f,gold);
+    drawText(currentMap==1?"YARD MAP":currentMap==0?"TOWN MAP":"AREA MAP",lx,77,.50f,gold);
     drawText("WHITE: YOU",lx,96,.38f,c);
     if(currentMap==0){
         drawText("BLUE  POLICE",lx,112,.36f,hudCol(112,174,229));
         drawText("GREEN  SAFEHOUSE",lx,128,.34f,hudCol(160,213,121));
         drawText("MARKET / FUEL",lx,144,.36f,hudCol(230,173,102));
+    }else if(currentMap==1){
+        drawText("RUST / BLUE: CARGO",lx,112,.33f,hudCol(190,129,105));
+        drawText("GREEN: OFFICE",lx,128,.35f,hudCol(160,213,121));
+        drawText("TAN: RAILS",lx,144,.36f,hudCol(205,177,121));
     }
     drawText("GOLD  LOOT",lx,164,.39f,gold);
     drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":"GRAY  WALLS",lx,178,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
@@ -1692,14 +1861,17 @@ static void drawStatusPanel(void){
     drawText(g.flashlight?"LIGHT ON":"LIGHT OFF",108,141,.35f,muted);
     if(powerOut())drawText("BLACKOUT",242,141,.35f,hudCol(241,123,92));
     hudPanel(101,159,213,33,false);
-    if(currentMap==0&&safeBarricaded){
+    if(hasShelter()&&safeBarricaded){
         snprintf(buf,sizeof buf,"BARRICADE %d%%",(int)barricadeHp);drawText(buf,108,161,.39f,green);
         if(safeInterior((int)(g.px/20),(int)(g.py/20))){snprintf(buf,sizeof buf,g.safeRestWave==g.wave?"RESTED":"REST %.0f/4s",g.safeRest);drawText(buf,232,162,.32f,green);}
         hudRect(108,179,190,6,hudCol(60,70,71));C2D_DrawRectSolid(108,179,.23f,190*clampf(barricadeHp/100,0,1),6,green);
     }else{
         int shown=0;
         for(int i=0;i<PU_COUNT&&shown<2;i++)if(isTimed(i)&&g.timer[i]>0){snprintf(buf,sizeof buf,"%s %ds",PU_NAME[i],(int)ceilf(g.timer[i]));drawText(buf,108,162+shown*13,.37f,puColor(i,255));shown++;}
-        if(!shown) {drawText("L/R: MELEE   RIGHT: LIGHT",108,162,.36f,muted);drawText("LEFT: GUN   DOWN: RELOAD",108,178,.36f,muted);}
+        if(!shown) {
+            if(currentMap==1){drawText(secretRoomOpen?"LOCKUP OPEN: DISPATCH":"LOCKUP OPENS WAVE 3",108,162,.36f,gold);drawText("RAILS: LOUD WITHOUT SHOES",108,178,.34f,muted);}
+            else{drawText("L/R: MELEE   RIGHT: LIGHT",108,162,.36f,muted);drawText("LEFT: GUN   DOWN: RELOAD",108,178,.36f,muted);}
+        }
     }
 }
 static void drawBottom(void){
@@ -1736,6 +1908,7 @@ int main(void) {
     C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
     C2D_Prepare();
     artReady=initArt();
+    yardArtReady=artReady&&initYardArt();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     textBuf = C2D_TextBufNew(2048);
@@ -1809,7 +1982,7 @@ int main(void) {
         } else if((down&KEY_A)||(down&KEY_SELECT)) resetGame();
 
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_PLAY?MUSIC_OUTSKIRTS:(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER)?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_PLAY?(currentMap==1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER)?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
@@ -1836,6 +2009,7 @@ int main(void) {
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);
     C2D_Fini();
+    if (yardArtReady) C3D_TexDelete(&yardTexture);
     if (artReady) C3D_TexDelete(&artTexture);
     C3D_Fini();
     gfxExit();

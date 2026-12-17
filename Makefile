@@ -25,13 +25,16 @@ OBJS := $(SRCS:.c=.o) source/music_data.o
 
 all: $(TARGET).3dsx $(TARGET).cia
 
-source/main.o: source/art32.h source/art32_texture.h
+source/main.o: source/art32.h source/art32_texture.h source/yard_texture.h
+
+source/yard_texture.h: tools/pack_yard.py tools/pack_art32.py | build
+	python3 tools/pack_yard.py --tex3ds "$(TEX3DS)" --output $@ --build-dir build
 
 source/art32_texture.h: source/art32.h tools/pack_art32.py | build
 	python3 tools/pack_art32.py --tex3ds "$(TEX3DS)" --source source/art32.h --output $@ --build-dir build
 source/audio.o: source/audio_assets.h source/music_assets.h
 
-MUSIC_FILES := source/music_assets.h source/music_menu.pcm source/music_outskirts.pcm source/music_pause.pcm
+MUSIC_FILES := source/music_assets.h source/music_menu.pcm source/music_outskirts.pcm source/music_pause.pcm source/music_yard.pcm
 $(MUSIC_FILES) &: tools/compose_music.py
 	python3 tools/compose_music.py --output source/music_assets.h
 
@@ -65,6 +68,6 @@ $(TARGET).cia: $(TARGET).elf assets/icon.png $(BANNER_IMAGE) packaging/zombiearc
 clean:
 	rm -f $(OBJS) $(TARGET).elf $(TARGET).smdh $(TARGET).3dsx $(TARGET).cia
 	rm -rf build
-	rm -f source/audio_assets.h source/art32_texture.h $(MUSIC_FILES)
+	rm -f source/audio_assets.h source/art32_texture.h source/yard_texture.h $(MUSIC_FILES)
 
 .PHONY: all clean

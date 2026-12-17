@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render three original, seamless, mono PCM16 scores for Zombie Arcade 3DS.
+"""Render four original, seamless, mono PCM16 scores for Zombie Arcade 3DS.
 No external music or samples. Standard library only; deterministic build.
 Use --preview-dir to also export auditionable WAV files.
 """
@@ -16,6 +16,7 @@ SCORE = {
     "menu": (92, 12, "Last Broadcast"),
     "outskirts": (78, 16, "Porch Lights"),
     "pause": (56, 8, "A Moment of Shelter"),
+    "yard": (84, 12, "Last Shift"),
 }
 
 def freq(midi):
@@ -159,6 +160,32 @@ def pause():
             t.note(b+1.7,chord[1]+12,1.2,.065,"pluck")
     return t.finish(.27,.62)
 
+def yard():
+    """Muted machinery-like pulse, industrial ambience, somber original melody."""
+    t=Track(*SCORE["yard"][:2])
+    harmony=[
+        (40,[52,55,59,66]),(36,[48,55,59,64]),(43,[55,57,62,67]),(38,[50,54,57,64]),
+        (40,[52,55,59,67]),(41,[53,57,60,64]),(36,[48,55,59,64]),(35,[47,54,57,63]),
+        (40,[52,55,59,66]),(36,[48,55,59,67]),(43,[55,59,62,66]),(38,[50,54,57,64]),
+    ]
+    lines=[
+        [(1,71,.6),(2.5,67,1.05)],[(.5,64,.8),(2,66,1.15)],[(1.5,69,.8),(3,67,.6)],[(.8,66,.8),(2.5,62,.75)],
+        [(1,71,.8),(2.5,74,.85)],[(.5,72,.85),(2.25,69,.85)],[(1,67,1.15),(3,64,.55)],[(.75,66,.7),(2.25,63,1.2)],
+        [(1,71,.8),(2.5,67,.95)],[(.5,64,.8),(2,67,.9)],[(1,74,.8),(2.5,71,1.1)],[(.5,69,1.0),(2.5,66,.75)],
+    ]
+    for bar,(root,chord) in enumerate(harmony):
+        b=bar*4
+        t.note(b,root,1.25,.115,"bass")
+        t.note(b+2,root,.75,.070,"bass")
+        t.chord(b,chord[:3],3.5,.028,"pad")
+        for k,off in enumerate([.5,1.5,2.75,3.5]):
+            t.note(b+off,chord[(k+1)%4]+12,.34,.048,"pluck")
+        for off,n,d in lines[bar]:
+            t.note(b+off,n,d,.088,"bell" if bar%3==0 else "lead")
+        for off in [0,2.75]:t.note(b+off,33,.13,.045,"kick")
+        if bar%2==1:t.note(b+3.25,83,.25,.032,"bell")
+    return t.finish(.25,.31)
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--output", type=pathlib.Path, default=pathlib.Path("source/music_assets.h"))
@@ -170,7 +197,7 @@ def main():
     # PCM samples are embedded directly in read-only data, not a massive C initializer.
     with args.output.open("w") as h:
         h.write("/* Original Zombie Arcade scores, rendered at build time. */\n#pragma once\n#include <stdint.h>\n#define MUSIC_RATE 16000\n")
-        for name,fn in [("menu",menu),("outskirts",outskirts),("pause",pause)]:
+        for name,fn in [("menu",menu),("outskirts",outskirts),("pause",pause),("yard",yard)]:
             data=fn()
             if sys.byteorder!="little": data.byteswap()
             pcm_path=args.output.parent / ("music_"+name+".pcm")

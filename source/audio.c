@@ -9,11 +9,11 @@
 #define MAX_SFX_SAMPLES 65536
 #define SFX_CHANNELS 3
 // Fixed, immutable PCM buffers; no streaming, runtime synthesis, or buffer
-// reuse across music tracks. Channel 0, 4, 5 are music; 1-3 remain SFX.
-static const int musicChannels[MUSIC_COUNT]={0,4,5};
-static const int16_t *const musicSources[MUSIC_COUNT]={music_menu,music_outskirts,music_pause};
-static const unsigned musicSamples[MUSIC_COUNT]={MUSIC_MENU_SAMPLES,MUSIC_OUTSKIRTS_SAMPLES,MUSIC_PAUSE_SAMPLES};
-static const float musicVolumes[MUSIC_COUNT]={.54f,.66f,.46f};
+// reuse across music tracks. Channels 0, 4, 5 and 6 are music; 1-3 remain SFX.
+static const int musicChannels[MUSIC_COUNT]={0,4,5,6};
+static const int16_t *const musicSources[MUSIC_COUNT]={music_menu,music_outskirts,music_pause,music_yard};
+static const unsigned musicSamples[MUSIC_COUNT]={MUSIC_MENU_SAMPLES,MUSIC_OUTSKIRTS_SAMPLES,MUSIC_PAUSE_SAMPLES,MUSIC_YARD_SAMPLES};
+static const float musicVolumes[MUSIC_COUNT]={.54f,.66f,.46f,.60f};
 static int16_t *musicData[MUSIC_COUNT];
 static ndspWaveBuf musicBuf[MUSIC_COUNT];
 static float musicGain[MUSIC_COUNT];

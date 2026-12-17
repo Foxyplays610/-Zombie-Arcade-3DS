@@ -18,4 +18,10 @@ music_outskirts:
 music_pause:
 .incbin "source/music_pause.pcm"
 .size music_pause, .-music_pause
+.balign 32
+.global music_yard
+.type music_yard,%object
+music_yard:
+.incbin "source/music_yard.pcm"
+.size music_yard, .-music_yard
 .section .note.GNU-stack,"",%progbits
