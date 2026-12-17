@@ -1,7 +1,7 @@
 // Zombie Arcade 3DS - original top-down twin-stick shooter (homebrew)
 // Controls: Circle Pad = move | ABXY = shoot (Y left, A right, X up, B down)
 //           C-Stick (New 3DS) = shoot any direction | L/R (or ZL/ZR) = swing melee
-//           SELECT = start/restart | START = quit
+//           D-pad Up = open nearby crate | SELECT = restart | START = pause
 #include <3ds.h>
 #include <citro2d.h>
 #include <math.h>
@@ -237,6 +237,10 @@ static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[
 
 // ---------------------------------------------------------------- game types
 typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER } State;
+typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
+static LightingMode lightingMode=LIGHT_CYCLE;
+static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
+static const char *LIGHT_GRADES[4]={"NORMAL","DAY","DUSK","NIGHT"};
 
 typedef enum { Z_NORMAL, Z_RUNNER, Z_TANK, Z_SPITTER } ZombieKind;
 typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int hit[2]; } Bullet;
@@ -247,6 +251,8 @@ typedef struct {
     State state;
     float px, py, face, invuln, fireCd;
     float camX, camY;
+    float lightClock,lootNotice;
+    int lootResult;
     float timer[PU_COUNT];
     float confuse;                  // zombies "lost" timer after a time stop
     int fireAmmo;                   // fire rounds left
@@ -282,6 +288,50 @@ static float angDiff(float a, float b) { // absolute difference between two angl
     while (d > PI_F) d -= 2 * PI_F;
     while (d < -PI_F) d += 2 * PI_F;
     return fabsf(d);
+}
+
+// Containers can be reached from adjacent walkable ground, never through a wall.
+static bool crateReachable(int col,int row) {
+    float tx=col*TILE_SIZE+TILE_SIZE*0.5f, ty=row*TILE_SIZE+TILE_SIZE*0.5f;
+    float dx=tx-g.px,dy=ty-g.py;
+    int steps=(int)ceilf(sqrtf(dx*dx+dy*dy)/3.0f);
+    if(steps<1) return true;
+    for(int i=1;i<=steps;i++){
+        float t=(float)i/(float)steps, x=g.px+dx*t,y=g.py+dy*t;
+        if((int)(x/TILE_SIZE)==col && (int)(y/TILE_SIZE)==row) return true;
+        if(mapBlocked(x,y)) return false;
+    }
+    return false;
+}
+static bool nearestCrate(int *bestCol,int *bestRow) {
+    int c=(int)(g.px/TILE_SIZE),r=(int)(g.py/TILE_SIZE),bc=-1,br=-1;
+    float best=30.0f*30.0f;
+    for(int row=r-2;row<=r+2;row++) for(int col=c-2;col<=c+2;col++) {
+        if(row<1||row>=MAP_ROWS-1||col<1||col>=MAP_COLS-1) continue;
+        if(MAPS[currentMap][row][col]!='C'||g.openedCrates[row][col]) continue;
+        float distance=dist2(col*TILE_SIZE+10,row*TILE_SIZE+10,g.px,g.py);
+        if(distance<best && crateReachable(col,row)) {best=distance;bc=col;br=row;}
+    }
+    if(bc<0) return false;
+    if(bestCol) *bestCol=bc;
+    if(bestRow) *bestRow=br;
+    return true;
+}
+static void searchContainer(void) {
+    int col,row;
+    g.lootNotice=2.2f;
+    if(!nearestCrate(&col,&row)) {g.lootResult=1;return;}
+    g.openedCrates[row][col]=true;
+    int reward=rand()%4;
+    // Keep loot run-based; a duplicate equipment roll becomes a medkit.
+    if((reward==0&&g.silencer)||(reward==1&&g.quietShoes)) reward=3;
+    if(reward==0) g.silencer=true;
+    else if(reward==1) g.quietShoes=true;
+    else if(reward==2) g.damageUpgrade++;
+    else g.medkits++;
+    g.lootResult=2+reward;
+    bottomTab=1;
+    audioPlaySfx(SFX_LEVEL);
 }
 
 static void resetGame(void) {
@@ -430,6 +480,9 @@ static void swingMelee(void) {
 // ---------------------------------------------------------------- simulation
 static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     animClock += dt;
+    g.lightClock += dt;
+    if(g.lightClock>=160.0f) g.lightClock-=160.0f;
+    if(g.lootNotice>0) g.lootNotice-=dt;
     // movement (circle pad dy is up-positive, screen y is down-positive)
     float speed = PLAYER_SPEED * (g.quietShoes ? 1.12f : 1.0f) * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
     float mx = cp.dx, my = -cp.dy;
@@ -693,12 +746,31 @@ static void drawText(const char *s, float x, float y, float scale, u32 color) {
 }
 
 
-// GPU atlas: 64 32x32 cells. The official tex3ds tool handles GPU storage.
-// The previous manual upload inverted the atlas rows on the real hardware.
-#define ART_ATLAS_SIZE 256
+// Official tex3ds texture, four lighting quadrants in one atlas (one texture bind).
+#define ART_ATLAS_SIZE 512
 static C3D_Tex artTexture;
-static Tex3DS_SubTexture artSub[ART_COUNT];
+static Tex3DS_SubTexture artSub[4][ART_COUNT];
 static bool artReady = false;
+static int lightA=1,lightB=1;
+static float lightMix=0.0f,lightGlow=0.0f,sunShadow=0.0f;
+static const float GLOW_AMOUNTS[4]={0.45f,0.0f,0.75f,1.0f};
+static const float SUN_SHADOWS[4]={0.25f,0.7f,1.0f,0.0f};
+static void prepareLight(void) {
+    float t=g.lightClock, blend=0.0f;
+    if(lightingMode!=LIGHT_CYCLE) {
+        lightA=lightB=lightingMode==LIGHT_DAY?1:lightingMode==LIGHT_NORMAL?0:lightingMode==LIGHT_DUSK?2:3;
+    } else if(t<40) lightA=lightB=1;
+    else if(t<52) {lightA=1;lightB=2;blend=(t-40)/12.0f;}
+    else if(t<70) lightA=lightB=2;
+    else if(t<82) {lightA=2;lightB=3;blend=(t-70)/12.0f;}
+    else if(t<128) lightA=lightB=3;
+    else if(t<140) {lightA=3;lightB=0;blend=(t-128)/12.0f;}
+    else if(t<150) lightA=lightB=0;
+    else {lightA=0;lightB=1;blend=(t-150)/10.0f;}
+    lightMix=blend*blend*(3.0f-2.0f*blend);
+    lightGlow=GLOW_AMOUNTS[lightA]*(1-lightMix)+GLOW_AMOUNTS[lightB]*lightMix;
+    sunShadow=SUN_SHADOWS[lightA]*(1-lightMix)+SUN_SHADOWS[lightB]*lightMix;
+}
 static bool initArt(void) {
     Tex3DS_Texture sheet=Tex3DS_TextureImport(artTextureData,sizeof(artTextureData),
                                               &artTexture,NULL,false);
@@ -709,14 +781,14 @@ static bool initArt(void) {
         C3D_TexDelete(&artTexture);
         return false;
     }
-    // Derive the cell coordinates from the converter-provided image bounds.
     const float du=whole->right-whole->left, dv=whole->bottom-whole->top;
-    for (int id=0; id<ART_COUNT; ++id) {
-        const float ox=(float)(id%8)/8.0f, oy=(float)(id/8)/8.0f;
-        artSub[id]=(Tex3DS_SubTexture){
+    for(int grade=0;grade<4;grade++) for(int id=0;id<ART_COUNT;id++) {
+        float ox=(float)((grade%2)*8+id%8)/16.0f;
+        float oy=(float)((grade/2)*8+id/8)/16.0f;
+        artSub[grade][id]=(Tex3DS_SubTexture){
             .width=32,.height=32,
-            .left=whole->left+du*ox,.right=whole->left+du*(ox+0.125f),
-            .top=whole->top+dv*oy,.bottom=whole->top+dv*(oy+0.125f)
+            .left=whole->left+du*ox,.right=whole->left+du*(ox+0.0625f),
+            .top=whole->top+dv*oy,.bottom=whole->top+dv*(oy+0.0625f)
         };
     }
     Tex3DS_TextureFree(sheet);
@@ -724,9 +796,27 @@ static bool initArt(void) {
     C3D_TexSetWrap(&artTexture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     return true;
 }
-static inline void artDraw(int id,float x,float y,float z,float w,float h,const C2D_ImageTint *tint) {
-    C2D_Image image={.tex=&artTexture,.subtex=&artSub[id]};
+static inline void artGradeDraw(int grade,int id,float x,float y,float z,float w,float h,const C2D_ImageTint *tint) {
+    C2D_Image image={.tex=&artTexture,.subtex=&artSub[grade][id]};
     C2D_DrawImageAt(image,x,y,z,tint,w/32.0f,h/32.0f);
+}
+static inline void artDraw(int id,float x,float y,float z,float w,float h,const C2D_ImageTint *tint) {
+    // Preserve the existing glow texture and status-effect colors.
+    if(id==ART_GLOW) {artGradeDraw(0,id,x,y,z,w,h,tint);return;}
+    if(tint) {artGradeDraw(lightMix<0.5f?lightA:lightB,id,x,y,z,w,h,tint);return;}
+    if(lightA==lightB||lightMix<0.01f) {artGradeDraw(lightA,id,x,y,z,w,h,NULL);return;}
+    if(lightMix>0.99f) {artGradeDraw(lightB,id,x,y,z,w,h,NULL);return;}
+    // During dawn/dusk both UVs come from the SAME GPU texture.
+    C2D_ImageTint transition;
+    C2D_AlphaImageTint(&transition,lightMix);
+    artGradeDraw(lightA,id,x,y,z,w,h,NULL);
+    artGradeDraw(lightB,id,x,y,z+0.0002f,w,h,&transition);
+}
+static void environmentGlow(float x,float y,float w,float h) {
+    if(lightGlow<0.01f) return;
+    C2D_ImageTint tint;
+    C2D_AlphaImageTint(&tint,lightGlow);
+    artDraw(ART_GLOW,x,y,0.16f,w,h,&tint);
 }
 static inline bool onScreen(float x,float y,float margin) {
     return x>=g.camX-margin && x<=g.camX+TOP_W+margin &&
@@ -766,12 +856,24 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         artDraw(ART_CARL,680,200,0.15f,40,40,NULL);
         artDraw(ART_CARR,720,200,0.15f,40,40,NULL);
     }
+    // Sunlight and long dusk shadows fall only across WALKABLE tiles.
+    if(sunShadow>0.02f) {
+        float length=3.0f+5.0f*sunShadow;
+        u32 color=C2D_Color32(25,24,48,(int)(65*sunShadow));
+        for(int row=minRow;row<maxRow;row++) for(int col=minCol;col<maxCol;col++) {
+            char tile=MAPS[currentMap][row][col];
+            if(tile!='#'&&tile!='W') continue;
+            float x=col*20.0f,y=row*20.0f;
+            if(col+1<MAP_COLS && !mapBlocked(x+30,y+10)) C2D_DrawRectSolid(x+20,y+2,0.14f,length,18,color);
+            if(row+1<MAP_ROWS && !mapBlocked(x+10,y+30)) C2D_DrawRectSolid(x+2,y+20,0.14f,18,length,color);
+        }
+    }
     // Pools of amber light blend across adjacent tiles, after drawing the ground.
     int r0=minRow>2?minRow-2:0, c0=minCol>2?minCol-2:0;
     int r1=maxRow+2<MAP_ROWS?maxRow+2:MAP_ROWS, c1=maxCol+2<MAP_COLS?maxCol+2:MAP_COLS;
     for(int row=r0;row<r1;row++) for(int col=c0;col<c1;col++) {
         if(MAPS[currentMap][row][col]=='W') {
-            artDraw(ART_GLOW,col*20-19,row*20-15,0.16f,58,58,NULL);
+            environmentGlow(col*20-22,row*20-18,64,64);
         }
     }
     // Street lighting sits on existing solid boundary blocks, not in walk lanes.
@@ -779,7 +881,7 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
     for(int i=0;i<4;i++) {
         int col=lamps[i][0],row=lamps[i][1];
         if(MAPS[currentMap][row][col]!='#'||!onScreen(col*20+10,row*20+10,45)) continue;
-        artDraw(ART_GLOW,col*20-25,row*20-25,0.16f,70,70,NULL);
+        environmentGlow(col*20-30,row*20-30,80,80);
         artDraw(ART_LAMP,col*20,row*20-5,0.19f,20,25,NULL);
     }
 }
@@ -849,6 +951,7 @@ static void drawPixelCrate(float x, float y) {
 }
 
 static void drawArena(void) {
+    prepareLight();
     bool stopped = g.timer[PU_TIMESTOP] > 0;
     C3D_Mtx cameraView;
     C2D_ViewSave(&cameraView);
@@ -1055,6 +1158,14 @@ static void drawArena(void) {
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
     C2D_ViewRestore(&cameraView);
+    if(g.lootNotice>0 && g.lootResult>0) {
+        const char *messages[]={"","NO UNOPENED CRATE IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT"};
+        C2D_DrawRectSolid(78,215,0.72f,244,21,C2D_Color32(18,23,34,220));
+        drawText(messages[g.lootResult],88,218,0.49f,g.lootResult==1?C2D_Color32(219,219,222,255):C2D_Color32(255,221,127,255));
+    } else if(nearestCrate(NULL,NULL)) {
+        C2D_DrawRectSolid(123,215,0.72f,154,21,C2D_Color32(18,23,34,220));
+        drawText("D-PAD UP: OPEN CRATE",130,218,0.47f,C2D_Color32(255,221,127,255));
+    }
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         if (g.zombies[i].active && g.zombies[i].boss) {
             drawText("BRUTE BOSS", 155, 7, 0.55f, C2D_Color32(255, 90, 65, 255)); break;
@@ -1095,19 +1206,22 @@ static void drawBottom(void) {
 
     if (g.state == ST_TITLE) {
         drawText("ZOMBIE ARCADE", 12, 6, 0.9f, C2D_Color32(80,220,255,255));
-        const char *items[4]={"START GAME",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF"};
-        for(int i=0;i<4;i++) drawText(items[i],20,34+i*23,0.58f,i==menuSelection?C2D_Color32(255,210,70,255):white);
-        drawText(LEVEL_NAMES[selectedLevel],205,80,0.44f,C2D_Color32(100,220,255,255));
+        char lightOption[32];snprintf(lightOption,sizeof(lightOption),"LIGHTING: %s",LIGHT_MODES[lightingMode]);
+        const char *items[5]={"START GAME",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption};
+        for(int i=0;i<5;i++) drawText(items[i],20,32+i*20,0.54f,i==menuSelection?C2D_Color32(255,210,70,255):white);
+        drawText(LEVEL_NAMES[selectedLevel],180,73,0.40f,C2D_Color32(100,220,255,255));
         drawText("D-PAD: SELECT   A: CONFIRM",12,137,0.45f,grey);
         drawText("CIRCLE PAD: MOVE   ABXY: SHOOT",12,158,0.42f,grey);
         drawText("L/R: MELEE   START: PAUSE",12,178,0.42f,grey);
-        drawText("BOSSES  /  SECRET ARMORY  /  SURVIVE",12,211,0.43f,C2D_Color32(255,90,80,255));
+        drawText("D-PAD UP: OPEN CRATES",12,197,0.42f,grey);
+        drawText("BOSSES  /  SECRET ARMORY  /  SURVIVE",12,218,0.43f,C2D_Color32(255,90,80,255));
         return;
     }
     if (g.state == ST_PAUSE) {
         drawText("PAUSED",12,8,0.9f,C2D_Color32(255,210,70,255));
-        const char *items[4]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF","MAIN MENU"};
-        for(int i=0;i<4;i++) drawText(items[i],20,48+i*28,0.62f,i==pauseSelection?C2D_Color32(80,220,255,255):white);
+        char lightOption[32];snprintf(lightOption,sizeof(lightOption),"LIGHTING: %s",LIGHT_MODES[lightingMode]);
+        const char *items[5]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,"MAIN MENU"};
+        for(int i=0;i<5;i++) drawText(items[i],20,39+i*25,0.60f,i==pauseSelection?C2D_Color32(80,220,255,255):white);
         drawText("D-PAD: SELECT   A: CONFIRM",12,190,0.45f,grey);
         drawText("START: RESUME",12,214,0.42f,grey);
         return;
@@ -1130,6 +1244,11 @@ static void drawBottom(void) {
     snprintf(buf, sizeof buf, "%s  LIVES %d  WAVE %d  COMBO x%d", g.survival?"SURVIVAL":"ARCADE",g.lives,g.wave,multiplier());
     drawText(buf, 12, 36, 0.5f, white);
     snprintf(buf, sizeof buf, "BEST  %d", best);                           drawText(buf, 12, 56, 0.45f, grey);
+    snprintf(buf,sizeof buf,"LIGHT: %s",LIGHT_GRADES[lightMix<0.5f?lightA:lightB]);
+    drawText(buf,208,11,0.43f,C2D_Color32(235,206,138,255));
+    bool crateNear=nearestCrate(NULL,NULL);
+    C2D_DrawRectSolid(222,49,0.12f,90,25,crateNear?C2D_Color32(139,93,48,255):C2D_Color32(53,58,68,255));
+    drawText("UP: SEARCH",231,55,0.45f,white);
 
     int n = 0;
     if (g.shield) hudLine(&n, "SHIELD ready", puColor(PU_SHIELD, 255));
@@ -1172,14 +1291,13 @@ static void drawBottom(void) {
         const char *zn[4]={"WALKER","RUNNER","TANK","SPITTER"};
         for(int k=0;k<4;k++){snprintf(buf,sizeof buf,"%s: %d",zn[k],g.zombieKills[k]);drawText(buf,18,111+k*22,0.5f,g.zombieKills[k]?white:grey);}
     } else {
-        drawText("Stand beside a crate, tap SEARCH to loot",12,174,0.40f,grey);
+        drawText("Stand beside a crate and press D-PAD UP",12,174,0.40f,grey);
     }
     C2D_DrawRectSolid(8,198,0.1f,76,34,C2D_Color32(35,65,75,255)); drawText("STATUS",17,208,0.38f,white);
     C2D_DrawRectSolid(88,198,0.1f,76,34,C2D_Color32(35,65,75,255)); drawText("ITEMS",107,208,0.38f,white);
     C2D_DrawRectSolid(168,198,0.1f,62,34,C2D_Color32(35,65,75,255)); drawText("MAP",183,208,0.38f,white);
     C2D_DrawRectSolid(234,198,0.1f,78,34,C2D_Color32(35,65,75,255)); drawText("INDEX",250,208,0.38f,white);
-    C2D_DrawRectSolid(316,162,0.1f,76,30,C2D_Color32(105,65,35,255)); drawText("SEARCH",324,171,0.38f,white);
-    drawText("Pad: move  ABXY/C-Stick: shoot  L/R: melee", 10, 232, 0.34f, grey);
+    drawText("Pad: move  ABXY: shoot  L/R: melee  UP: loot", 10, 232, 0.32f, grey);
 }
 
 int main(void) {
@@ -1210,31 +1328,22 @@ int main(void) {
         if ((down & KEY_START) && g.state == ST_TITLE) break;
 
         touchPosition touch; hidTouchRead(&touch);
-        if ((down & KEY_TOUCH) && g.state==ST_PLAY) {
-            if(touch.py>=198) {
-                if(touch.px<86) bottomTab=0;
-                else if(touch.px<164) bottomTab=1;
-                else if(touch.px<232) bottomTab=2;
-                else bottomTab=3;
-            } else if(bottomTab==1 && touch.py>=105 && touch.py<153 && g.medkits>0 && g.lives<5) {
-                g.medkits--; g.lives++; audioPlaySfx(SFX_LEVEL);
-            } else if(touch.py>=160 && touch.py<194 && touch.px>=310) {
-                int bc=-1,br=-1; float bd=30.0f*30.0f;
-                for(int rr=1;rr<MAP_ROWS-1;rr++) for(int cc=1;cc<MAP_COLS-1;cc++) {
-                    if(MAPS[currentMap][rr][cc]!='C'||g.openedCrates[rr][cc])continue;
-                    float tx=cc*TILE_SIZE+10,ty=rr*TILE_SIZE+10,d=dist2(tx,ty,g.px,g.py);
-                    if(d<bd){bd=d;bc=cc;br=rr;}
-                }
-                if(bc>=0) {
-                    g.openedCrates[br][bc]=true;
-                    int reward=rand()%4;
-                    if(reward==0)g.silencer=true;
-                    else if(reward==1)g.quietShoes=true;
-                    else if(reward==2)g.damageUpgrade++;
-                    else g.medkits++;
-                    bottomTab=1; audioPlaySfx(SFX_LEVEL);
+        if(g.state==ST_PLAY && !(down&KEY_START)) {
+            bool searchPressed=(down&KEY_DUP)!=0;
+            if(down&KEY_TOUCH) {
+                if(touch.py>=198) {
+                    if(touch.px<86) bottomTab=0;
+                    else if(touch.px<164) bottomTab=1;
+                    else if(touch.px<232) bottomTab=2;
+                    else bottomTab=3;
+                } else if(touch.py>=49 && touch.py<74 && touch.px>=222 && touch.px<312) {
+                    searchPressed=true;
+                } else if(bottomTab==1 && touch.py>=105 && touch.py<153 && g.medkits>0 && g.lives<5) {
+                    g.medkits--;g.lives++;audioPlaySfx(SFX_LEVEL);
                 }
             }
+            // Press, rather than hold, prevents accidental chaining across crates.
+            if(searchPressed) searchContainer();
         }
         circlePosition cp, cs;
         hidCircleRead(&cp);
@@ -1249,22 +1358,24 @@ int main(void) {
             else {update(1.0f/60.0f,held,cp,cs);if(g.state==ST_NAME)recordScore();}
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
-            if(down&KEY_DUP){menuSelection=(menuSelection+3)%4;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%4;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DUP){menuSelection=(menuSelection+4)%5;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%5;audioPlaySfx(SFX_MENU);}
             if(down&KEY_A){
                 if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==1){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==2){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else {soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
+                else if(menuSelection==3){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
+                else {lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
             }
         } else if(g.state==ST_PAUSE) {
             if(down&KEY_START)g.state=ST_PLAY;
-            if(down&KEY_DUP){pauseSelection=(pauseSelection+3)%4;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%4;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DUP){pauseSelection=(pauseSelection+4)%5;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%5;audioPlaySfx(SFX_MENU);}
             if(down&KEY_A){
                 if(pauseSelection==0)g.state=ST_PLAY;
                 else if(pauseSelection==1)resetGame();
                 else if(pauseSelection==2){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
+                else if(pauseSelection==3)lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);
                 else g.state=ST_TITLE;
                 audioPlaySfx(SFX_MENU_CONFIRM);
             }
