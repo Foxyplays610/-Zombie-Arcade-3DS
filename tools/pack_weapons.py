@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack editable 128x128 RGBA weapon sprites into one four-grade 256px atlas."""
+"""Pack editable 128x128 RGBA weapon sprites into a 512x256 atlas with mirrored cells."""
 import argparse
 import pathlib
 import struct
@@ -12,7 +12,7 @@ def make_png(source, dest):
     assert ihdr[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", ihdr[16:24]) == (128,128), "weapons.png must be 128x128"
     rgba = subprocess.check_output(["ffmpeg","-v","error","-i",str(source),"-frames:v","1","-f","rawvideo","-pix_fmt","rgba","-"])
     assert len(rgba)==128*128*4
-    rows = [bytearray(256*4) for _ in range(256)]
+    rows = [bytearray(512*4) for _ in range(256)]
     for i in range(16):
         sx,sy=(i%4)*32,(i//4)*32
         for grade in range(4):
@@ -22,8 +22,12 @@ def make_png(source, dest):
                 if grade!=0 and i not in (10,11,13):
                     pixelrow=b"".join(grade_pixel(pixelrow[col*4:col*4+4],grade,"PLAYER_WEAPON",col,row) for col in range(32))
                 rows[y+row][x*4:(x+32)*4]=pixelrow
+                # The right half is a true vertical mirror, per cell. Keeping
+                # positive quad dimensions makes flipping hardware independent.
+                mx=x+256
+                rows[y+31-row][mx*4:(mx+32)*4]=pixelrow
     raw=b"".join(b"\0"+row for row in rows)
-    dest.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",256,256,8,6,0,0,0))+
+    dest.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",512,256,8,6,0,0,0))+
         chunk(b"IDAT",zlib.compress(raw,9))+chunk(b"IEND",b""))
 
 def main():
@@ -39,9 +43,9 @@ def main():
     make_png(a.source,png)
     subprocess.run([a.tex3ds,"-f","rgba8","-z","none","-o",str(packed),str(png)],check=True)
     data=packed.read_bytes()
-    assert len(data)>=256*256*4
+    assert len(data)>=512*256*4
     lines=["    "+",".join(f"0x{b:02x}" for b in data[i:i+24])+"," for i in range(0,len(data),24)]
     a.output.write_text("// Generated from assets/weapons.png.\n#pragma once\nstatic const unsigned char weaponTextureData[] __attribute__((aligned(16))) = {\n"+"\n".join(lines)+"\n};\n")
-    print("Built four lighting grades from editable weapon sprites.")
+    print("Built four lighting grades and mirrored weapon sprites.")
 if __name__=="__main__":
     main()

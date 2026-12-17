@@ -3,17 +3,19 @@
 enum { WS_PISTOL,WS_SHOTGUN,WS_SMG,WS_PISTOL_SUP,WS_SHOTGUN_SUP,WS_SMG_SUP,
        WS_KNIFE,WS_SWORD,WS_MACE,WS_SHIELD,WS_FLASH,WS_PUFF,WS_COMBO,WS_BIG_FLASH };
 static C3D_Tex weaponTexture;
-static Tex3DS_SubTexture weaponSub[4][16];
+// Store vertically mirrored cells explicitly. Avoid negative-sized GPU quads.
+static Tex3DS_SubTexture weaponSub[2][4][16];
 static bool weaponArtReady=false;
 static bool initWeaponArt(void){
     Tex3DS_Texture sheet=Tex3DS_TextureImport(weaponTextureData,sizeof(weaponTextureData),&weaponTexture,NULL,false);
     if(!sheet)return false;
     const Tex3DS_SubTexture *whole=Tex3DS_GetSubTexture(sheet,0);
-    if(!whole||whole->width!=256||whole->height!=256){Tex3DS_TextureFree(sheet);C3D_TexDelete(&weaponTexture);return false;}
+    if(!whole||whole->width!=512||whole->height!=256){Tex3DS_TextureFree(sheet);C3D_TexDelete(&weaponTexture);return false;}
     float du=whole->right-whole->left,dv=whole->bottom-whole->top;
-    for(int grade=0;grade<4;grade++)for(int i=0;i<16;i++){
-        float ox=(float)((grade%2)*4+i%4)/8.0f,oy=(float)((grade/2)*4+i/4)/8.0f;
-        weaponSub[grade][i]=(Tex3DS_SubTexture){.width=32,.height=32,.left=whole->left+du*ox,.right=whole->left+du*(ox+.125f),.top=whole->top+dv*oy,.bottom=whole->top+dv*(oy+.125f)};
+    for(int flip=0;flip<2;flip++)for(int grade=0;grade<4;grade++)for(int i=0;i<16;i++){
+        float ox=(float)(flip*8+(grade%2)*4+i%4)/16.0f;
+        float oy=(float)((grade/2)*4+i/4)/8.0f;
+        weaponSub[flip][grade][i]=(Tex3DS_SubTexture){.width=32,.height=32,.left=whole->left+du*ox,.right=whole->left+du*(ox+.0625f),.top=whole->top+dv*oy,.bottom=whole->top+dv*(oy+.125f)};
     }
     Tex3DS_TextureFree(sheet);C3D_TexSetFilter(&weaponTexture,GPU_NEAREST,GPU_NEAREST);C3D_TexSetWrap(&weaponTexture,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);
     return true;
@@ -24,8 +26,8 @@ static int meleeSprite(Weapon w,bool icon){
 }
 static void weaponGradeDraw(int grade,int id,float x,float y,float depth,float angle,float scale,float pivotX,float pivotY,bool flip,float alpha){
     if(!weaponArtReady||id<0||id>=16||alpha<=0.0f)return;
-    C2D_Image im={.tex=&weaponTexture,.subtex=&weaponSub[grade][id]};
-    C2D_DrawParams p={{x,y,scale*32.0f,(flip?-1.0f:1.0f)*scale*32.0f},{pivotX*scale,pivotY*scale},depth,angle};
+    C2D_Image im={.tex=&weaponTexture,.subtex=&weaponSub[flip?1:0][grade][id]};
+    C2D_DrawParams p={{x,y,scale*32.0f,scale*32.0f},{pivotX*scale,(flip?32.0f-pivotY:pivotY)*scale},depth,angle};
     C2D_ImageTint tint;const C2D_ImageTint *tp=NULL;
     if(alpha<.999f){C2D_AlphaImageTint(&tint,alpha);tp=&tint;}
     C2D_DrawImage(im,&p,tp);
@@ -49,7 +51,9 @@ static WeaponPose gunPose(float bob){
     float dx=cosf(a),dy=sinf(a),kick=clampf(g.gunKick/.105f,0,1)*(g.gun==G_SHOTGUN?3.2f:2.1f);
     float scale=scales[g.gun],reach=(barrels[gunSprite(g.gun,g.silencer)]-10.0f)*scale;
     float x=g.px+dx*(7-kick)-dy*2.0f,y=g.py+dy*(7-kick)+dx*2.0f-bob*.4f;
-    return (WeaponPose){x,y,a,scale,x+dx*reach,y+dy*reach,dy<-.35f?.525f:.575f};
+    // All facing directions share a visible foreground layer above the survivor.
+    // This keeps long barrels and stocks visible on sideways/diagonal turns.
+    return (WeaponPose){x,y,a,scale,x+dx*reach,y+dy*reach,.575f};
 }
 static void drawHeldWeapon(float bob){
     if(!weaponArtReady)return;
