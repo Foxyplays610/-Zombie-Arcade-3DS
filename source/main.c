@@ -52,6 +52,9 @@ static void building(int x0,int y0,int x1,int y1,int entrance,int north,char flo
     mapRect(0,x0,y0,x1,y1,'#');
     mapRect(0,x0+1,y0+1,x1-1,y1-1,floor);
     MAPS[0][north?y0:y1][entrance]='D';
+    // Ordinary entrances have two adjacent clear threshold tiles; the safehouse
+    // intentionally retains its single barricadable entrance.
+    if(floor!='R'&&entrance+1<x1)MAPS[0][north?y0:y1][entrance+1]='D';
     int winY=north?y1:y0;
     MAPS[0][winY][x0+2]='W'; MAPS[0][winY][x1-2]='W';
 }
@@ -69,12 +72,18 @@ static void buildOutskirts(void) {
     mapRect(0,2,12,10,12,'F');mapRect(0,2,12,2,14,'F');mapRect(0,10,12,10,14,'F');
     MAPS[0][12][6]='.';MAPS[0][13][4]='T';MAPS[0][13][8]='T';
     MAPS[0][13][19]='T';MAPS[0][13][22]='T';MAPS[0][12][17]='C';
-    // Police station: lobby, supply desks, sealed armory that opens at wave 3.
+    // Police station: three obvious, wide walk-through entrances. Only the
+    // compact northeast armory is locked, NOT the whole eastern wing.
     building(33,2,53,12,42,0,'i');
-    mapRect(0,45,3,45,11,'#');MAPS[0][7][45]='A';
+    mapRect(0,41,12,43,12,'D');  // main south entrance, three tiles wide
+    mapRect(0,33,6,33,7,'D');    // west side entrance
+    mapRect(0,53,9,53,10,'D');   // east side entrance into the public lobby
+    mapRect(0,45,3,45,7,'#');mapRect(0,45,7,52,7,'#');
+    MAPS[0][7][49]='A';        // armory alone unlocks at wave three
     mapRect(0,35,4,38,4,'S');mapRect(0,35,9,38,9,'S');
-    MAPS[0][5][39]='C';MAPS[0][10][34]='C';MAPS[0][10][43]='C';
-    MAPS[0][4][47]='C';MAPS[0][9][51]='C';MAPS[0][4][52]='S';
+    MAPS[0][5][39]='C';MAPS[0][10][34]='C';MAPS[0][10][39]='C';
+    MAPS[0][4][47]='C';MAPS[0][10][50]='C';MAPS[0][4][52]='S';
+    mapRect(0,41,10,43,11,'i');  // unobstructed approach from the main entrance
     mapRect(0,33,13,53,14,'s');
     // Barricadable safehouse, adjoining garden and second residence.
     building(3,24,13,33,SAFE_COL,1,'R');MAPS[0][SAFE_ROW][SAFE_COL]='E';
@@ -521,7 +530,7 @@ static void refreshPaths(float dt){
     g.flowTimer=.35f;pathDirty=false;pathPlayerCol=pc;pathPlayerRow=pr;
     memset(pathDist,0xff,sizeof pathDist);
     if(currentMap==0&&safeBarricaded&&safeInterior(pc,pr)){pc=SAFE_COL;pr=SAFE_ROW-1;}
-    if(pc<0||pc>=mapCols()||pr<0||pr>=mapRows()||mapBlocked(pc*20+10,pr*20+10))return;
+    if(pc<0||pc>=mapCols()||pr<0||pr>=mapRows()||mapBlockedBody(pc*20+10,pr*20+10,7))return;
     static unsigned short q[MAP_COLS*MAP_ROWS];
     int head=0,tail=0;pathDist[pr][pc]=0;q[tail++]=pr*MAP_COLS+pc;
     const int dx[4]={1,-1,0,0},dy[4]={0,0,1,-1};
@@ -529,7 +538,8 @@ static void refreshPaths(float dt){
         int pos=q[head++],r=pos/MAP_COLS,c=pos%MAP_COLS;
         for(int j=0;j<4;j++){
             int nr=r+dy[j],nc=c+dx[j];
-            if(nr<0||nr>=mapRows()||nc<0||nc>=mapCols()||pathDist[nr][nc]!=65535||mapBlocked(nc*20+10,nr*20+10))continue;
+            if(nr<0||nr>=mapRows()||nc<0||nc>=mapCols()||pathDist[nr][nc]!=65535)continue;
+            if(mapBlockedBody(nc*20+10,nr*20+10,7)||mapBlockedBody((c+nc)*10+10,(r+nr)*10+10,7))continue;
             pathDist[nr][nc]=pathDist[r][c]+1;q[tail++]=nr*MAP_COLS+nc;
         }
     }
@@ -550,28 +560,31 @@ static void chaseTarget(Zombie *z,float *tx,float *ty){
     // When the safehouse is sealed, let alerted zombies approach the door.
     if(best==65535&&currentMap==0&&safeBarricaded&&safeInterior((int)(g.px/20),(int)(g.py/20))){*tx=SAFE_COL*20+10;*ty=SAFE_ROW*20-10;}
 }
+static bool validSpawnTile(int col,int row){
+    if(col<1||col>=mapCols()-1||row<1||row>=mapRows()-1)return false;
+    char tile=MAPS[currentMap][row][col];
+    if(tile!='.'&&tile!='s'&&tile!='='&&tile!='i')return false;
+    if(safeInterior(col,row)||pathDist[row][col]==65535)return false;
+    if(currentMap==0&&!secretRoomOpen&&col>=46&&col<=52&&row>=3&&row<=6)return false;
+    float tx=col*20+10,ty=row*20+10;
+    return !mapBlockedBody(tx,ty,7)&&dist2(tx,ty,g.px,g.py)>=105.0f*105.0f;
+}
+static bool findSpawnPoint(float *x,float *y){
+    refreshPaths(0);
+    for(int attempt=0;attempt<160;attempt++){
+        int col=1+rand()%(mapCols()-2),row=1+rand()%(mapRows()-2);
+        if(validSpawnTile(col,row)){*x=col*20+10;*y=row*20+10;return true;}
+    }
+    // Deterministic fallback: bad random rolls can never stall a wave.
+    for(int row=1;row<mapRows()-1;row++)for(int col=1;col<mapCols()-1;col++)
+        if(validSpawnTile(col,row)){*x=col*20+10;*y=row*20+10;return true;}
+    return false;
+}
 static bool spawnZombie(void) {
-    for (int i = 0; i < MAX_ZOMBIES; i++) {
-        if (g.zombies[i].active) continue;
-
-        // Pick a genuinely walkable tile anywhere on the current map. This
-        // prevents edge spawns inside border walls and avoids spawning on crates.
-        float x=0.0f, y=0.0f;
-        bool found=false;
-        for (int attempt=0; attempt<160; attempt++) {
-            int col=1+rand()%(mapCols()-2);
-            int row=1+rand()%(mapRows()-2);
-            char tile=MAPS[currentMap][row][col];
-            if(tile!='.'&&tile!='s'&&tile!='='&&tile!='i')continue;
-            if(safeInterior(col,row)||(currentMap==0&&!secretRoomOpen&&col>45&&row<12&&row>2))continue;
-            float tx=col*TILE_SIZE+TILE_SIZE*0.5f;
-            float ty=row*TILE_SIZE+TILE_SIZE*0.5f;
-            if (mapBlockedBody(tx,ty,7.0f)) continue;
-            if (dist2(tx,ty,g.px,g.py) < 105.0f*105.0f) continue;
-            x=tx; y=ty; found=true; break;
-        }
-        if (!found) return false;
-
+    for(int i=0;i<MAX_ZOMBIES;i++){
+        if(g.zombies[i].active)continue;
+        float x,y;
+        if(!findSpawnPoint(&x,&y))return false;
         bool boss = (g.wave > 0 && g.wave % 5 == 0 && g.toSpawn == 1);
         ZombieKind kind = Z_NORMAL;
         if (!boss) {int roll=rand()%100;
@@ -931,6 +944,27 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 float gap = 0.7f - g.wave * 0.03f;
                 g.spawnT = gap < 0.15f ? 0.15f : gap;
             }
+        } else if (alive > 0 && alive <= 3 && !safeBarricaded) {
+            // Last-infected safety net: never leave a wave behind impassable geometry.
+            // Keep reachable zombies exactly where they are.
+            refreshPaths(0);
+            int pc=(int)(g.px/20),pr=(int)(g.py/20);
+            if(pc>=0&&pc<mapCols()&&pr>=0&&pr<mapRows()&&pathDist[pr][pc]==0){
+                for(int i=0;i<MAX_ZOMBIES;i++){
+                    Zombie *z=&g.zombies[i];if(!z->active)continue;
+                    int c=(int)(z->x/20),r=(int)(z->y/20);
+                    if(c>=0&&c<mapCols()&&r>=0&&r<mapRows()&&pathDist[r][c]!=65535)continue;
+                    // Prefer a reachable position out of sight and off camera.
+                    float x=0,y=0;bool found=false;
+                    for(int a=0;a<96&&!found;a++){
+                        int nc=1+rand()%(mapCols()-2),nr=1+rand()%(mapRows()-2);
+                        if(!validSpawnTile(nc,nr))continue;
+                        float nx=nc*20+10,ny=nr*20+10;
+                        if((nx<g.camX-20||nx>g.camX+TOP_W+20||ny<g.camY-20||ny>g.camY+TOP_H+20)&&!lineOfSight(g.px,g.py,nx,ny)){x=nx;y=ny;found=true;}
+                    }
+                    if(found||findSpawnPoint(&x,&y)){z->x=x;z->y=y;z->alerted=false;z->alertTimer=0;}
+                }
+            }
         } else if (alive == 0) {
             g.waveDelay -= dt;
             if (g.waveDelay <= 0) {
@@ -1059,9 +1093,9 @@ static int artTile(int row,int col,char t) {
         if (house!=1 && hash%13==0) return ART_RUG;
         return ART_FLOOR0+house;
     case 'C': return g.openedCrates[row][col]?ART_CRATEOPEN:ART_CRATE;
-    case 'D': return ART_DOOR;
-    case 'A': return secretRoomOpen?ART_DOOR:ART_BARRICADE;
-    case 'E': return safeBarricaded?ART_BARRICADE:ART_DOOR;
+    case 'D': return currentMap==0?ART_FLOOR0+house:ART_DOOR;
+    case 'A': return secretRoomOpen?ART_FLOOR1:ART_BARRICADE;
+    case 'E': return safeBarricaded?ART_BARRICADE:ART_FLOOR0;
     case 'R': return hash%11==0?ART_RUG:ART_FLOOR0;
     case 'B': return ART_BED;
     case 'S': return ART_SHELF;
@@ -1081,6 +1115,15 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
             continue;
         }
         artDraw(artTile(row,col,t),col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
+        if(currentMap==0&&(t=='D'||(t=='E'&&!safeBarricaded)||(t=='A'&&secretRoomOpen))){
+            // A flat bright threshold, not a crate-shaped door sprite. Open tiles
+            // are visibly empty and use the exact walkable collision geometry.
+            float x=col*20.0f,y=row*20.0f;
+            bool vertical=(col==33&&(row==6||row==7))||(col==53&&(row==9||row==10));
+            u32 sill=C2D_Color32(221,182,112,185);
+            if(vertical)C2D_DrawRectSolid(x+9,y,.13f,2,20,sill);
+            else C2D_DrawRectSolid(x,y+9,.13f,20,2,sill);
+        }
     }
     const int wrecks[3][3]={{33,17,0},{18,17,0},{34,10,1}};
     for(int i=0;i<3;i++){if((currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
@@ -1313,7 +1356,10 @@ static void drawArena(void) {
                 C2D_DrawRectSolid(x+14,y+13,0.15f,2,2,C2D_Color32(50,27,27,255));
             }
             if (tile=='C') drawPixelCrate(x,y);
-            if (tile=='D') {
+            if(tile=='D'&&currentMap==0){
+                C2D_DrawRectSolid(x,y,.14f,20,20,C2D_Color32(151,111,76,255));
+                C2D_DrawRectSolid(x,y+9,.15f,20,2,C2D_Color32(235,195,127,255));
+            } else if (tile=='D') {
                 C2D_DrawRectSolid(x+2,y+1,0.14f,16,19,C2D_Color32(78,47,31,255));
                 C2D_DrawRectSolid(x+4,y+3,0.15f,12,15,C2D_Color32(117,72,43,255));
                 C2D_DrawRectSolid(x+13,y+10,0.16f,2,2,C2D_Color32(236,190,91,255));
@@ -1559,7 +1605,7 @@ static u32 mapColor(char t,int row,int col){
     if(t=='A')return secretRoomOpen?hudCol(105,205,193):hudCol(223,103,76);
     if(t=='R')return hudCol(61,141,108);
     if(t=='#'||t=='W'||t=='B'||t=='S'||t=='P'||t=='V'||t=='F'||t=='T')return hudCol(112,105,95);
-    if(t=='D')return hudCol(184,143,101);
+    if(t=='D')return hudCol(125,194,155);
     if(t=='i')return hudCol(79,96,107);
     if(t=='=')return hudCol(57,69,85);
     if(t=='s')return hudCol(128,126,112);
@@ -1582,6 +1628,10 @@ static void drawMapPanel(void){
         const u32 colors[4]={0xffe5ae70,0xff79d5a0,0xff65c7e7,0xff63a8f0};
         for(int i=0;i<4;i++)C2D_DrawRectSolid(x0+loc[i][0]*cell-2,y0+loc[i][1]*cell-2,.23f,5,5,colors[i]);
     }
+    int alive=0;for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active)alive++;
+    if(g.toSpawn==0&&alive>0&&alive<=3){
+        for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active)C2D_DrawCircleSolid(x0+g.zombies[i].x/20*cell,y0+g.zombies[i].y/20*cell,.24f,2.6f,hudCol(241,82,75));
+    }
     C2D_DrawCircleSolid(x0+g.px/20*cell,y0+g.py/20*cell,.25f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
     drawText("TOWN MAP",lx,77,.50f,gold);
@@ -1592,7 +1642,7 @@ static void drawMapPanel(void){
         drawText("MARKET / FUEL",lx,144,.36f,hudCol(230,173,102));
     }
     drawText("GOLD  LOOT",lx,164,.39f,gold);
-    drawText("GRAY  WALLS",lx,178,.36f,c);
+    drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":"GRAY  WALLS",lx,178,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
 }
 static void drawInventory(void){
     char buf[64];u32 white=hudCol(237,235,215),gold=hudCol(244,194,109),muted=hudCol(152,171,170);
@@ -1635,7 +1685,7 @@ static void drawStatusPanel(void){
     hudPanel(101,73,213,43,false);
     int alive=0,alert=0;for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active){alive++;if(g.zombies[i].alerted)alert++;}
     snprintf(buf,sizeof buf,"INFECTED: %d",alive+g.toSpawn);drawText(buf,108,77,.47f,white);
-    drawText(alert?"THREAT: ALERTED":"THREAT: QUIET",108,97,.42f,alert?hudCol(242,116,91):green);
+    drawText(g.toSpawn==0&&alive>0&&alive<=3?"LAST INFECTED: CHECK MAP":alert?"THREAT: ALERTED":"THREAT: QUIET",108,97,.40f,alert?hudCol(242,116,91):green);
     hudPanel(101,120,213,35,false);
     snprintf(buf,sizeof buf,"%s  /  %s",weatherName(),LIGHT_GRADES[lightMix<.5f?lightA:lightB]);
     drawText(buf,108,124,.43f,gold);
