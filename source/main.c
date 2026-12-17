@@ -51,6 +51,27 @@ static bool mapBlocked(float x, float y) {
     return tile == '#' || tile == 'C';
 }
 
+// Collision uses a body radius so sprites cannot clip through the edge of walls/crates.
+static bool mapBlockedBody(float x, float y, float radius) {
+    const float d = radius * 0.72f;
+    return mapBlocked(x-radius,y) || mapBlocked(x+radius,y) ||
+           mapBlocked(x,y-radius) || mapBlocked(x,y+radius) ||
+           mapBlocked(x-d,y-d) || mapBlocked(x+d,y-d) ||
+           mapBlocked(x-d,y+d) || mapBlocked(x+d,y+d);
+}
+
+// Sample the whole bullet path, not just its destination, so fast shots cannot tunnel
+// through a one-tile wall or crate between frames.
+static bool bulletHitsWall(float x0, float y0, float x1, float y1) {
+    float dx=x1-x0, dy=y1-y0;
+    int steps=(int)(sqrtf(dx*dx+dy*dy)/3.0f)+1;
+    for(int s=1;s<=steps;s++) {
+        float t=(float)s/(float)steps;
+        if(mapBlocked(x0+dx*t,y0+dy*t)) return true;
+    }
+    return false;
+}
+
 
 // ---------------------------------------------------------------- save data
 #define SAVE_PATH "sdmc:/3ds/zombiearcade.sav"
@@ -299,7 +320,7 @@ static void killZombie(Zombie *z, bool canDrop) {
     audioPlaySfx(SFX_KILL);
     if (z->boss && canDrop) { dropPickup(z->x, z->y); dropRareWeapon(z->x + 12, z->y); }
     else if (canDrop && frand() < 0.025f) dropRareWeapon(z->x, z->y);
-    else if (canDrop && frand() < 0.08f) dropPickup(z->x, z->y);
+    else if (canDrop && frand() < (0.08f + (g.wave < 20 ? g.wave : 20) * 0.006f)) dropPickup(z->x, z->y);
 }
 
 static void endGame(void) {
@@ -393,8 +414,10 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g.bullets[i];
         if (!b->active) continue;
-        b->x += b->vx * dt;
-        b->y += b->vy * dt;
+        float oldX=b->x, oldY=b->y;
+        float nextX=b->x+b->vx*dt, nextY=b->y+b->vy*dt;
+        if (bulletHitsWall(oldX,oldY,nextX,nextY)) { b->active=false; continue; }
+        b->x=nextX; b->y=nextY;
         if (b->x < -5 || b->x > TOP_W + 5 || b->y < -5 || b->y > TOP_H + 5) { b->active = false; continue; }
         if (b->hostile) {
             if (dist2(b->x,b->y,g.px,g.py) < 11.0f*11.0f && g.invuln <= 0) {
@@ -446,8 +469,11 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             z->wt -= dt;
             if (z->wt <= 0) { z->wa = frand() * 2.0f * PI_F; z->wt = 0.6f + frand() * 1.2f; }
             float ws = chase * 0.6f;
-            z->x = clampf(z->x + cosf(z->wa) * ws * dt, -10, TOP_W + 10);
-            z->y = clampf(z->y + sinf(z->wa) * ws * dt, -10, TOP_H + 10);
+            float nx=z->x+cosf(z->wa)*ws*dt, ny=z->y+sinf(z->wa)*ws*dt;
+            if(!mapBlockedBody(nx,z->y,7.0f)) z->x=nx;
+            if(!mapBlockedBody(z->x,ny,7.0f)) z->y=ny;
+            if(mapBlockedBody(z->x+cosf(z->wa)*8.0f,z->y+sinf(z->wa)*8.0f,7.0f))
+                z->wa += (frand()<0.5f ? 1.35f : -1.35f);
         } else {
             float cx = g.px - z->x, cy = g.py - z->y;
             float cd = sqrtf(cx * cx + cy * cy);
@@ -456,10 +482,20 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 if (z->kind == Z_RUNNER) zombieSpeed *= 1.75f;
                 if (z->kind == Z_TANK) zombieSpeed *= 0.62f;
                 if (z->kind == Z_SPITTER) zombieSpeed *= 0.78f;
-                float stepX = z->x + cx / cd * zombieSpeed * dt;
-                float stepY = z->y + cy / cd * zombieSpeed * dt;
-                if (!mapBlocked(stepX, z->y)) z->x = stepX;
-                if (!mapBlocked(z->x, stepY)) z->y = stepY;
+                float step=zombieSpeed*dt;
+                float desired=atan2f(cy,cx);
+                // Try direct movement first, then progressively wider steering angles.
+                // This makes infected go around corners instead of pressing through walls.
+                const float offsets[9]={0.0f,0.55f,-0.55f,1.05f,-1.05f,1.57f,-1.57f,2.15f,-2.15f};
+                float bestScore=1.0e30f, bestX=z->x, bestY=z->y;
+                for(int k=0;k<9;k++) {
+                    float a=desired+offsets[k];
+                    float nx=z->x+cosf(a)*step, ny=z->y+sinf(a)*step;
+                    if(mapBlockedBody(nx,ny,7.0f)) continue;
+                    float score=dist2(nx,ny,g.px,g.py)+fabsf(offsets[k])*90.0f;
+                    if(score<bestScore){bestScore=score;bestX=nx;bestY=ny;}
+                }
+                z->x=bestX; z->y=bestY;
             }
         }
 
