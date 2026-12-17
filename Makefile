@@ -26,7 +26,7 @@ all: $(TARGET).3dsx $(TARGET).cia
 
 source/audio.o: source/audio_assets.h
 
-source/audio_assets.h: tools/fetch_audio_assets.py
+source/audio_assets.h: tools/fetch_audio_assets.py $(wildcard assets/audio/*.wav)
 	python3 tools/fetch_audio_assets.py
 
 %.o: %.c
