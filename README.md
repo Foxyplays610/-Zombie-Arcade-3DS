@@ -1,25 +1,25 @@
 # Zombie Arcade 3DS
 
-An original top-down arcade zombie shooter for Nintendo 3DS homebrew, featuring an obstacle-filled arena, survivor and zombie sprites, escalating zombie health and close-range melee combat.
+An original top-down zombie survival arcade game for Nintendo 3DS homebrew. Outskirts is a complete, explorable 56×36-tile town with housing, a police station, a market, a gas station, and a barricadable safehouse.
 
 ## Downloads
 
-Each successful GitHub Actions build produces two formats:
+Each successful Actions build publishes `zombiearcade.3dsx` (Homebrew Launcher) and `zombiearcade.cia` (installable HOME Menu title). CIA installation requires a compatible, already-modded console and installer; it does not install on stock hardware.
 
-- `zombiearcade.3dsx` — launch from the Homebrew Launcher.
-- `zombiearcade.cia` — installable HOME Menu title with a custom icon and banner.
+## Controls (during a run)
 
-The CIA is unsigned homebrew. Installing it requires a 3DS with custom firmware (such as Luma3DS) and an installer such as FBI. It will not install on a stock, unmodified 3DS. Use the CIA at your own risk and only on a console you are authorized to modify.
+- Circle Pad: move; ABXY: shoot right/down/up/left; New 3DS C-Stick: aim/fire.
+- L/R/ZL/ZR: melee (knife available from the start).
+- D-pad Up: search a nearby container; at the safehouse door, barricade it from inside or remove barricade.
+- D-pad Down: reload (also automatic when firing at an empty magazine).
+- D-pad Left: switch owned firearm; D-pad Right: flashlight.
+- Touchscreen: status, inventory, map, zombie index; tap a gun to equip, medkit/bandage to heal, ammo meter to reload, search button to interact.
+- START: pause or resume. SELECT/A: restart after game over. START on title exits.
+
+## Outskirts survival
+
+Crates can yield run-only upgrades, guns, ammunition or healing supplies. The backpack holds six healing items and each weapon has its own bounded reserve. The police armory opens at wave three. Barricade the safehouse from inside, stand still for four seconds with the room clear, and rest/resupply once per wave. The barricade can be broken by infected. Weather rotates through clear, rain, storm and fog; storms can temporarily cut street lighting. Lighting modes are selectable in the title/pause menus. The selected level stays active through successive waves, including bosses.
 
 ## Build
 
-The GitHub Actions workflow uses the devkitPro devkitARM container, builds both formats, and publishes them as workflow artifacts and release downloads. CIA packaging uses bannertool and makerom.
-
-## Controls
-
-- Circle Pad: move
-- A/B/X/Y: shoot right/down/up/left
-- New Nintendo 3DS C-Stick: twin-stick aiming
-- L/R/ZL/ZR: melee swing while a melee weapon powerup is active
-- SELECT: start/restart
-- START: quit
+GitHub Actions uses the devkitPro devkitARM container and creates both formats; asset conversion uses official tex3ds, and CIA packaging uses bannertool and makerom. Existing high scores remain in the same save file.

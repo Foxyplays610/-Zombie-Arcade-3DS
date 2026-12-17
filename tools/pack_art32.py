@@ -24,7 +24,7 @@ def grade_pixel(pixel, style, name, x, y):
     if not a or style == 0 or name == "GLOW":
         return pixel
     # Character silhouettes stay readable at night, and red details remain red.
-    actor = name.startswith(("PLAYER", "NORMAL", "RUNNER", "TANK", "SPITTER", "BOSS"))
+    actor = name.startswith(("PLAYER", "NORMAL", "RUNNER", "TANK", "SPITTER", "BOSS", "CRAWLER", "SCREAMER", "ARMORED"))
     red = r > g*1.40 and r > b*1.25 and r < 190
     if name.startswith("WINDOW") and 8 <= x < 24 and 9 <= y < 23 and r > 185 and g > 120:
         if style == 1:  # daylight: sky reflected in glass
