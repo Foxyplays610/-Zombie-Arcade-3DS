@@ -743,7 +743,8 @@ static void drawPixelCrate(float x, float y) {
 
 static void drawArena(void) {
     bool stopped = g.timer[PU_TIMESTOP] > 0;
-    C2D_ViewSave();
+    C3D_Mtx cameraView;
+    C2D_ViewSave(&cameraView);
     C2D_ViewTranslate(-g.camX,-g.camY);
     // Pixel-art industrial floor: concrete seams, grit, wall caps and timber crates.
     int minCol=(int)(g.camX/TILE_SIZE), maxCol=(int)((g.camX+TOP_W)/TILE_SIZE)+1;
@@ -844,7 +845,7 @@ static void drawArena(void) {
                 b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
     }
 
-    C2D_ViewRestore();
+    C2D_ViewRestore(&cameraView);
 
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         if (g.zombies[i].active && g.zombies[i].boss) {
