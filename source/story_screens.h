@@ -49,8 +49,8 @@ static void deathLine(const char *s,float y,float scale,float reveal){
 static void drawDeathScreen(void){
     C2D_DrawRectSolid(0,0,.1f,TOP_W,TOP_H,C2D_Color32(0,0,0,255));
     float reveal=clampf(g.deathTime/.65f,0,1);
-    deathLine("MAY YOU REST",83,4.2f,reveal);
-    deathLine("WITH TUNG TUNG",128,4.2f,reveal);
+    deathLine("MAY YOU REST",83,4.0f,reveal);
+    deathLine("WITH TUNG TUNG",128,4.0f,reveal);
 }
 static void drawLoreScreen(void){
     int i=g.loreSelected;if(i<0||i>=GZ_LOG_COUNT)i=0;
@@ -59,9 +59,26 @@ static void drawLoreScreen(void){
     C2D_DrawRectSolid(12,14,.15f,376,212,C2D_Color32(22,38,39,255));
     C2D_DrawRectSolid(14,16,.16f,372,26,C2D_Color32(47,67,62,255));
     C2D_DrawRectSolid(14,42,.17f,372,2,C2D_Color32(164,175,105,255));
-    drawText("GROUND ZERO / RECOVERED RECORD",23,21,.53f,C2D_Color32(205,217,168,255));
-    drawText(log->title,27,54,.58f,C2D_Color32(238,199,113,255));
-    for(int n=0;n<6&&log->line[n];n++)
+    drawText("GROUND ZERO / RECOVERED RECORD",23,21,pixelFontReady?.60f:.53f,C2D_Color32(205,217,168,255));
+    drawText(log->title,27,54,.60f,C2D_Color32(238,199,113,255));
+    if(pixelFontReady){
+        // Reflow the original notes at crisp 2x pixel size, without losing
+        // any text. Seven 17-pixel rows fit above the return prompt.
+        char paragraph[400]="",line[80]="",next[80];
+        for(int n=0;n<6&&log->line[n];n++){
+            size_t used=strlen(paragraph);
+            snprintf(paragraph+used,sizeof paragraph-used,"%s%s",n?" ":"",log->line[n]);
+        }
+        int row=0;
+        for(char *word=strtok(paragraph," ");word;word=strtok(NULL," ")){
+            snprintf(next,sizeof next,"%s%s%s",line,*line?" ":"",word);
+            if(*line&&pixelTextWidth(next,.60f)>348){
+                drawText(line,26,80+row++*17,.60f,C2D_Color32(210,228,204,255));
+                snprintf(line,sizeof line,"%s",word);
+            }else snprintf(line,sizeof line,"%s",next);
+        }
+        if(*line)drawText(line,26,80+row*17,.60f,C2D_Color32(210,228,204,255));
+    }else for(int n=0;n<6&&log->line[n];n++)
         drawText(log->line[n],26,82+n*20,.52f,C2D_Color32(210,228,204,255));
     drawText("A / B : RETURN",28,210,.42f,C2D_Color32(160,188,160,255));
 }
@@ -79,7 +96,7 @@ static void drawStoryBottom(void){
     for(int i=0;i<GZ_LOG_COUNT;i++){
         bool found=(g.loreRead&(1u<<i))!=0;
         C2D_DrawRectSolid(25,88+i*21,.25f,12,12,found?C2D_Color32(115,191,143,255):C2D_Color32(58,74,71,255));
-        drawText(found?gzLogs[i].title:"UNRECOVERED RECORD",43,86+i*21,.41f,C2D_Color32(190,209,182,255));
+        drawText(found?gzLogs[i].title:"UNRECOVERED RECORD",43,86+i*21,pixelFontReady?.60f:.41f,C2D_Color32(190,209,182,255));
     }
     drawText("A / B / START: CLOSE",25,206,.44f,C2D_Color32(236,193,109,255));
 }

@@ -1068,7 +1068,9 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
 // ---------------------------------------------------------------- drawing
 #include "render_layers.h"
+#include "pixel_font.h"
 static void drawText(const char *s, float x, float y, float scale, u32 color) {
+    if(pixelFontReady){pixelText(s,x,y,scale,color);return;}
     C2D_Text t;
     C2D_TextParse(&t, textBuf, s);
     C2D_TextOptimize(&t);
@@ -1746,7 +1748,7 @@ static void drawArena(void) {
 static void drawLeaderboard(void) {
     char buf[64];
     u32 gold = C2D_Color32(255, 210, 60, 255);
-    drawText("HIGH SCORES", 120, 18, 0.9f, gold);
+    drawText("HIGH SCORES", pixelFontReady?(TOP_W-pixelTextWidth("HIGH SCORES",.9f))*.5f:120, 18, 0.9f, gold);
     for (int i = 0; i < NUM_SCORES; i++) {
         float y = 66 + i * 28;
         const ScoreEntry *e = &save.entries[i];
@@ -1803,7 +1805,7 @@ static void drawMenus(void){
         const char *items[7]={"START GAME",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption};
         for(int i=0;i<7;i++){
             if(i==menuSelection)hudPanel(11,34+i*18,188,18,true);
-            drawText(items[i],17,35+i*18,.44f,i==menuSelection?gold:white);
+            drawText(items[i],17,pixelFontReady?36+i*18:35+i*18,pixelFontReady?.60f:.44f,i==menuSelection?gold:white);
         }
         hudPanel(206,34,101,126,false);hudArt(ART_PLAYER0_0,219,42,72);
         drawText("SELECTED LEVEL",212,117,.30f,muted);
@@ -1817,7 +1819,7 @@ static void drawMenus(void){
         const char *items[7]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption,"MAIN MENU"};
         for(int i=0;i<7;i++){
             if(i==pauseSelection)hudPanel(11,39+i*21,205,20,true);
-            drawText(items[i],18,41+i*21,.48f,i==pauseSelection?gold:white);
+            drawText(items[i],18,pixelFontReady?42+i*21:41+i*21,pixelFontReady?.60f:.48f,i==pauseSelection?gold:white);
         }
         hudArt(ART_BOSS0,224,60,76);
         drawText("START: RESUME",16,193,.47f,white);
@@ -1979,7 +1981,7 @@ static void drawBottom(void){
         if(i==1){C2D_DrawRectSolid(x+29,201,.3f,16,11,c);C2D_DrawRectSolid(x+33,198,.3f,8,4,c);}
         if(i==2){C2D_DrawRectSolid(x+29,200,.3f,16,13,c);C2D_DrawRectSolid(x+32,203,.31f,10,7,hudCol(38,55,61));}
         if(i==3){C2D_DrawRectSolid(x+29,201,.3f,17,12,c);C2D_DrawRectSolid(x+32,204,.31f,4,6,hudCol(38,55,61));C2D_DrawRectSolid(x+39,204,.31f,4,6,hudCol(38,55,61));}
-        drawText(labels[i],x+16,216,.42f,bottomTab==i?gold:white);
+        drawText(labels[i],pixelFontReady?x+(75-pixelTextWidth(labels[i],.42f))*.5f:x+16,216,.42f,bottomTab==i?gold:white);
     }
 }
 
@@ -1994,9 +1996,9 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     else {
         C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
         C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
-        drawText("ZOMBIE",72,46,1.5f,C2D_Color32(90,220,245,255));
-        drawText("ARCADE",102,94,1.5f,C2D_Color32(255,85,75,255));
-        drawText("3DS SURVIVAL",120,145,0.55f,C2D_Color32(230,230,230,255));
+        drawText("ZOMBIE",pixelFontReady?(TOP_W-pixelTextWidth("ZOMBIE",2.3f))*.5f:72,46,pixelFontReady?2.3f:1.5f,C2D_Color32(90,220,245,255));
+        drawText("ARCADE",pixelFontReady?(TOP_W-pixelTextWidth("ARCADE",2.3f))*.5f:102,94,pixelFontReady?2.3f:1.5f,C2D_Color32(255,85,75,255));
+        drawText("3DS SURVIVAL",pixelFontReady?(TOP_W-pixelTextWidth("3DS SURVIVAL",.70f))*.5f:120,145,pixelFontReady?.70f:0.55f,C2D_Color32(230,230,230,255));
         for(int i=0;i<5;i++)C2D_DrawCircleSolid(45+i*75,205,0.3f,5,C2D_Color32(80+i*22,160,75,255));
     }
     fxWorld=false;fxRaisedTile=false;fxEye=0;
@@ -2019,6 +2021,7 @@ int main(void) {
     C3D_RenderTarget *right = NULL; // allocated only when actual stereoscopic output is needed
     C3D_RenderTarget *bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     textBuf = C2D_TextBufNew(2048);
+    pixelFontReady=initPixelFont();
     srand((unsigned)svcGetSystemTick());
 
     // C-Stick is provided by IRRST on New 3DS. Old 3DS returns failure;
@@ -2126,6 +2129,7 @@ int main(void) {
     audioFini();
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);
+    if(pixelFontReady)C3D_TexDelete(&pixelFontTexture);
     C2D_Fini();
     fxDeleteLightMasks();
     if (weaponArtReady) C3D_TexDelete(&weaponTexture);
