@@ -22,67 +22,78 @@ static void fxPrepareBeam(void){
     if(!beam.on||fxNightAmount<=.001f)return;
     for(int i=0;i<beam.n;i++){
         float a=g.face-BEAM_HALF+2*BEAM_HALF*i/(beam.n-1);
-        float dx=cosf(a),dy=sinf(a),d;
-        beam.col[i]=beam.row[i]=-1;beam.face[i]=-1;
-        for(d=2;d<=BEAM_RANGE;d+=2){
-            float x=g.px+dx*d,y=g.py+dy*d;
-            if(mapBlocked(x,y)){
-                int c=(int)floorf(x/TILE_SIZE),r=(int)floorf(y/TILE_SIZE);
-                int pc=(int)floorf((x-dx*2)/TILE_SIZE),pr=(int)floorf((y-dy*2)/TILE_SIZE);
+        float dx=cosf(a),dy=sinf(a);
+        // Exact grid-boundary crossings, instead of quantizing the impact
+        // position in two-pixel increments as the player turns.
+        int c=(int)floorf(g.px/TILE_SIZE),r=(int)floorf(g.py/TILE_SIZE);
+        int sx=dx>=0?1:-1,sy=dy>=0?1:-1;
+        float nx=fabsf(dx)>.00001f?((sx>0?(c+1)*TILE_SIZE:c*TILE_SIZE)-g.px)/dx:1e9f;
+        float ny=fabsf(dy)>.00001f?((sy>0?(r+1)*TILE_SIZE:r*TILE_SIZE)-g.py)/dy:1e9f;
+        float ix=fabsf(dx)>.00001f?TILE_SIZE/fabsf(dx):1e9f;
+        float iy=fabsf(dy)>.00001f?TILE_SIZE/fabsf(dy):1e9f;
+        beam.col[i]=beam.row[i]=-1;beam.face[i]=-1;beam.ray[i]=BEAM_RANGE;
+        for(int crossing=0;crossing<32;crossing++){
+            float d;int face;
+            if(nx<ny){d=nx;nx+=ix;c+=sx;face=sx>0?0:1;}
+            else {d=ny;ny+=iy;r+=sy;face=sy>0?2:3;}
+            if(d>BEAM_RANGE)break;
+            if(mapBlocked((c+.5f)*TILE_SIZE,(r+.5f)*TILE_SIZE)){
+                beam.ray[i]=fmaxf(0,d);
                 if(c>=0&&c<mapCols()&&r>=0&&r<mapRows()){
-                    beam.col[i]=c;beam.row[i]=r;
-                    if(c!=pc)beam.face[i]=dx>0?0:1;
-                    else if(r!=pr)beam.face[i]=dy>0?2:3;
-                    else beam.face[i]=fabsf(dx)>fabsf(dy)?(dx>0?0:1):(dy>0?2:3);
+                    beam.col[i]=c;beam.row[i]=r;beam.face[i]=face;
                 }
                 break;
             }
         }
-        beam.ray[i]=fminf(BEAM_RANGE,d);
     }
 }
 static float fxBeamEdge(float a){
-    return 1-fxSmooth(BEAM_HALF*.72f,BEAM_HALF,fabsf(a));
+    // Wide, smoothly feathered shoulder, without a flat white cone.
+    return 1-fxSmooth(BEAM_HALF*.28f,BEAM_HALF,fabsf(a));
+}
+static float fxBeamRange(float d){
+    return 1-fxSmooth(24,BEAM_RANGE,d);
+}
+static float fxRayLight(int i,float d,float range,int c,int r){
+    float reach=beam.ray[i];
+    if(beam.face[i]<0)return d<=reach?range:0;
+    // Seamless illumination at the wall's first-hit surface, with a gradual
+    // diffuse falloff into that tile. No bright rectangular edge decals.
+    float incident=fmaxf(fxBeamRange(reach)*.94f,.18f*(1-fxSmooth(98,BEAM_RANGE,reach)));
+    if(d<=reach){
+        float bounce=incident*.18f*fxSmooth(fmaxf(0,reach-18),reach+.01f,d);
+        return fminf(1,range+bounce);
+    }
+    if(beam.col[i]!=c||beam.row[i]!=r)return 0;
+    float depth=d-reach;
+    return incident*(1-fxSmooth(2,22,depth));
 }
 static float fxBeamLight(float x,float y){
     if(!beam.on||fxNightAmount<=.001f)return 0;
     float rx=x-g.px,ry=y-g.py,d2=rx*rx+ry*ry;
-    // A hit wall's visible surface can extend just beyond the cone's radius.
     if(d2>(BEAM_RANGE+22)*(BEAM_RANGE+22))return 0;
+    float along=rx*beam.dx+ry*beam.dy,side=-rx*beam.dy+ry*beam.dx;
+    if(d2>=22*22&&(along<=0||fabsf(side)>along*.89f))return 0;
     float d=sqrtf(d2);
-    float spill=d<17?1-fxSmooth(7,17,d):0;
+    float spill=d<22?.76f*(1-fxSmooth(2,22,d)):0;
     if(spill>0&&bulletHitsWall(g.px,g.py,x,y))spill=0;
-    float along=rx*beam.dx+ry*beam.dy;
-    if(along<=0)return spill;
-    float side=-rx*beam.dy+ry*beam.dx;
-    if(fabsf(side)>along*.89f)return spill;
+    if(along<=0||fabsf(side)>along*.89f)return spill;
     float a=atan2f(side,along);
     if(fabsf(a)>=BEAM_HALF)return spill;
     float f=(a+BEAM_HALF)*(beam.n-1)/(2*BEAM_HALF);
     int k=(int)f;if(k<0)k=0;if(k>=beam.n-1)k=beam.n-2;
-    int nearest=beam.ray[k]<=beam.ray[k+1]?k:k+1;
-    float reach=beam.ray[nearest],edge=fxBeamEdge(a);
-    float range=1-fxSmooth(BEAM_RANGE*.66f,BEAM_RANGE,d);
-    float lit=0;
-    if(d<reach) {
-        // Bright all the way up to a surface, not a dark ring at the contact.
-        lit=edge*range;
-        if(beam.face[nearest]>=0&&d>reach-18)
-            lit=fmaxf(lit,edge*.52f*fxSmooth(reach-18,reach,d));
-    }
-    // Only a directly struck solid TILE gets the reflected highlight. Never
-    // extend lighting to a walkable tile or the second solid tile behind it.
-    if(d>=reach-2&&d<reach+30){
-        int c=(int)floorf(x/TILE_SIZE),r=(int)floorf(y/TILE_SIZE);
-        for(int i=k;i<=k+1;i++){
-            if(beam.face[i]<0||beam.col[i]!=c||beam.row[i]!=r)continue;
-            float depth=d-beam.ray[i];
-            if(depth<-3||depth>26)continue;
-            float fall=1-fxSmooth(5,27,fmaxf(0,depth));
-            float dist=1-fxSmooth(50,BEAM_RANGE,beam.ray[i]);
-            lit=fmaxf(lit,edge*(.52f+.48f*dist)*fall);
-        }
-    }
+    float blend=clampf(f-k,0,1);
+    float range=fxBeamRange(d);
+    int c=-2,r=-2;
+    float first=fminf(beam.ray[k],beam.ray[k+1]);
+    if(d>=first-1){c=(int)floorf(x/TILE_SIZE);r=(int)floorf(y/TILE_SIZE);}
+    float l0=fxRayLight(k,d,range,c,r),l1=fxRayLight(k+1,d,range,c,r);
+    float lit=fxBeamEdge(a)*(l0+(l1-l0)*blend);
+    // A ray on either side of a corner may see different geometry. Interpolate
+    // its brightness but never light a free floor THROUGH the intervening wall.
+    if(lit>0&&d>first+.5f&&
+       !((beam.col[k]==c&&beam.row[k]==r)||(beam.col[k+1]==c&&beam.row[k+1]==r))&&
+       bulletHitsWall(g.px,g.py,x,y))lit=0;
     return fmaxf(spill,lit);
 }
 static bool fxActorVisible(float x,float y){
@@ -97,8 +108,47 @@ static float fxNightZombieSight(float x,float y){
 static bool fxZombieVisible(float x,float y){
     return fxNightAmount<.97f||fxNightZombieSight(x,y)>.01f;
 }
+/* A GPU-linearly-filtered light texture takes the place of the old boxy
+ * grid. Textures are allocated once, one for each eye and FX quality; draw
+ * calls are queued until FrameEnd, so never overwrite one eye with the other.
+ * Standard: 128x128. Enhanced: 256x128. Old mesh is an allocation fallback. */
+static C3D_Tex fxMaskTex[2][2];
+static bool fxMaskReady[2][2];
+static Tex3DS_SubTexture fxMaskSub[2]={
+    {.width=128,.height=128,.left=0,.right=1,.top=1,.bottom=0},
+    {.width=256,.height=128,.left=0,.right=1,.top=1,.bottom=0}
+};
+static void fxInitLightMasks(void){
+    for(int q=0;q<2;q++)for(int i=0;i<2;i++){
+        C3D_Tex *t=&fxMaskTex[q][i];
+        fxMaskReady[q][i]=C3D_TexInit(t,q?256:128,128,GPU_RGBA8);
+        if(fxMaskReady[q][i]){C3D_TexSetFilter(t,GPU_LINEAR,GPU_LINEAR);C3D_TexSetWrap(t,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);}
+    }
+}
+static void fxDeleteLightMasks(void){
+    for(int q=0;q<2;q++)for(int i=0;i<2;i++)if(fxMaskReady[q][i]){
+        C3D_TexDelete(&fxMaskTex[q][i]);fxMaskReady[q][i]=false;
+    }
+}
+/* PICA200 arranges texels in row-major 8x8 tiles, with Morton order within
+ * each tile. The native RGBA8 word layout is 0xRRGGBBAA. */
+static unsigned fxTexelIndex(unsigned x,unsigned y,unsigned w){
+    unsigned block=((y>>3)*(w>>3)+(x>>3))*64;
+    unsigned z=(x&1)|((y&1)<<1)|((x&2)<<1)|((y&2)<<2)|((x&4)<<2)|((y&4)<<3);
+    return block+z;
+}
+static u32 fxMaskColor(float l,float night,bool high){
+    // Combine moonlight occlusion with a very subtle warm optical tint.
+    float warm=(high?24:16)*night*l,shade=220*night*(1-l)*(1-warm/255);
+    float a=shade+warm;
+    if(a<.5f)return 0;
+    unsigned red=(unsigned)((8*shade+244*warm)/a+.5f);
+    unsigned green=(unsigned)((13*shade+217*warm)/a+.5f);
+    unsigned blue=(unsigned)((23*shade+159*warm)/a+.5f);
+    return (red<<24)|(green<<16)|(blue<<8)|(unsigned)(a+.5f);
+}
 static unsigned char fxDark[31][51],fxWarm[31][51];
-static void fxDrawNightMask(void){
+static void fxDrawNightMesh(void){
     if(fxNightAmount<=.001f)return;
     // A cold moonlit floor remains barely visible even with the flashlight off.
     int base=(int)roundf(clampf(fxNightAmount,0,1)*220);
@@ -113,7 +163,7 @@ static void fxDrawNightMask(void){
         float wx=g.camX+x*step-groundShift,wy=g.camY+y*step;
         float lit=fxBeamLight(wx,wy);
         fxDark[y][x]=(unsigned char)roundf(base*(1-clampf(lit,0,1)));
-        fxWarm[y][x]=(unsigned char)roundf((enhancedGraphics?39:24)*fxNightAmount*lit);
+        fxWarm[y][x]=(unsigned char)roundf((enhancedGraphics?24:16)*fxNightAmount*lit);
     }
     for(int y=0;y<ny;y++){
         int x=0;
@@ -135,40 +185,42 @@ static void fxDrawNightMask(void){
         }
     }
 }
-typedef struct {int c,r,face;float strength;} FxSurface;
-// Reflected edge highlights are deduplicated and limited to first-hit tiles.
-static void fxDrawWallReflections(void){
-    if(!beam.on||fxNightAmount<.01f)return;
-    FxSurface hits[BEAM_MAX_RAYS];int count=0;
-    for(int i=0;i<beam.n;i++){
-        if(beam.face[i]<0)continue;
-        float a=-BEAM_HALF+2*BEAM_HALF*i/(beam.n-1);
-        float s=fxBeamEdge(a)*(.38f+.62f*(1-fxSmooth(45,BEAM_RANGE,beam.ray[i])));
-        if(s<.06f)continue;
-        int j;for(j=0;j<count;j++)if(hits[j].c==beam.col[i]&&hits[j].r==beam.row[i]&&hits[j].face==beam.face[i])break;
-        if(j==count)hits[count++]=(FxSurface){beam.col[i],beam.row[i],beam.face[i],s};
-        else hits[j].strength=fmaxf(hits[j].strength,s);
+
+static void fxDrawNightMask(void){
+    if(fxNightAmount<=.001f)return;
+    if(!beam.on){ // no texture update needed in ambient moonlight
+        C2D_DrawRectSolid(0,0,.69f,TOP_W,TOP_H,C2D_Color32(8,13,23,(int)(220*fxNightAmount+.5f)));
+        return;
     }
-    for(int i=0;i<count;i++){
-        FxSurface *h=&hits[i];float x=h->c*TILE_SIZE-g.camX+.55f*fxEye,y=h->r*TILE_SIZE-g.camY;
-        if(x<-20||y<-20||x>TOP_W||y>TOP_H)continue;
-        char tile=MAPS[currentMap][h->r][h->c];
-        bool metal=tile=='W'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'||tile=='V';
-        bool edgeTile=metal||tile=='#'||tile=='E'||tile=='A'||tile=='F';
-        // Crates and props get reflected illumination in the mask, without a
-        // rectangular decal that would outline their invisible collision box.
-        if(!edgeTile)continue;
-        int alpha=(int)((metal?125:92)*h->strength*fxNightAmount);
-        u32 br=metal?C2D_Color32(241,239,205,alpha):C2D_Color32(247,210,144,alpha);
-        u32 clear=metal?C2D_Color32(241,239,205,0):C2D_Color32(247,210,144,0);
-        float w=enhancedGraphics?6:4;
-        switch(h->face){
-        case 0:C2D_DrawRectangle(x,y+1,.692f,w,18,br,clear,br,clear);break;
-        case 1:C2D_DrawRectangle(x+20-w,y+1,.692f,w,18,clear,br,clear,br);break;
-        case 2:C2D_DrawRectangle(x+1,y,.692f,18,w,br,br,clear,clear);break;
-        case 3:C2D_DrawRectangle(x+1,y+20-w,.692f,18,w,clear,clear,br,br);break;
+    int q=enhancedGraphics?1:0,eye=fxEye<0?1:0;
+    if(!fxMaskReady[q][eye]){fxDrawNightMesh();return;}
+    C3D_Tex *t=&fxMaskTex[q][eye];
+    unsigned w=t->width,h=t->height;
+    u32 *dst=(u32 *)t->data;
+    u32 lut[256];
+    for(int i=0;i<256;i++)lut[i]=fxMaskColor(i/255.0f,fxNightAmount,enhancedGraphics);
+    float sx=(float)TOP_W/w,sy=(float)TOP_H/h;
+    float groundShift=-1.25f*fxEye;
+    // Iterate in aligned GPU tile order. Most tiles are entirely outside the
+    // flashlight, so their 64 pixels need only one repeated ambient color.
+    float px=g.px-g.camX+groundShift,py=g.py-g.camY;
+    const float extent=BEAM_RANGE+22;
+    for(unsigned by=0;by<h;by+=8)for(unsigned bx=0;bx<w;bx+=8){
+        unsigned off=fxTexelIndex(bx,by,w);
+        if((bx+8)*sx<px-extent||bx*sx>px+extent||
+           (by+8)*sy<py-extent||by*sy>py+extent){
+            for(unsigned k=0;k<64;k++)dst[off+k]=lut[0];
+            continue;
+        }
+        for(unsigned y=by;y<by+8;y++)for(unsigned x=bx;x<bx+8;x++){
+            float wx=g.camX+(x+.5f)*sx-groundShift,wy=g.camY+(y+.5f)*sy;
+            float lit=fxBeamLight(wx,wy);
+            dst[fxTexelIndex(x,y,w)]=lut[(int)(clampf(lit,0,1)*255+.5f)];
         }
     }
+    C3D_TexFlush(t); // CPU writes must be visible to the GPU before sampling
+    C2D_Image im={.tex=t,.subtex=&fxMaskSub[q]};
+    C2D_DrawImageAt(im,0,0,.69f,NULL,(float)TOP_W/w,(float)TOP_H/h);
 }
 static void fxGroundShadows(int c0,int c1,int r0,int r1){
     if(!enhancedGraphics)return;
@@ -191,23 +243,57 @@ static void fxActorShadow(float x,float y,float body,float z){
     C2D_DrawEllipseSolid(x-8*body,y+5*body,z+.0001f,16*body,6*body,C2D_Color32(6,10,15,100));
     C2D_DrawEllipseSolid(x-6*body,y+6*body,z+.0002f,12*body,3*body,C2D_Color32(4,8,12,120));
 }
+// Spatial hash: fixed irregular placements, no dependence on game RNG or a
+// modular row/column pattern (which previously lined puddles up diagonally).
+static u32 fxMixHash(u32 x){
+    x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;return x;
+}
+static u32 fxPuddleSeed(int c,int r){
+    return fxMixHash((u32)c*0x9e3779b1u^(u32)r*0x85ebca77u^0xc7a82d35u);
+}
+static float fxUnit(u32 a){return (float)(a&65535u)/65535.0f;}
+static const float fxPuddleRing[8][2]={
+    {1,0},{.707f,.707f},{0,1},{-.707f,.707f},{-1,0},{-.707f,-.707f},{0,-1},{.707f,-.707f}
+};
 static void fxWetGround(int c0,int c1,int r0,int r1){
     if(!enhancedGraphics||currentMap!=0||g.weatherClock<34||g.weatherClock>=122)return;
     float wet=1.0f-fxSmooth(103,122,g.weatherClock);
     for(int r=r0;r<r1;r++)for(int c=c0;c<c1;c++){
         char t=MAPS[currentMap][r][c];if(t!='='&&t!='s')continue;
-        if((c*7+r*13)%5!=0)continue;
-        float x=c*20.0f,y=r*20.0f;
-        int alpha=(int)((78+28*sinf(g.runTime*2.7f+c*.8f+r))*wet);
-        // Pixel-edged shallow puddle, a cool reflected sky, and animated ripples.
-        C2D_DrawRectSolid(x+2,y+8,.146f,16,9,C2D_Color32(15,27,40,(int)(132*wet)));
-        C2D_DrawRectSolid(x+4,y+7,.146f,12,11,C2D_Color32(15,27,40,(int)(132*wet)));
-        C2D_DrawRectangle(x+3,y+9,.147f,14,7,C2D_Color32(113,173,218,alpha),
-            C2D_Color32(149,202,228,alpha),C2D_Color32(77,116,167,22),C2D_Color32(77,116,167,22));
-        float ripple=fmodf(g.runTime*1.8f+c*.31f+r*.49f,1.0f);
-        float w=3+ripple*10;int shine=(int)(105*(1-ripple)*wet);
-        C2D_DrawRectSolid(x+10-w*.5f,y+12+ripple*2,.148f,w,1,C2D_Color32(198,235,255,shine));
-        C2D_DrawRectSolid(x+6,y+10,.149f,6,1,C2D_Color32(220,238,255,alpha));
+        u32 seed=fxPuddleSeed(c,r);
+        if((seed&255)>43)continue;
+        u32 shape=fxMixHash(seed^0xce81a35du),offset=fxMixHash(seed^0x66f9e2bdu);
+        float rx=3.0f+fxUnit(shape)*5.1f,ry=2.0f+fxUnit(shape>>16)*4.4f;
+        if(t=='s'){rx*=.78f;ry*=.87f;}
+        float cx=c*20+rx+1+fxUnit(offset)*(18-2*rx),cy=r*20+ry+1+fxUnit(offset>>16)*(18-2*ry);
+        float a=fxUnit(fxMixHash(seed^0xa7348b9du))*PI_F,cs=cosf(a),sn=sinf(a);
+        // Limit the rotated outline to its own road tile, even at arbitrary
+        // orientations, so puddles cannot appear across walls or in interiors.
+        float vx[8],vy[8],shift=fxPlane(.146f);
+        for(int k=0;k<8;k++){
+            float scale=.69f+.31f*fxUnit(fxMixHash(shape+(u32)k*0x9e3779b1u));
+            float x=fxPuddleRing[k][0]*rx*scale,y=fxPuddleRing[k][1]*ry*scale;
+            vx[k]=clampf(cx+x*cs-y*sn,c*20+1,c*20+19)+shift;
+            vy[k]=clampf(cy+x*sn+y*cs,r*20+1,r*20+19);
+        }
+        u32 center=C2D_Color32(71,112,146,(int)(116*wet));
+        u32 rim=C2D_Color32(17,32,48,(int)(84*wet));
+        for(int k=0;k<8;k++)C2D_DrawTriangle(cx+shift,cy,center,vx[k],vy[k],rim,vx[(k+1)&7],vy[(k+1)&7],rim,.146f);
+        // Shimmering specular glints vary in offset, direction and length.
+        float phase=fmodf(g.runTime*(.8f+.9f*fxUnit(seed>>16))+fxUnit(seed),1.0f);
+        float sh=(.5f+.5f*sinf(phase*2*PI_F))*wet;
+        float len=1.3f+rx*.42f,ox=(fxUnit(offset>>7)-.5f)*rx*.55f,oy=(fxUnit(shape>>6)-.5f)*ry*.55f;
+        u32 sheen=C2D_Color32(193,222,232,(int)(65+58*sh)*wet),fade=C2D_Color32(193,222,232,0);
+        C2D_DrawLine(cx+ox-len*cs,cy+oy-len*sn,fade,cx+ox,cy+oy,sheen,1,.147f);
+        C2D_DrawLine(cx+ox,cy+oy,sheen,cx+ox+len*cs,cy+oy+len*sn,fade,1,.147f);
+        // A broken, expanding ring, only on some puddles and during rain.
+        if(g.weatherClock<102&&((seed>>8)&3)==0){
+            float radius=fminf(rx,ry)*(.22f+.6f*phase);
+            u32 rain=C2D_Color32(186,220,234,(int)(72*(1-phase)*wet));
+            for(int k=0;k<8;k+=2)
+                C2D_DrawLine(cx+radius*fxPuddleRing[k][0],cy+radius*.7f*fxPuddleRing[k][1],rain,
+                    cx+radius*fxPuddleRing[(k+1)&7][0],cy+radius*.7f*fxPuddleRing[(k+1)&7][1],rain,.65f,.148f);
+        }
     }
 }
 static void fxHeatShimmer(float x,float y){

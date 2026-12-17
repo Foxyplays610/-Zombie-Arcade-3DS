@@ -1698,7 +1698,7 @@ static void drawArena(void) {
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
     C2D_ViewRestore(&cameraView);fxWorld=false;fxRaisedTile=false;
-    drawWeather();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDrawWallReflections();fxDrawNightFog();fxDrawZombieEyes();fxDamageVignette();
+    drawWeather();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDrawNightFog();fxDrawZombieEyes();fxDamageVignette();
     if(g.lootNotice>0&&g.lootResult>0&&g.lootResult<LOOT_COUNT) {
         C2D_DrawRectSolid(52,211,.72f,296,24,C2D_Color32(18,23,34,230));
         drawText(LOOT_MESSAGES[g.lootResult],62,216,.46f,C2D_Color32(255,221,127,255));
@@ -1972,6 +1972,7 @@ int main(void) {
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE*2);
     C2D_Init(8192);
     C2D_Prepare();
+    fxInitLightMasks();
     artReady=initArt();
     yardArtReady=artReady&&initYardArt();
     weaponArtReady=initWeaponArt();
@@ -2079,6 +2080,7 @@ int main(void) {
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);
     C2D_Fini();
+    fxDeleteLightMasks();
     if (weaponArtReady) C3D_TexDelete(&weaponTexture);
     if (yardArtReady) C3D_TexDelete(&yardTexture);
     if (artReady) C3D_TexDelete(&artTexture);
