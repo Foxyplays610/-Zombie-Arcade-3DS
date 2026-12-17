@@ -4,21 +4,61 @@
 #include <string.h>
 #include "audio.h"
 #include "audio_assets.h"
+#include "music_assets.h"
 #define RATE 22050
-#define MUSIC_SAMPLES (RATE * 12)
 #define MAX_SFX_SAMPLES 65536
 #define SFX_CHANNELS 3
-static int16_t *musicData;
+// Fixed, immutable PCM buffers; no streaming, runtime synthesis, or buffer
+// reuse across music tracks. Channel 0, 4, 5 are music; 1-3 remain SFX.
+static const int musicChannels[MUSIC_COUNT]={0,4,5};
+static const int16_t *const musicSources[MUSIC_COUNT]={music_menu,music_outskirts,music_pause};
+static const unsigned musicSamples[MUSIC_COUNT]={MUSIC_MENU_SAMPLES,MUSIC_OUTSKIRTS_SAMPLES,MUSIC_PAUSE_SAMPLES};
+static const float musicVolumes[MUSIC_COUNT]={.54f,.66f,.46f};
+static int16_t *musicData[MUSIC_COUNT];
+static ndspWaveBuf musicBuf[MUSIC_COUNT];
+static float musicGain[MUSIC_COUNT];
+static bool musicPlaying[MUSIC_COUNT];
+static MusicMode musicMode=MUSIC_MENU;
 static int16_t *sfxData[SFX_CHANNELS];
-static ndspWaveBuf musicBuf, sfxBuf[SFX_CHANNELS];
+static ndspWaveBuf sfxBuf[SFX_CHANNELS];
 static bool audioReady=false, audioEnabled=true;
 static unsigned int nextChannel=0;
-static void makeMusic(void) {
- for(int i=0;i<MUSIC_SAMPLES;i++){
-  float t=(float)i/RATE; int beat=(int)(t*2.0f);
-  float f=(beat%8==0||beat%8==4)?110.0f:82.41f;
-  float v=(sinf(6.2831853f*f*t)*0.10f+sinf(3.14159265f*f*t)*0.12f)*(((int)(t*4.0f)%4==0)?1.0f:0.55f);
-  musicData[i]=(int16_t)(v*32767.0f);
+
+static void setMusicGain(int i, float gain) {
+ float mix[12]={0};
+ mix[0]=mix[1]=gain;
+ ndspChnSetMix(musicChannels[i],mix);
+ musicGain[i]=gain;
+}
+static void setMusicPlaying(int i,bool playing) {
+ if(musicPlaying[i]==playing)return;
+ ndspChnSetPaused(musicChannels[i],!playing);
+ musicPlaying[i]=playing;
+}
+void audioSetMusic(MusicMode mode) {
+ if((unsigned)mode>=MUSIC_COUNT)return;
+ musicMode=mode;
+}
+void audioUpdateMusic(float dt) {
+ if(!audioReady||!audioEnabled)return;
+ int desired=musicMode;
+ if(!musicData[desired]) {
+  desired=-1;
+  for(int i=0;i<MUSIC_COUNT;i++)if(musicData[i]){desired=i;break;}
+ }
+ // Fade all active voices over roughly 0.7 seconds; paused loops resume
+ // at the exact position where they were left. No requeueing or allocation.
+ float step=dt/.72f;
+ for(int i=0;i<MUSIC_COUNT;i++){
+  if(!musicData[i])continue;
+  float goal=i==desired?musicVolumes[i]:0.0f;
+  float old=musicGain[i],next=old;
+  float delta=step*musicVolumes[i];
+  if(old<goal)next=fminf(goal,old+delta);
+  if(old>goal)next=fmaxf(goal,old-delta);
+  if(i==desired||next>0.0f)setMusicPlaying(i,true);
+  if(next!=old)setMusicGain(i,next);
+  if(i!=desired&&next<=0.0f)setMusicPlaying(i,false);
  }
 }
 typedef struct { const int16_t *samples; unsigned int count; float pitch,gain; } SfxClip;
@@ -40,23 +80,35 @@ static SfxClip getClip(int kind) {
 void audioInit(void) {
  if(R_FAILED(ndspInit()))return;
  ndspSetOutputMode(NDSP_OUTPUT_STEREO);
- musicData=linearAlloc(MUSIC_SAMPLES*sizeof(int16_t));
- if(!musicData){ndspExit();return;}
+ // Sound effects are the priority; a failed music allocation never disables them.
  for(int i=0;i<SFX_CHANNELS;i++){
   sfxData[i]=linearAlloc(MAX_SFX_SAMPLES*sizeof(int16_t));
-  if(!sfxData[i]){for(int j=0;j<i;j++)linearFree(sfxData[j]);linearFree(musicData);musicData=NULL;ndspExit();return;}
+  if(!sfxData[i]){for(int j=0;j<i;j++){linearFree(sfxData[j]);sfxData[j]=NULL;}ndspExit();return;}
+  int ch=i+1;ndspChnReset(ch);ndspChnSetInterp(ch,NDSP_INTERP_LINEAR);ndspChnSetRate(ch,RATE);ndspChnSetFormat(ch,NDSP_FORMAT_MONO_PCM16);
  }
- makeMusic(); memset(&musicBuf,0,sizeof musicBuf);
- musicBuf.data_vaddr=musicData; musicBuf.nsamples=MUSIC_SAMPLES; musicBuf.looping=true;
- DSP_FlushDataCache(musicData,MUSIC_SAMPLES*sizeof(int16_t));
- ndspChnReset(0); ndspChnSetInterp(0,NDSP_INTERP_LINEAR); ndspChnSetRate(0,RATE); ndspChnSetFormat(0,NDSP_FORMAT_MONO_PCM16);
- ndspSetMasterVol(0.58f); ndspChnWaveBufAdd(0,&musicBuf);
- for(int i=0;i<SFX_CHANNELS;i++){int ch=i+1;ndspChnReset(ch);ndspChnSetInterp(ch,NDSP_INTERP_LINEAR);ndspChnSetRate(ch,RATE);ndspChnSetFormat(ch,NDSP_FORMAT_MONO_PCM16);}
+ ndspSetMasterVol(0.58f);
+ for(int i=0;i<MUSIC_COUNT;i++){
+  unsigned bytes=musicSamples[i]*sizeof(int16_t);
+  musicData[i]=linearAlloc(bytes);
+  if(!musicData[i])continue;
+  memcpy(musicData[i],musicSources[i],bytes);
+  DSP_FlushDataCache(musicData[i],bytes);
+  memset(&musicBuf[i],0,sizeof musicBuf[i]);
+  musicBuf[i].data_vaddr=musicData[i];
+  musicBuf[i].nsamples=musicSamples[i];musicBuf[i].looping=true;
+  int ch=musicChannels[i];
+  ndspChnReset(ch);ndspChnSetInterp(ch,NDSP_INTERP_LINEAR);ndspChnSetRate(ch,MUSIC_RATE);ndspChnSetFormat(ch,NDSP_FORMAT_MONO_PCM16);
+  musicPlaying[i]=false;setMusicGain(i,0);
+  ndspChnSetPaused(ch,true);
+  ndspChnWaveBufAdd(ch,&musicBuf[i]);
+ }
+ musicMode=MUSIC_MENU;
  audioReady=true;
 }
 void audioSetEnabled(bool enabled) {
  audioEnabled=enabled;if(!audioReady)return;
- ndspChnSetPaused(0,!enabled);
+ for(int i=0;i<MUSIC_COUNT;i++)if(musicData[i])
+  setMusicPlaying(i,enabled&&(musicGain[i]>0.0f||i==(int)musicMode));
  for(int i=0;i<SFX_CHANNELS;i++)ndspChnSetPaused(i+1,!enabled);
 }
 void audioPlaySfx(int kind) {
@@ -75,11 +127,14 @@ void audioPlaySfx(int kind) {
 }
 void audioFini(void) {
  if(audioReady) {
-  for(int i=0;i<SFX_CHANNELS;i++) ndspChnWaveBufClear(i+1);
-  ndspChnWaveBufClear(0);
+  for(int i=0;i<SFX_CHANNELS;i++)ndspChnWaveBufClear(i+1);
+  for(int i=0;i<MUSIC_COUNT;i++)if(musicData[i])ndspChnWaveBufClear(musicChannels[i]);
   ndspExit();
  }
- if(musicData)linearFree(musicData);
- for(int i=0;i<SFX_CHANNELS;i++)if(sfxData[i])linearFree(sfxData[i]);
- musicData=NULL;for(int i=0;i<SFX_CHANNELS;i++)sfxData[i]=NULL;audioReady=false;
+ for(int i=0;i<MUSIC_COUNT;i++){
+  if(musicData[i])linearFree(musicData[i]);
+  musicData[i]=NULL;musicGain[i]=0;musicPlaying[i]=false;
+ }
+ for(int i=0;i<SFX_CHANNELS;i++){if(sfxData[i])linearFree(sfxData[i]);sfxData[i]=NULL;}
+ audioReady=false;
 }

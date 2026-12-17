@@ -9,3 +9,7 @@ void audioInit(void);
 void audioFini(void);
 void audioSetEnabled(bool enabled);
 void audioPlaySfx(int kind);
+
+typedef enum { MUSIC_MENU, MUSIC_OUTSKIRTS, MUSIC_PAUSE, MUSIC_COUNT } MusicMode;
+void audioSetMusic(MusicMode mode);
+void audioUpdateMusic(float dt);

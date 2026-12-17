@@ -1808,6 +1808,10 @@ int main(void) {
             }
         } else if((down&KEY_A)||(down&KEY_SELECT)) resetGame();
 
+        // Keep the soundtrack in sync with the final state of this frame.
+        audioSetMusic(g.state==ST_PLAY?MUSIC_OUTSKIRTS:(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER)?MUSIC_PAUSE:MUSIC_MENU);
+        audioUpdateMusic(1.0f/60.0f);
+
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         C2D_TextBufClear(textBuf);
         C2D_TargetClear(top, C2D_Color32(25, 25, 35, 255));
