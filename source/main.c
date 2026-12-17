@@ -11,7 +11,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "audio.h"
+#define ART32_IDS_ONLY
 #include "art32.h"
+#include "art32_texture.h"
 
 #define TOP_W 400
 #define TOP_H 240
@@ -691,39 +693,35 @@ static void drawText(const char *s, float x, float y, float scale, u32 color) {
 }
 
 
-// GPU atlas: 64 32x32 cells, 256 KiB of linear memory. One quad per tile or actor.
+// GPU atlas: 64 32x32 cells. The official tex3ds tool handles GPU storage.
+// The previous manual upload inverted the atlas rows on the real hardware.
 #define ART_ATLAS_SIZE 256
 static C3D_Tex artTexture;
 static Tex3DS_SubTexture artSub[ART_COUNT];
 static bool artReady = false;
-static unsigned artMorton(unsigned x, unsigned y) {
-    return (x&1u) | ((y&1u)<<1) | ((x&2u)<<1) |
-           ((y&2u)<<2) | ((x&4u)<<2) | ((y&4u)<<3);
-}
 static bool initArt(void) {
-    if (!C3D_TexInit(&artTexture, ART_ATLAS_SIZE, ART_ATLAS_SIZE, GPU_RGBA8)) return false;
-    u32 *pixels = (u32 *)artTexture.data;
-    memset(pixels, 0, ART_ATLAS_SIZE*ART_ATLAS_SIZE*sizeof(u32));
+    Tex3DS_Texture sheet=Tex3DS_TextureImport(artTextureData,sizeof(artTextureData),
+                                              &artTexture,NULL,false);
+    if (!sheet) return false;
+    const Tex3DS_SubTexture *whole=Tex3DS_GetSubTexture(sheet,0);
+    if (!whole || whole->width!=ART_ATLAS_SIZE || whole->height!=ART_ATLAS_SIZE) {
+        Tex3DS_TextureFree(sheet);
+        C3D_TexDelete(&artTexture);
+        return false;
+    }
+    // Derive the cell coordinates from the converter-provided image bounds.
+    const float du=whole->right-whole->left, dv=whole->bottom-whole->top;
     for (int id=0; id<ART_COUNT; ++id) {
-        const unsigned ox=(id%8)*32, oy=(id/8)*32;
-        unsigned n=0;
-        for(unsigned r=artOffsets[id]; r<artOffsets[id+1]; ++r) {
-            const unsigned count=artRuns[r]>>10, color=artRuns[r]&1023;
-            for(unsigned k=0; k<count; ++k, ++n) {
-                unsigned x=ox+(n%32), y=ART_ATLAS_SIZE-1-(oy+n/32);
-                unsigned idx=((y/8)*(ART_ATLAS_SIZE/8)+x/8)*64+artMorton(x,y);
-                pixels[idx]=artColors[color];
-            }
-        }
+        const float ox=(float)(id%8)/8.0f, oy=(float)(id/8)/8.0f;
         artSub[id]=(Tex3DS_SubTexture){
             .width=32,.height=32,
-            .left=(float)ox/ART_ATLAS_SIZE,.right=(float)(ox+32)/ART_ATLAS_SIZE,
-            .top=1.0f-(float)oy/ART_ATLAS_SIZE,.bottom=1.0f-(float)(oy+32)/ART_ATLAS_SIZE
+            .left=whole->left+du*ox,.right=whole->left+du*(ox+0.125f),
+            .top=whole->top+dv*oy,.bottom=whole->top+dv*(oy+0.125f)
         };
     }
+    Tex3DS_TextureFree(sheet);
     C3D_TexSetFilter(&artTexture, GPU_NEAREST, GPU_NEAREST);
     C3D_TexSetWrap(&artTexture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-    C3D_TexFlush(&artTexture);
     return true;
 }
 static inline void artDraw(int id,float x,float y,float z,float w,float h,const C2D_ImageTint *tint) {
