@@ -699,9 +699,9 @@ static const char *PLAYER_PIXELS[12] = {
     "..DBBBBBBD..", "...DK..KD...", "...DK..KD...", "....DDDD...."
 };
 static const char *ZOMBIE_PIXELS[12] = {
-    "....DDDD....", "...DGGGGD...", "..DGGGGGGD..", "..DGRGGRGD..",
-    "..DGGOGGGD..", "..DGGGGGGD..", ".DBGGGGGGBD.", ".DBBGGGBBBD.",
-    "..DDBBBBDD..", "...DK..KD...", "...DK..KD...", "....DDDD...."
+    "....DDDD....", "...DGGGGD...", "..DGRGGGRD..", "..DGGOGGGD..",
+    "..DRGGSGGD..", "..DGGGRGGD..", ".DBGGOGGGBD.", ".DBBGGGBBBD.",
+    "..DDBRBDDD..", "...DK..KD...", "...DK..KD...", "....DDDD...."
 };
 static void drawPixelSprite(float cx, float cy, float z, float scale,
                             const char **pixels, int height, int palette) {
@@ -719,16 +719,16 @@ static void drawPixelSprite(float cx, float cy, float z, float scale,
                 case 'B': color = palette == 1 ? C2D_Color32(83, 57, 48, 255) :
                                   palette == 2 ? C2D_Color32(67, 49, 43, 255) :
                                   C2D_Color32(43, 76, 91, 255); break;
-                case 'C': color = C2D_Color32(45, 114, 157, 255); break;
-                case 'W': color = C2D_Color32(143, 220, 239, 255); break;
-                case 'V': color = C2D_Color32(80, 226, 255, 255); break;
-                case 'S': color = C2D_Color32(195, 151, 116, 255); break;
+                case 'C': color = C2D_Color32(126, 91, 62, 255); break;
+                case 'W': color = C2D_Color32(255, 197, 116, 255); break;
+                case 'V': color = C2D_Color32(255, 220, 147, 255); break;
+                case 'S': color = C2D_Color32(211, 180, 145, 255); break;
                 case 'G':
                     color = palette == 1 ? C2D_Color32(116, 91, 66, 255) :
                             palette == 2 ? C2D_Color32(116, 163, 76, 255) :
                             C2D_Color32(77, 151, 89, 255); break;
-                case 'R': color = C2D_Color32(255, 72, 57, 255); break;
-                case 'O': color = C2D_Color32(48, 31, 29, 255); break;
+                case 'R': color = C2D_Color32(150, 34, 39, 255); break;
+                case 'O': color = C2D_Color32(35, 22, 22, 255); break;
             }
             C2D_DrawRectSolid(left + px * scale, top + py * scale, z,
                               scale, scale, color);
@@ -762,39 +762,60 @@ static void drawArena(void) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
         if (tile == '#' || tile == 'W') {
-            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(39,48,57,255));
-            C2D_DrawRectSolid(x+1,y+1,0.12f,18,3,C2D_Color32(92,111,119,255));
-            C2D_DrawRectSolid(x+1,y+5,0.12f,18,13,C2D_Color32(57,68,73,255));
-            C2D_DrawRectSolid(x+3,y+18,0.13f,14,1,C2D_Color32(25,34,39,255));
-            if (((row*7+col*3)%5)==0)
-                C2D_DrawRectSolid(x+5,y+9,0.14f,5,2,C2D_Color32(112,119,112,255));
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(49,39,37,255));
+            C2D_DrawRectSolid(x+1,y+1,0.12f,18,3,C2D_Color32(139,91,66,255));
+            C2D_DrawRectSolid(x+1,y+5,0.12f,18,13,C2D_Color32(91,65,56,255));
+            C2D_DrawRectSolid(x+3,y+18,0.13f,14,1,C2D_Color32(35,27,27,255));
+            if (((row*7+col*3)%4)==0) {
+                C2D_DrawRectSolid(x+3,y+9,0.14f,5,2,C2D_Color32(126,83,63,255));
+                C2D_DrawRectSolid(x+11,y+13,0.14f,6,1,C2D_Color32(49,35,34,255));
+            }
             if (tile=='W') {
-                C2D_DrawRectSolid(x+4,y+5,0.15f,12,10,C2D_Color32(28,43,49,255));
-                C2D_DrawRectSolid(x+5,y+6,0.16f,10,8,C2D_Color32(91,151,165,255));
-                C2D_DrawRectSolid(x+9.5f,y+6,0.17f,1,8,C2D_Color32(36,53,59,255));
-                C2D_DrawRectSolid(x+5,y+9.5f,0.17f,10,1,C2D_Color32(36,53,59,255));
+                C2D_DrawRectSolid(x+3,y+3,0.145f,14,14,C2D_Color32(255,174,83,38));
+                C2D_DrawCircleSolid(x+10,y+10,0.146f,15.0f,C2D_Color32(255,166,78,30));
+                C2D_DrawRectSolid(x+3,y+4,0.15f,14,12,C2D_Color32(39,30,29,255));
+                C2D_DrawRectSolid(x+5,y+6,0.16f,10,8,C2D_Color32(255,183,103,255));
+                C2D_DrawRectSolid(x+9.5f,y+6,0.17f,1,8,C2D_Color32(65,43,35,255));
+                C2D_DrawRectSolid(x+5,y+9.5f,0.17f,10,1,C2D_Color32(65,43,35,255));
+                C2D_DrawRectSolid(x+6,y+7,0.18f,2,2,C2D_Color32(255,226,158,255));
             }
         } else if (tile=='=') {
-            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(48,53,59,255));
-            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(54,59,64,255));
-            if ((row%4)==1) C2D_DrawRectSolid(x+2,y+9,0.13f,16,1,C2D_Color32(112,101,72,150));
-            if ((col%7)==0) C2D_DrawRectSolid(x+9,y+3,0.13f,1,3,C2D_Color32(78,83,86,255));
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(31,39,45,255));
+            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(43,49,51,255));
+            if ((row%4)==1) C2D_DrawRectSolid(x+2,y+9,0.13f,16,1,C2D_Color32(170,133,86,110));
+            if ((col%7)==0) C2D_DrawRectSolid(x+9,y+3,0.13f,1,3,C2D_Color32(100,103,91,255));
+            if ((col%13)==4 && (row%3)==1) {
+                C2D_DrawRectSolid(x+3,y+3,0.14f,14,2,C2D_Color32(205,157,87,255));
+                C2D_DrawRectSolid(x+8,y+5,0.14f,4,3,C2D_Color32(255,207,124,110));
+            }
         } else if (tile=='i') {
-            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(105,75,52,255));
-            C2D_DrawRectSolid(x+1,y+2,0.12f,18,16,C2D_Color32(128,91,61,255));
-            C2D_DrawRectSolid(x+2,y+6,0.13f,16,1,C2D_Color32(84,57,42,255));
-            C2D_DrawRectSolid(x+2,y+14,0.13f,16,1,C2D_Color32(84,57,42,255));
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(75,48,38,255));
+            C2D_DrawRectSolid(x+1,y+2,0.12f,18,16,C2D_Color32(139,91,57,255));
+            C2D_DrawRectSolid(x+2,y+6,0.13f,16,1,C2D_Color32(91,54,39,255));
+            C2D_DrawRectSolid(x+2,y+14,0.13f,16,1,C2D_Color32(91,54,39,255));
+            if (((row*5+col*3)%7)==0) C2D_DrawRectSolid(x+4,y+3,0.14f,6,3,C2D_Color32(170,119,72,255));
+            if (((row*3+col*11)%13)==0) {
+                C2D_DrawRectSolid(x+3,y+9,0.145f,13,7,C2D_Color32(112,55,42,255));
+                C2D_DrawRectSolid(x+6,y+10,0.15f,7,4,C2D_Color32(145,48,43,210));
+                C2D_DrawRectSolid(x+11,y+12,0.151f,3,2,C2D_Color32(58,29,29,255));
+            }
         } else if (tile=='s') {
-            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(105,101,91,255));
-            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(124,119,106,255));
-            C2D_DrawRectSolid(x+1,y+19,0.13f,19,1,C2D_Color32(73,72,67,255));
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(93,78,67,255));
+            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(142,119,94,255));
+            C2D_DrawRectSolid(x+1,y+19,0.13f,19,1,C2D_Color32(66,53,48,255));
+            if (((row*9+col*5)%11)==0) C2D_DrawRectSolid(x+4,y+5,0.14f,8,2,C2D_Color32(180,148,108,255));
         } else {
             // Outdoor grass and garden plots: layered greens with tiny pixel tufts.
-            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(31,61,39,255));
-            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(((row+col)&1)?37:42,((row+col)&1)?72:78,((row+col)&1)?43:48,255));
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(27,48,34,255));
+            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(((row+col)&1)?43:49,((row+col)&1)?68:76,((row+col)&1)?39:45,255));
             if (((row*11+col*5)%4)==0) {
-                C2D_DrawRectSolid(x+4,y+6,0.13f,2,2,C2D_Color32(74,105,55,255));
-                C2D_DrawRectSolid(x+12,y+13,0.13f,3,1,C2D_Color32(22,48,31,255));
+                C2D_DrawRectSolid(x+4,y+6,0.13f,2,2,C2D_Color32(105,119,61,255));
+                C2D_DrawRectSolid(x+12,y+13,0.13f,3,1,C2D_Color32(20,37,28,255));
+            }
+            if (((row*7+col*13)%19)==0) {
+                C2D_DrawRectSolid(x+4,y+10,0.14f,11,6,C2D_Color32(91,35,35,255));
+                C2D_DrawRectSolid(x+7,y+11,0.15f,5,3,C2D_Color32(139,43,39,220));
+                C2D_DrawRectSolid(x+14,y+13,0.15f,2,2,C2D_Color32(50,27,27,255));
             }
             if (tile=='C') drawPixelCrate(x,y);
             if (tile=='D') {
