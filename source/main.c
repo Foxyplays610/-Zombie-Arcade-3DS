@@ -52,11 +52,19 @@ static void buildMaps(void) {
         for(int h=0;h<4;h++) {
             int x=hx[h],y=hy[h],w=hw[h];
             mapRect(m,x,y,x+w,y+6,'#');
-            mapRect(m,x+1,y+1,x+w-1,y+5,'.');
+            mapRect(m,x+1,y+1,x+w-1,y+5,'i');
             MAPS[m][y+6][x+w/2]='D';
             MAPS[m][y+5][x+2]='C';
             MAPS[m][y+5][x+3]='C';
             if(h==1||h==3) MAPS[m][y+3][x+w-2]='C';
+        }
+        // Sidewalks frame the main streets; windows break up otherwise solid facades.
+        mapRect(m,1,8,38,9,'s'); mapRect(m,1,14,38,15,'s');
+        mapRect(m,10,1,11,22,'s'); mapRect(m,28,1,29,22,'s');
+        for(int h=0;h<4;h++) {
+            int x=hx[h], y=hy[h], w=hw[h];
+            MAPS[m][y][x+2]='W'; MAPS[m][y][x+w-2]='W';
+            if(w>10) MAPS[m][y+2][x]='W';
         }
         mapRect(m,12,2,13,4,'#'); mapRect(m,34,10,37,11,'#');
         mapRect(m,3,21,6,21,'#'); mapRect(m,14,19,16,20,'#');
@@ -77,7 +85,7 @@ static bool mapBlocked(float x, float y) {
     int col = (int)floorf(x / TILE_SIZE), row = (int)floorf(y / TILE_SIZE);
     if (col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS) return true;
     char tile = MAPS[currentMap][row][col];
-    return tile == '#' || tile == 'C';
+    return tile == '#' || tile == 'W' || tile == 'C';
 }
 
 // All moving bodies use the same tile geometry. No decorative/secret-room
@@ -285,7 +293,7 @@ static void resetGame(void) {
     g.py = 11.5f * TILE_SIZE;
     if (mapBlocked(g.px, g.py)) {
         for (int row=1; row<MAP_ROWS-1; row++) for (int col=1; col<MAP_COLS-1; col++) {
-            if (MAPS[currentMap][row][col] == '.') { g.px=col*TILE_SIZE+10; g.py=row*TILE_SIZE+10; row=MAP_ROWS; break; }
+            if ((MAPS[currentMap][row][col] == '.' || MAPS[currentMap][row][col] == 's' || MAPS[currentMap][row][col] == '=')) { g.px=col*TILE_SIZE+10; g.py=row*TILE_SIZE+10; row=MAP_ROWS; break; }
         }
     }
     g.camX=clampf(g.px-TOP_W*0.5f,0,MAP_COLS*TILE_SIZE-TOP_W);
@@ -326,7 +334,7 @@ static bool spawnZombie(void) {
         for (int attempt=0; attempt<160; attempt++) {
             int col=1+rand()%(MAP_COLS-2);
             int row=1+rand()%(MAP_ROWS-2);
-            if (MAPS[currentMap][row][col] != '.') continue;
+            if (MAPS[currentMap][row][col] != '.' && MAPS[currentMap][row][col] != 's' && MAPS[currentMap][row][col] != '=' && MAPS[currentMap][row][col] != 'i') continue;
             float tx=col*TILE_SIZE+TILE_SIZE*0.5f;
             float ty=row*TILE_SIZE+TILE_SIZE*0.5f;
             if (mapBlockedBody(tx,ty,7.0f)) continue;
@@ -761,18 +769,34 @@ static void drawArena(void) {
             C2D_DrawRectSolid(x+3,y+18,0.13f,14,1,C2D_Color32(25,34,39,255));
             if (((row*7+col*3)%5)==0)
                 C2D_DrawRectSolid(x+5,y+9,0.14f,5,2,C2D_Color32(112,119,112,255));
+        } else if (tile=='=') {
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(48,53,59,255));
+            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(54,59,64,255));
+            if ((row%4)==1) C2D_DrawRectSolid(x+2,y+9,0.13f,16,1,C2D_Color32(112,101,72,150));
+            if ((col%7)==0) C2D_DrawRectSolid(x+9,y+3,0.13f,1,3,C2D_Color32(78,83,86,255));
+        } else if (tile=='i') {
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(105,75,52,255));
+            C2D_DrawRectSolid(x+1,y+2,0.12f,18,16,C2D_Color32(128,91,61,255));
+            C2D_DrawRectSolid(x+2,y+6,0.13f,16,1,C2D_Color32(84,57,42,255));
+            C2D_DrawRectSolid(x+2,y+14,0.13f,16,1,C2D_Color32(84,57,42,255));
+        } else if (tile=='s') {
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(105,101,91,255));
+            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(124,119,106,255));
+            C2D_DrawRectSolid(x+1,y+19,0.13f,19,1,C2D_Color32(73,72,67,255));
         } else {
-            u8 shade = ((row+col)&1) ? 43 : 49;
-            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(shade,shade+7,shade+8,255));
-            C2D_DrawRectSolid(x,y+19,0.12f,20,1,C2D_Color32(28,40,45,255));
-            C2D_DrawRectSolid(x+19,y,0.12f,1,20,C2D_Color32(28,40,45,255));
-            if (((row*11+col*5)%7)==0) {
-                C2D_DrawRectSolid(x+4,y+6,0.13f,2,1,C2D_Color32(82,91,87,255));
-                C2D_DrawRectSolid(x+7,y+7,0.13f,1,2,C2D_Color32(82,91,87,255));
+            // Outdoor grass and garden plots: layered greens with tiny pixel tufts.
+            C2D_DrawRectSolid(x,y,0.1f,20,20,C2D_Color32(31,61,39,255));
+            C2D_DrawRectSolid(x+1,y+1,0.12f,18,18,C2D_Color32(((row+col)&1)?37:42,((row+col)&1)?72:78,((row+col)&1)?43:48,255));
+            if (((row*11+col*5)%4)==0) {
+                C2D_DrawRectSolid(x+4,y+6,0.13f,2,2,C2D_Color32(74,105,55,255));
+                C2D_DrawRectSolid(x+12,y+13,0.13f,3,1,C2D_Color32(22,48,31,255));
             }
             if (tile=='C') drawPixelCrate(x,y);
-            if (tile=='D') { C2D_DrawRectSolid(x+3,y+3,0.14f,14,17,C2D_Color32(105,72,43,255)); C2D_DrawRectSolid(x+13,y+11,0.15f,2,2,C2D_Color32(235,190,90,255)); }
-            if (tile=='=') C2D_DrawRectSolid(x+2,y+9,0.13f,5,2,C2D_Color32(105,96,70,255));
+            if (tile=='D') {
+                C2D_DrawRectSolid(x+2,y+1,0.14f,16,19,C2D_Color32(78,47,31,255));
+                C2D_DrawRectSolid(x+4,y+3,0.15f,12,15,C2D_Color32(117,72,43,255));
+                C2D_DrawRectSolid(x+13,y+10,0.16f,2,2,C2D_Color32(236,190,91,255));
+            }
         }
     }
     if (stopped)
@@ -845,14 +869,6 @@ static void drawArena(void) {
                 b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
     }
 
-    C2D_ViewRestore(&cameraView);
-
-    for (int i = 0; i < MAX_ZOMBIES; i++) {
-        if (g.zombies[i].active && g.zombies[i].boss) {
-            drawText("BRUTE BOSS", 155, 7, 0.55f, C2D_Color32(255, 90, 65, 255)); break;
-        }
-    }
-
     // melee weapon: held in front of the player, plus a sweeping arc while swinging
     if (g.weapon != W_NONE) {
         const WeaponDef *w = &WEAPONS[g.weapon];
@@ -886,6 +902,14 @@ static void drawArena(void) {
         C2D_DrawRectSolid(g.px+1.5f-playerStride*2.0f,g.py+7.5f-playerBob,0.55f,4.0f,3.0f,boot);
         C2D_DrawRectSolid(g.px-9.0f,g.py-1.0f+playerBob*0.2f+playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
         C2D_DrawRectSolid(g.px+6.0f,g.py-1.0f+playerBob*0.2f-playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
+    }
+    // Restore only after every world-space actor, including the survivor and melee,
+    // has been drawn. Restoring earlier detached the player from the camera.
+    C2D_ViewRestore(&cameraView);
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        if (g.zombies[i].active && g.zombies[i].boss) {
+            drawText("BRUTE BOSS", 155, 7, 0.55f, C2D_Color32(255, 90, 65, 255)); break;
+        }
     }
 }
 
