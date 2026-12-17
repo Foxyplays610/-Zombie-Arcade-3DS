@@ -929,7 +929,34 @@ static void drawBottom(void) {
         snprintf(buf, sizeof buf, "%s  %ds", WEAPONS[g.weapon].name, (int)ceilf(g.weaponT));
         hudLine(&n, buf, wColor(g.weapon, 255));
     }
-    drawText("Pad: move  ABXY/C-Stick: shoot  L/R: melee", 10, 220, 0.38f, grey);
+    if (bottomTab == 1) {
+        drawText("RUN INVENTORY",12,82,0.62f,C2D_Color32(100,220,255,255));
+        snprintf(buf,sizeof buf,"MEDKITS: %d",g.medkits); drawText(buf,12,112,0.52f,white);
+        drawText("TAP MEDKIT AREA TO HEAL",12,136,0.40f,grey);
+        drawText(g.silencer?"SILENCER INSTALLED":"NO SILENCER",12,158,0.42f,grey);
+        drawText(g.quietShoes?"QUIET SHOES INSTALLED":"STANDARD SHOES",160,158,0.42f,grey);
+        snprintf(buf,sizeof buf,"DAMAGE UPGRADE +%d",g.damageUpgrade);drawText(buf,12,178,0.42f,grey);
+    } else if (bottomTab == 2) {
+        drawText("OUTSKIRTS MAP",12,82,0.58f,C2D_Color32(100,220,255,255));
+        for(int r=0;r<MAP_ROWS;r++) for(int c=0;c<MAP_COLS;c++) {
+            char t=MAPS[currentMap][r][c];
+            u32 mc=t=='#'?C2D_Color32(95,105,112,255):t=='C'?C2D_Color32(180,120,55,255):C2D_Color32(45,70,55,255);
+            C2D_DrawRectSolid(22+c*13,105+r*7,0.1f,11,5,mc);
+        }
+        C2D_DrawRectSolid(22+(int)(g.px/TILE_SIZE)*13,105+(int)(g.py/TILE_SIZE)*7,0.2f,5,5,C2D_Color32(255,70,70,255));
+    } else if (bottomTab == 3) {
+        drawText("ZOMBIE INDEX",12,82,0.62f,C2D_Color32(100,220,255,255));
+        const char *zn[4]={"WALKER","RUNNER","TANK","SPITTER"};
+        for(int k=0;k<4;k++){snprintf(buf,sizeof buf,"%s: %d",zn[k],g.zombieKills[k]);drawText(buf,18,111+k*22,0.5f,g.zombieKills[k]?white:grey);}
+    } else {
+        drawText("Stand beside a crate, tap SEARCH to loot",12,174,0.40f,grey);
+    }
+    C2D_DrawRectSolid(8,198,0.1f,76,34,C2D_Color32(35,65,75,255)); drawText("STATUS",17,208,0.38f,white);
+    C2D_DrawRectSolid(88,198,0.1f,76,34,C2D_Color32(35,65,75,255)); drawText("ITEMS",107,208,0.38f,white);
+    C2D_DrawRectSolid(168,198,0.1f,62,34,C2D_Color32(35,65,75,255)); drawText("MAP",183,208,0.38f,white);
+    C2D_DrawRectSolid(234,198,0.1f,78,34,C2D_Color32(35,65,75,255)); drawText("INDEX",250,208,0.38f,white);
+    C2D_DrawRectSolid(316,162,0.1f,76,30,C2D_Color32(105,65,35,255)); drawText("SEARCH",324,171,0.38f,white);
+    drawText("Pad: move  ABXY/C-Stick: shoot  L/R: melee", 10, 232, 0.34f, grey);
 }
 
 int main(void) {
@@ -957,6 +984,33 @@ int main(void) {
         u32 down = hidKeysDown(), held = hidKeysHeld();
         if ((down & KEY_START) && g.state == ST_TITLE) break;
 
+        touchPosition touch; hidTouchRead(&touch);
+        if ((down & KEY_TOUCH) && g.state==ST_PLAY) {
+            if(touch.py>=198) {
+                if(touch.px<86) bottomTab=0;
+                else if(touch.px<164) bottomTab=1;
+                else if(touch.px<232) bottomTab=2;
+                else bottomTab=3;
+            } else if(bottomTab==1 && touch.py>=105 && touch.py<153 && g.medkits>0 && g.lives<5) {
+                g.medkits--; g.lives++; audioPlaySfx(SFX_LEVEL);
+            } else if(touch.py>=160 && touch.py<194 && touch.px>=310) {
+                int bc=-1,br=-1; float bd=30.0f*30.0f;
+                for(int rr=1;rr<MAP_ROWS-1;rr++) for(int cc=1;cc<MAP_COLS-1;cc++) {
+                    if(MAPS[currentMap][rr][cc]!='C'||g.openedCrates[rr][cc])continue;
+                    float tx=cc*TILE_SIZE+10,ty=rr*TILE_SIZE+10,d=dist2(tx,ty,g.px,g.py);
+                    if(d<bd){bd=d;bc=cc;br=rr;}
+                }
+                if(bc>=0) {
+                    g.openedCrates[br][bc]=true;
+                    int reward=rand()%4;
+                    if(reward==0)g.silencer=true;
+                    else if(reward==1)g.quietShoes=true;
+                    else if(reward==2)g.damageUpgrade++;
+                    else g.medkits++;
+                    bottomTab=1; audioPlaySfx(SFX_LEVEL);
+                }
+            }
+        }
         circlePosition cp, cs;
         hidCircleRead(&cp);
         memset(&cs, 0, sizeof cs);
