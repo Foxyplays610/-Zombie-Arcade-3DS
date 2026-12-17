@@ -69,26 +69,7 @@ static bool bulletHitsWall(float x0, float y0, float x1, float y1) {
     return false;
 }
 
-// Collision uses a body radius so sprites cannot clip through the edge of walls/crates.
-static bool mapBlockedBody(float x, float y, float radius) {
-    const float d = radius * 0.72f;
-    return mapBlocked(x-radius,y) || mapBlocked(x+radius,y) ||
-           mapBlocked(x,y-radius) || mapBlocked(x,y+radius) ||
-           mapBlocked(x-d,y-d) || mapBlocked(x+d,y-d) ||
-           mapBlocked(x-d,y+d) || mapBlocked(x+d,y+d);
-}
 
-// Sample the whole bullet path, not just its destination, so fast shots cannot tunnel
-// through a one-tile wall or crate between frames.
-static bool bulletHitsWall(float x0, float y0, float x1, float y1) {
-    float dx=x1-x0, dy=y1-y0;
-    int steps=(int)(sqrtf(dx*dx+dy*dy)/3.0f)+1;
-    for(int s=1;s<=steps;s++) {
-        float t=(float)s/(float)steps;
-        if(mapBlocked(x0+dx*t,y0+dy*t)) return true;
-    }
-    return false;
-}
 
 
 // ---------------------------------------------------------------- save data
