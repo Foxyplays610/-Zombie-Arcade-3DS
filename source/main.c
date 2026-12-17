@@ -1120,6 +1120,7 @@ static void prepareLight(void) {
     if(powerOut()&&fxNightAmount>.05f)fxNightAmount=fmaxf(fxNightAmount,.90f);
 }
 #include "render_lighting.h"
+#include "render_atmosphere.h"
 static bool initArt(void) {
     Tex3DS_Texture sheet=Tex3DS_TextureImport(artTextureData,sizeof(artTextureData),
                                               &artTexture,NULL,false);
@@ -1197,6 +1198,7 @@ static inline void artDraw(int id,float x,float y,float z,float w,float h,const 
 }
 static void environmentGlow(float x,float y,float w,float h) {
     if(lightGlow<0.01f) return;
+    fxLightSourceBloom(x+w*.5f,y+h*.5f,w);
     C2D_ImageTint tint;
     C2D_AlphaImageTint(&tint,lightGlow);
     artDraw(ART_GLOW,x,y,0.16f,w,h,&tint);
@@ -1361,7 +1363,7 @@ static void drawWeather(void){
         if(g.weatherClock>=84&&g.weatherClock<122){
             char tile=MAPS[1][(int)(g.py/20)][(int)(g.px/20)];
             if(tile!='j'&&tile!='R'&&tile!='M'){
-                for(int i=0;i<5;i++){float x=fmodf(i*173.0f+g.runTime*18,530)-60,y=24+fmodf(i*49.0f,211);
+                if(!enhancedGraphics)for(int i=0;i<5;i++){float x=fmodf(i*173.0f+g.runTime*18,530)-60,y=24+fmodf(i*49.0f,211);
                     C2D_DrawCircleSolid(x+fxEye*.55f,y,.61f,31,C2D_Color32(163,179,174,12));}
                 C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(106,132,128,12));
             }
@@ -1385,7 +1387,7 @@ static void drawWeather(void){
         if(storm){float pulse=fmodf(t-70,13.0f);if(pulse<.20f)C2D_DrawRectSolid(0,0,.63f,400,240,C2D_Color32(215,225,255,(int)(44*(1-pulse/.20f))));}
     }
     if(t>=102&&t<130&&!indoors){
-        for(int i=0;i<7;i++){float x=fmodf(i*137.0f+g.runTime*10,510)-65,y=20+fmodf(i*53.0f,210);
+        if(!enhancedGraphics)for(int i=0;i<7;i++){float x=fmodf(i*137.0f+g.runTime*10,510)-65,y=20+fmodf(i*53.0f,210);
             C2D_DrawCircleSolid(x+fxEye*.55f,y,.61f,43,C2D_Color32(164,186,202,17));}
         C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(118,150,168,18));
     }
@@ -1456,7 +1458,7 @@ static void drawPixelCrate(float x, float y) {
 }
 
 static void drawArena(void) {
-    prepareLight();fxPrepareBeam();fxWorld=true;fxRaisedTile=false;
+    prepareLight();fxPrepareBeam();fxWorld=true;fxRaisedTile=false;fxBloomCount=fxEnvBloomCount=0;
     bool stopped = g.timer[PU_TIMESTOP] > 0;
     C3D_Mtx cameraView;
     C2D_ViewSave(&cameraView);
@@ -1553,6 +1555,7 @@ static void drawArena(void) {
         if(!bulletHitsWall(g.px,g.py,p.tipx,p.tipy)){
             C2D_ImageTint tint;C2D_AlphaImageTint(&tint,.42f*clampf(g.muzzleT/.045f,0,1));
             artDraw(ART_GLOW,p.tipx-22,p.tipy-22,.27f,44,44,&tint);
+            fxBloom(p.tipx,p.tipy,43,.51f,255,183,82,(int)(146*clampf(g.muzzleT/.045f,0,1)));
         }
     }
     if (secretRoomOpen&&currentMap==2) {
@@ -1597,7 +1600,7 @@ static void drawArena(void) {
         float body=z->boss?1.65f:z->kind==Z_TANK?1.30f:z->kind==Z_RUNNER?.88f:z->kind==Z_ARMORED?1.12f:1.0f;
         int palette = z->boss ? 1 : z->kind == Z_TANK ? 2 : z->kind == Z_SPITTER ? 3 : 0;
         fxActorShadow(z->x,z->y,body,.36f);
-        if(z->burn>0)fxHeatShimmer(z->x,z->y);
+        if(z->burn>0){fxHeatShimmer(z->x,z->y);fxBloom(z->x,z->y,23*body,.43f,255,115,38,95);}
         float stride = animClock * (z->kind == Z_RUNNER ? 17.0f : z->kind == Z_TANK || z->boss ? 6.5f : 10.5f) + i * 0.73f;
         float step = sinf(stride);
         float bob = fabsf(sinf(stride)) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
@@ -1635,6 +1638,7 @@ static void drawArena(void) {
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g.bullets[i];
         if (!b->active || !onScreen(b->x,b->y,8)||!fxActorVisible(b->x,b->y)) continue;
+        fxProjectileTrail(b);
         if (b->hostile) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 4.0f, C2D_Color32(90, 255, 80, 255));
         else if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
@@ -1691,7 +1695,7 @@ static void drawArena(void) {
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
     C2D_ViewRestore(&cameraView);fxWorld=false;fxRaisedTile=false;
-    drawWeather();fxDrawNightMask();fxDamageVignette();
+    drawWeather();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDamageVignette();
     if(fxNightAmount>.97f&&!g.flashlight){
         C2D_DrawRectSolid(82,8,.72f,236,23,C2D_Color32(12,19,26,235));
         drawText("FLASHLIGHT OFF - D-PAD RIGHT",89,13,.44f,C2D_Color32(238,210,139,255));

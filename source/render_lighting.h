@@ -68,7 +68,7 @@ static void fxDrawNightMask(void){
     for(int y=0;y<=ny;y++)for(int x=0;x<=nx;x++){
         float lit=fxBeamLight(g.camX+x*step-groundShift,g.camY+y*step);
         fxDark[y][x]=(unsigned char)roundf(base*(1-clampf(lit,0,1)));
-        fxWarm[y][x]=(unsigned char)roundf(15*fxNightAmount*lit);
+        fxWarm[y][x]=(unsigned char)roundf((enhancedGraphics?34:15)*fxNightAmount*lit);
     }
     for(int y=0;y<ny;y++){
         int x=0;
@@ -114,15 +114,22 @@ static void fxActorShadow(float x,float y,float body,float z){
     C2D_DrawEllipseSolid(x-6*body,y+6*body,z+.0002f,12*body,3*body,C2D_Color32(4,8,12,120));
 }
 static void fxWetGround(int c0,int c1,int r0,int r1){
-    if(!enhancedGraphics||currentMap!=0||g.weatherClock<34||g.weatherClock>=102)return;
+    if(!enhancedGraphics||currentMap!=0||g.weatherClock<34||g.weatherClock>=122)return;
+    float wet=1.0f-fxSmooth(103,122,g.weatherClock);
     for(int r=r0;r<r1;r++)for(int c=c0;c<c1;c++){
         char t=MAPS[currentMap][r][c];if(t!='='&&t!='s')continue;
         if((c*7+r*13)%5!=0)continue;
         float x=c*20.0f,y=r*20.0f;
-        int alpha=17+(int)(8*sinf(g.runTime*2.7f+c*.8f+r));
-        C2D_DrawRectangle(x+2,y+9,.146f,15,8,C2D_Color32(142,185,203,0),
-            C2D_Color32(142,185,203,0),C2D_Color32(143,187,211,alpha),C2D_Color32(143,187,211,alpha));
-        C2D_DrawRectSolid(x+4,y+12,.147f,10,1,C2D_Color32(197,225,230,alpha));
+        int alpha=(int)((78+28*sinf(g.runTime*2.7f+c*.8f+r))*wet);
+        // Pixel-edged shallow puddle, a cool reflected sky, and animated ripples.
+        C2D_DrawRectSolid(x+2,y+8,.146f,16,9,C2D_Color32(15,27,40,(int)(132*wet)));
+        C2D_DrawRectSolid(x+4,y+7,.146f,12,11,C2D_Color32(15,27,40,(int)(132*wet)));
+        C2D_DrawRectangle(x+3,y+9,.147f,14,7,C2D_Color32(113,173,218,alpha),
+            C2D_Color32(149,202,228,alpha),C2D_Color32(77,116,167,22),C2D_Color32(77,116,167,22));
+        float ripple=fmodf(g.runTime*1.8f+c*.31f+r*.49f,1.0f);
+        float w=3+ripple*10;int shine=(int)(105*(1-ripple)*wet);
+        C2D_DrawRectSolid(x+10-w*.5f,y+12+ripple*2,.148f,w,1,C2D_Color32(198,235,255,shine));
+        C2D_DrawRectSolid(x+6,y+10,.149f,6,1,C2D_Color32(220,238,255,alpha));
     }
 }
 static void fxHeatShimmer(float x,float y){

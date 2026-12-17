@@ -7,3 +7,7 @@
 - Graphic preferences are saved separately from the existing high-score save.
 
 The effects have been verified using host-side math, geometry and draw-budget tests. Frame-rate and stereoscopic appearance still need device testing.
+
+## Enhanced atmosphere update
+
+Enhanced FX now adds interpolated bloom on light sources, firing and flames, colored day/dusk grading, soft diagonal sunlight shafts, rolling fog, floating beam-lit dust, animated road puddles, a mild optical vignette, and wall-clipped projectile trails. All new passes are rendered before the night mask, so they cannot reveal areas outside the flashlight at full night. Standard mode skips the additional passes. These use the PICA200's vertex gradients and blending, not full-screen desktop fragment shaders. No new textures or render targets are allocated. Physical-device performance must be checked.
