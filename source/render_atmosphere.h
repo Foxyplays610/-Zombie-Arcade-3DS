@@ -141,7 +141,7 @@ static void fxQueueZombieEyes(const Zombie *z,float body,float centerY,bool fall
         // have the same head position; crawler and armored have different eyes.
         float p=25*body/32.0f;
         int left=13,right=17,row=8,n=2,rows=1;
-        if(z->boss||z->kind==Z_TANK){left=11;right=19;}
+        if(z->boss||z->kind==Z_TANK||z->kind==Z_HUSK){left=11;right=19;}
         else if(z->kind==Z_CRAWLER){left=19;right=24;row=13;rows=2;}
         else if(z->kind==Z_SCREAMER){row=7;rows=2;}
         else if(z->kind==Z_ARMORED){left=12;right=18;row=9;n=3;rows=2;}

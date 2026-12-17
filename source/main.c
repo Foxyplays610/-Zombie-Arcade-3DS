@@ -16,6 +16,7 @@
 #include "art32.h"
 #include "art32_texture.h"
 #include "yard_texture.h"
+#include "ground_zero_texture.h"
 #include "weapon_texture.h"
 
 #define TOP_W 400
@@ -40,8 +41,8 @@ static char MAPS[3][MAP_ROWS][MAP_COLS+1];
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
 static bool safeBarricaded=false;
 static float barricadeHp=0;
-static int mapCols(void){return currentMap<=1?56:40;}
-static int mapRows(void){return currentMap<=1?36:24;}
+static int mapCols(void){return MAP_COLS;}
+static int mapRows(void){return MAP_ROWS;}
 #define SAFE_COL 8
 #define SAFE_ROW 24
 static int safeCol(void){return currentMap==1?49:SAFE_COL;}
@@ -162,58 +163,25 @@ static void buildYard(void){
     // Wrecked service truck beside the rail line, exact 4x2 footprint.
     mapRect(1,27,10,30,11,'V');
 }
+#include "ground_zero_map.h"
 static void buildMaps(void) {
     for(int m=0;m<3;m++) {
-        int cols=m<=1?56:40,rows=m<=1?36:24;
         for(int y=0;y<MAP_ROWS;y++) {
-            for(int x=0;x<MAP_COLS;x++) MAPS[m][y][x]=(x==0||y==0||x>=cols-1||y>=rows-1)?'#':'.';
+            for(int x=0;x<MAP_COLS;x++) MAPS[m][y][x]=(x==0||y==0||x>=MAP_COLS-1||y>=MAP_ROWS-1)?'#':'.';
             MAPS[m][y][MAP_COLS]=0;
         }
-        if(m==0){buildOutskirts();continue;}
-        if(m==1){buildYard();continue;}
-        mapRect(m,18,1,21,22,'=');
-        mapRect(m,1,10,38,13,'=');
-        mapRect(m,8,1,9,22,'=');
-        mapRect(m,30,1,31,22,'=');
-        mapRect(m,1,5,38,6,'=');
-        mapRect(m,1,17,38,18,'=');
-        const int hx[4]={2,24,2,24}, hy[4]={2,2,14,14};
-        const int hw[4]={9,13,10,13};
-        for(int h=0;h<4;h++) {
-            int x=hx[h],y=hy[h],w=hw[h];
-            mapRect(m,x,y,x+w,y+6,'#');
-            mapRect(m,x+1,y+1,x+w-1,y+5,'i');
-            MAPS[m][y+6][x+w/2]='D';
-            MAPS[m][y+5][x+2]='C';
-            MAPS[m][y+5][x+3]='C';
-            if(h==1||h==3) MAPS[m][y+3][x+w-2]='C';
-        }
-        // Sidewalks frame the main streets; windows break up otherwise solid facades.
-        mapRect(m,1,9,38,9,'s'); mapRect(m,1,13,38,13,'s');
-        for(int h=0;h<4;h++) {
-            int x=hx[h], y=hy[h], w=hw[h];
-            MAPS[m][y][x+2]='W'; MAPS[m][y][x+w-2]='W';
-            if(w>10) MAPS[m][y+2][x]='W';
-        }
-        mapRect(m,12,2,13,4,'#'); mapRect(m,34,10,37,11,'#');
-        mapRect(m,3,21,6,21,'#'); mapRect(m,14,19,16,20,'#');
-        for(int k=0;k<3;k++) {
-            int x=14+k*8, y=8+(k%2)*8;
-            MAPS[m][y][x]='C'; MAPS[m][y][x+1]='C';
-        }
-        if(m==1) { mapRect(m,14,2,16,4,'#'); mapRect(m,34,19,37,21,'#'); }
-        if(m==2) { mapRect(m,12,14,15,16,'#'); mapRect(m,34,2,37,4,'#'); }
+        if(m==0)buildOutskirts();else if(m==1)buildYard();else buildGroundZero();
     }
 }
 static bool soundEnabled=true;
 static bool secretRoomOpen=false;
 static bool survivalMode=false;
-static const char *LEVEL_NAMES[3]={"THE OUTSKIRTS","ABANDONED YARD","DEAD ZONE"};
+static const char *LEVEL_NAMES[3]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO"};
 static bool mapBlocked(float x, float y) {
     int col = (int)floorf(x / TILE_SIZE), row = (int)floorf(y / TILE_SIZE);
     if (col < 0 || col >= mapCols() || row < 0 || row >= mapRows()) return true;
     char tile = MAPS[currentMap][row][col];
-    return tile=='#'||tile=='W'||tile=='C'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='V'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'||(tile=='E'&&safeBarricaded)||(tile=='A'&&!secretRoomOpen);
+    return tile=='#'||tile=='W'||tile=='C'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='V'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'||tile=='N'||tile=='O'||(tile=='E'&&safeBarricaded)||(tile=='A'&&!secretRoomOpen);
 }
 
 // All moving bodies use the same tile geometry. No decorative/secret-room
@@ -362,14 +330,14 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
 static const char *LIGHT_GRADES[4]={"NORMAL","DAY","DUSK","NIGHT"};
 
-typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_COUNT } ZombieKind;
-static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","BRUTE"};
+typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_COUNT } ZombieKind;
+static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","BRUTE"};
 typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
 typedef struct {const char *name;int mag,maxReserve,damage,pellets;float cool,reload;} GunDef;
 static const GunDef GUNS[G_COUNT]={{"PISTOL",12,180,1,1,.18f,.70f},{"SHOTGUN",6,60,1,5,.65f,1.10f},{"SMG",24,240,1,1,.085f,.85f}};
@@ -385,6 +353,9 @@ typedef struct {
     float camX, camY;
     float lightClock,lootNotice,weatherClock,runTime,reloadT,safeRest,flowTimer;
     int safeRestWave;
+    float deathTime,exposure;
+    unsigned loreRead;
+    int loreSelected;
     GunKind gun;
     bool owned[G_COUNT],flashlight;
     int mag[G_COUNT],ammo[G_COUNT],bandages;
@@ -443,6 +414,17 @@ static bool crateReachable(int col,int row) {
     }
     return false;
 }
+static int nearLore(void){
+    if(currentMap!=2)return -1;
+    int best=-1;float dist=32*32;
+    for(int i=0;i<GZ_LOG_COUNT;i++){
+        if(i==GZ_LOG_COUNT-1&&!secretRoomOpen)continue;
+        int c=gzLogs[i].c,r=gzLogs[i].r;
+        float d=dist2(c*20+10,r*20+10,g.px,g.py);
+        if(d<dist&&crateReachable(c,r)){best=i;dist=d;}
+    }
+    return best;
+}
 static bool nearestCrate(int *bestCol,int *bestRow) {
     int c=(int)(g.px/TILE_SIZE),r=(int)(g.py/TILE_SIZE),bc=-1,br=-1;
     float best=30.0f*30.0f;
@@ -495,6 +477,8 @@ static void useHeal(bool kit){
 }
 static void searchContainer(void) {
     if(safeAction())return;
+    int log=nearLore();
+    if(log>=0){g.loreSelected=log;g.loreRead|=1u<<log;g.state=ST_LOG;audioPlaySfx(SFX_MENU_CONFIRM);return;}
     int col,row;
     if(!nearestCrate(&col,&row)){notice(LOOT_EMPTY);return;}
     int reward=g.crateReward[row][col];
@@ -512,6 +496,11 @@ static void searchContainer(void) {
         else if(col>=31&&row>=25)reward=!g.owned[G_SMG]?LOOT_SMG:LOOT_AMMO;
         else if(row>=25&&col<22)reward=LOOT_DAMAGE;
         else if(col>=34&&row<13)reward=!g.owned[G_SMG]?LOOT_SMG:LOOT_AMMO;
+    }else if(currentMap==2){
+        if(row>=23&&col<22)reward=rand()%2?LOOT_MEDKIT:LOOT_BANDAGE;
+        else if(row>=23&&col>=34)reward=!g.owned[G_SMG]?LOOT_SMG:LOOT_AMMO;
+        else if(row<16&&col<22)reward=!g.owned[G_SHOTGUN]?LOOT_SHOTGUN:LOOT_DAMAGE;
+        else if(row<16&&col>=34)reward=!g.owned[G_SMG]?LOOT_SMG:LOOT_AMMO;
     }
         g.crateReward[row][col]=(u8)reward;
     }
@@ -544,8 +533,8 @@ static void resetGame(void) {
     secretRoomOpen = false;
     safeBarricaded=false;barricadeHp=0;pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
     currentMap = selectedLevel;
-    g.px = (currentMap==0?27.5f:currentMap==1?27.5f:19.5f) * TILE_SIZE;
-    g.py = (currentMap==0?18.5f:currentMap==1?31.5f:11.5f) * TILE_SIZE;
+    g.px = (currentMap==0?27.5f:currentMap==1?27.5f:27.5f) * TILE_SIZE;
+    g.py = (currentMap==0?18.5f:currentMap==1?31.5f:31.5f) * TILE_SIZE;
     if (mapBlocked(g.px, g.py)) {
         for (int row=1; row<mapRows()-1; row++) for (int col=1; col<mapCols()-1; col++) {
             if ((MAPS[currentMap][row][col] == '.' || MAPS[currentMap][row][col] == 's' || MAPS[currentMap][row][col] == '=')) { g.px=col*TILE_SIZE+10; g.py=row*TILE_SIZE+10; row=mapRows(); break; }
@@ -558,6 +547,8 @@ static void resetGame(void) {
     g.waveDelay = 1.0f;
     g.medkits=1;g.bandages=1;g.owned[G_PISTOL]=true;g.mag[G_PISTOL]=12;g.ammo[G_PISTOL]=120;
     g.weapon=W_KNIFE;g.weaponT=99999;g.flashlight=true;g.safeRestWave=-1;
+    if(currentMap==2){g.face=-PI_F*.5f;g.lightClock=86;g.medkits=2;}
+
     bottomTab = 0;
 }
 
@@ -632,7 +623,7 @@ static void chaseTarget(Zombie *z,float *tx,float *ty){
 static bool validSpawnTile(int col,int row){
     if(col<1||col>=mapCols()-1||row<1||row>=mapRows()-1)return false;
     char tile=MAPS[currentMap][row][col];
-    if(tile!='.'&&tile!='s'&&tile!='='&&tile!='i'&&tile!='j'&&tile!='k'&&tile!='q'&&tile!='r'&&tile!='v'&&tile!='M')return false;
+    if(tile!='.'&&tile!='s'&&tile!='='&&tile!='i'&&tile!='j'&&tile!='k'&&tile!='q'&&tile!='r'&&tile!='v'&&tile!='M'&&tile!='l')return false;
     if(safeInterior(col,row)||pathDist[row][col]==65535)return false;
     if(!secretRoomOpen&&((currentMap==0&&col>=46&&col<=52&&row>=3&&row<=6)||(currentMap==1&&col>=48&&col<=52&&row>=3&&row<=6)))return false;
     float tx=col*20+10,ty=row*20+10;
@@ -657,7 +648,9 @@ static bool spawnZombie(void) {
         bool boss = (g.wave > 0 && g.wave % 5 == 0 && g.toSpawn == 1);
         ZombieKind kind = Z_NORMAL;
         if (!boss) {int roll=rand()%100;
-            if(currentMap==1&&roll>=85)kind=Z_ARMORED;
+            if(currentMap==2&&roll>=80)kind=Z_LEECH;
+            else if(currentMap==2&&roll>=65&&g.wave>=2)kind=Z_HUSK;
+            else if(currentMap==1&&roll>=85)kind=Z_ARMORED;
             else if(roll<12)kind=Z_RUNNER;else if(roll<21)kind=Z_TANK;else if(roll<32)kind=Z_SPITTER;
             else if(roll<44)kind=Z_CRAWLER;else if(roll<52&&g.wave>=2)kind=Z_SCREAMER;else if(roll<59&&g.wave>=3)kind=Z_ARMORED;
         }
@@ -667,7 +660,9 @@ static bool spawnZombie(void) {
         if (kind == Z_SPITTER) hp += 2;
         if(kind==Z_CRAWLER&&hp>2)hp--;
         if(kind==Z_ARMORED)hp+=3;
-        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss, .kind=kind, .armor=kind==Z_ARMORED?3:0, .screamCd=1.5f, .spitCd=1.0f + frand() * 1.5f, .groanCd=0.8f + frand() * 2.0f };
+        if(kind==Z_LEECH)hp=hp>3?hp-2:hp;
+        if(kind==Z_HUSK)hp=hp*2;
+        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss, .kind=kind, .armor=kind==Z_ARMORED?3:kind==Z_HUSK?2:0, .screamCd=1.5f, .spitCd=1.0f + frand() * 1.5f, .groanCd=0.8f + frand() * 2.0f };
         return true;
     }
     return false;
@@ -710,7 +705,7 @@ static void killZombie(Zombie *z, bool canDrop) {
 }
 
 static void endGame(void) {
-    g.state = qualifies(g.score) ? ST_NAME : ST_OVER;
+    g.deathTime=0;g.state=ST_DEATH;
 }
 
 static void recordScore(void) {
@@ -762,6 +757,20 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, mapRows()*TILE_SIZE - 10);
     if (!mapBlockedBody(nextX, g.py, 7.0f)) g.px = nextX;
     if (!mapBlockedBody(g.px, nextY, 7.0f)) g.py = nextY;
+    // Fictional contamination is an optional, visibly marked hazard. Exposure
+    // accumulates slowly, gives warning, and drains quickly on safe ground.
+    if(currentMap==2){
+        bool contaminated=MAPS[2][(int)(g.py/20)][(int)(g.px/20)]=='n';
+        if(contaminated){
+            g.exposure=fminf(3,g.exposure+dt);
+            if(g.exposure>=3&&g.invuln<=0){
+                g.exposure=0;g.invuln=1.5f;g.damageFlash=.6f;g.combo=0;
+                if(g.shield)g.shield=false;else g.lives--;
+                audioPlaySfx(SFX_HURT);
+                if(g.lives<=0){endGame();return;}
+            }
+        }else g.exposure=fmaxf(0,g.exposure-dt*2);
+    }
 
     g.camX=clampf(g.px-TOP_W*0.5f,0,mapCols()*TILE_SIZE-TOP_W);
     g.camY=clampf(g.py-TOP_H*0.5f,0,mapRows()*TILE_SIZE-TOP_H);
@@ -861,7 +870,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
         float soundRange=g.quietShoes?23.0f:48.0f;
         if(playerMoving&&dist2(z->x,z->y,g.px,g.py)<soundRange*soundRange){z->alerted=true;z->alertTimer=4.0f;}
-        float sightRange=z->kind==Z_SCREAMER?145.0f:112.0f;
+        float sightRange=z->kind==Z_SCREAMER?145.0f:z->kind==Z_LEECH?132.0f:112.0f;
         if(currentMap==0&&g.weatherClock>=102&&g.weatherClock<130)sightRange*=.76f;
         if(currentMap==1&&g.weatherClock>=84&&g.weatherClock<122)sightRange*=.88f;
         if(currentMap==1&&playerMoving&&!g.quietShoes){
@@ -901,6 +910,8 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 if(z->kind==Z_CRAWLER)zombieSpeed*=.62f;
                 if(z->kind==Z_SCREAMER)zombieSpeed*=1.06f;
                 if(z->kind==Z_ARMORED)zombieSpeed*=.72f;
+                if(z->kind==Z_LEECH)zombieSpeed*=1.48f;
+                if(z->kind==Z_HUSK)zombieSpeed*=.68f;
                 float step=zombieSpeed*dt;
                 float desired=atan2f(cy,cx);
                 // Try direct movement first, then progressively wider steering angles.
@@ -922,7 +933,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         float d = sqrtf(dx * dx + dy * dy);
         z->groanCd -= dt;
         if (z->groanCd <= 0.0f && d < 112.0f) {
-            int groan = z->boss ? SFX_ZOMBIE_BRUTE : z->kind == Z_RUNNER ? SFX_ZOMBIE_RUNNER : z->kind == Z_TANK ? SFX_ZOMBIE_TANK : z->kind == Z_SPITTER ? SFX_ZOMBIE_SPITTER : SFX_ZOMBIE_NORMAL;
+            int groan = z->boss ? SFX_ZOMBIE_BRUTE : (z->kind == Z_RUNNER||z->kind==Z_LEECH) ? SFX_ZOMBIE_RUNNER : (z->kind == Z_TANK||z->kind==Z_HUSK) ? SFX_ZOMBIE_TANK : z->kind == Z_SPITTER ? SFX_ZOMBIE_SPITTER : SFX_ZOMBIE_NORMAL;
             audioPlaySfx(groan);
             z->groanCd = 3.0f + frand() * 3.5f;
         } else if (z->groanCd <= 0.0f) z->groanCd = 0.5f;
@@ -941,7 +952,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             barricadeHp-=dt*(z->boss?28:z->kind==Z_TANK?15:7);
             if(barricadeHp<=0){safeBarricaded=false;pathDirty=true;notice(LOOT_BROKEN);}
         }
-        if (g.invuln <= 0 && d < (z->boss ? 16.0f : z->kind == Z_TANK ? 15.0f : 12.0f)&&lineOfSight(z->x,z->y,g.px,g.py)) {
+        if (g.invuln <= 0 && d < (z->boss ? 16.0f : (z->kind == Z_TANK||z->kind==Z_HUSK) ? 15.0f : 12.0f)&&lineOfSight(z->x,z->y,g.px,g.py)) {
             bool blocked = g.weapon == W_SHIELD && d > 0.01f &&
                            angDiff(atan2f(-dy, -dx), g.face) < 1.2f; // zombie is in front of the shield
             if (blocked) {
@@ -1004,7 +1015,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     }
     // The wave-three police armory has a real door in the collision grid.
     if(g.wave>=3&&!secretRoomOpen){secretRoomOpen=true;pathDirty=true;audioPlaySfx(SFX_LEVEL);}
-    float armX=currentMap<=1?1010.0f:338,armY=currentMap<=1?110.0f:55;
+    float armX=1010.0f,armY=110.0f;
     if (secretRoomOpen && !g.secretClaimed && dist2(g.px,g.py,armX,armY) < 15.0f*15.0f) {
         g.secretClaimed=true; g.weapon=(Weapon)(1+rand()%(W_COUNT-1)); g.weaponT=WEAPON_SECONDS*2.0f;
         g.score+=1500; audioPlaySfx(SFX_LEVEL);
@@ -1078,8 +1089,8 @@ static int lightA=1,lightB=1;
 static float lightMix=0.0f,lightGlow=0.0f,sunShadow=0.0f;
 static const float GLOW_AMOUNTS[4]={0.45f,0.0f,0.75f,1.0f};
 static const float SUN_SHADOWS[4]={0.25f,0.7f,1.0f,0.0f};
-static const char *weatherName(void){if(currentMap==1)return g.weatherClock>=84&&g.weatherClock<122?"HAZE":"CLEAR";if(currentMap!=0)return "CLEAR";float t=g.weatherClock;return t<34||t>=130?"CLEAR":t<70?"RAIN":t<102?"STORM":"FOG";}
-static bool powerOut(void){return (currentMap==0&&g.weatherClock>=82&&g.weatherClock<96)||(currentMap==1&&g.weatherClock>=66&&g.weatherClock<80);}
+static const char *weatherName(void){if(currentMap==1)return g.weatherClock>=84&&g.weatherClock<122?"HAZE":"CLEAR";if(currentMap==2)return "FALLOUT";if(currentMap!=0)return "CLEAR";float t=g.weatherClock;return t<34||t>=130?"CLEAR":t<70?"RAIN":t<102?"STORM":"FOG";}
+static bool powerOut(void){return (currentMap==0&&g.weatherClock>=82&&g.weatherClock<96)||(currentMap==1&&g.weatherClock>=66&&g.weatherClock<80)||(currentMap==2&&g.weatherClock>=46&&g.weatherClock<68);}
 static const char *districtName(void){
     int c=(int)(g.px/20),r=(int)(g.py/20);
     if(currentMap==1){
@@ -1090,6 +1101,13 @@ static const char *districtName(void){
         if(r>=25&&c>=31&&c<=41)return "MAINTENANCE GARAGE";
         if(c>=24&&c<=30)return "FREIGHT AVENUE";
         return "CONTAINER YARD";
+    }
+    if(currentMap==2){
+        if(c<=21&&r<=14)return "CONTAINMENT HALL";
+        if(c>=34&&r<=14)return c>=46&&r<=7?"DIVINE ARCHIVE":"RESEARCH / CONTROL";
+        if(c<=21&&r>=23)return "DECONTAMINATION";
+        if(c>=34&&r>=23)return "SERVICE DEPOT";
+        return "GROUND ZERO";
     }
     if(currentMap!=0)return LEVEL_NAMES[currentMap];
     if(safeInterior(c,r))return "SAFEHOUSE";
@@ -1208,6 +1226,7 @@ static inline bool onScreen(float x,float y,float margin) {
     return x>=g.camX-margin && x<=g.camX+TOP_W+margin &&
            y>=g.camY-margin && y<=g.camY+TOP_H+margin;
 }
+#include "ground_zero_render.h"
 static int artTile(int row,int col,char t) {
     unsigned hash=(unsigned)(row*73+col*151+row*col*11+currentMap*19);
     int house=((row>=14?2:0)+(col>=24?1:0))%3;
@@ -1226,7 +1245,9 @@ static int artTile(int row,int col,char t) {
         if (house!=1 && hash%13==0) return ART_RUG;
         return ART_FLOOR0+house;
     case 'C': return g.openedCrates[row][col]?ART_CRATEOPEN:ART_CRATE;
-    case 'D': return currentMap<=1?ART_FLOOR0+house:ART_DOOR;
+    case 'D': return ART_FLOOR0+house;
+    case 'N':case 'O':return ART_BARRICADE;
+    case 'n':case 'l':case 'Y':return ART_FLOOR1;
     case 'A': return secretRoomOpen?ART_FLOOR1:ART_BARRICADE;
     case 'E': return safeBarricaded?ART_BARRICADE:ART_FLOOR0;
     case 'R': return hash%11==0?ART_RUG:ART_FLOOR0;
@@ -1243,18 +1264,16 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
     // The road wreck is exactly the pre-existing 4x2 blocked rectangle.
     for(int row=minRow;row<maxRow;row++) for(int col=minCol;col<maxCol;col++) {
         char t=MAPS[currentMap][row][col];
-        if(currentMap==2&&row>=10&&row<=11&&col>=34&&col<=37&&t=='#') {
-            artDraw(ART_ROAD0,col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
-            continue;
-        }
         // Raise solid props above the stereo floor, filling the foundation
         // first so subpixel eye offsets cannot expose cracks in the map.
         if(fxEye!=0&&mapBlocked(col*20+10,row*20+10)){
             C2D_DrawRectSolid(col*20,row*20,.099f,20,20,C2D_Color32(32,37,42,255));
             fxRaisedTile=true;
         }
+        int gi=currentMap==2&&gzArtReady?gzTile(t):-1;
         int yi=currentMap==1&&yardArtReady?yardTile(row,col,t):-1;
-        if(yi>=0)yardDraw(yi,col*20,row*20);
+        if(gi>=0)gzDraw(gi,col*20,row*20,.10f,20,NULL);
+        else if(yi>=0)yardDraw(yi,col*20,row*20);
         else artDraw(artTile(row,col,t),col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
         if(currentMap==1&&(t=='U'||t=='J'||t=='K')){
             // Continuous cargo-container edge caps; every panel is a solid tile.
@@ -1275,13 +1294,14 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         }
         fxRaisedTile=false;
     }
-    const int wrecks[3][3]={{33,17,0},{18,17,0},{34,10,1}};
+    const int wrecks[3][3]={{33,17,0},{18,17,0},{16,17,1}};
     for(int i=0;i<3;i++){if(currentMap==1||(currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
         if(onScreen(x+40,y+20,58)){artDraw(ART_CARL,x,y,.18f,40,40,NULL);artDraw(ART_CARR,x+40,y,.18f,40,40,NULL);}
     }
     if(currentMap==1&&onScreen(580,220,58)){
         artDraw(ART_CARL,540,200,.18f,40,40,NULL);artDraw(ART_CARR,580,200,.18f,40,40,NULL);
     }
+    if(currentMap==2)gzDrawCore();
     // Sunlight and long dusk shadows fall only across WALKABLE tiles.
     if(!enhancedGraphics&&sunShadow>0.02f) {
         float length=3.0f+5.0f*sunShadow;
@@ -1305,13 +1325,13 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         }
     }
     // Street lighting sits on existing solid boundary blocks, not in walk lanes.
-    const int legacyLamps[4][2]={{12,4},{14,19},{3,21},{6,21}};
+    const int reactorLamps[8][2]={{2,4},{21,12},{34,3},{53,6},{2,25},{21,32},{34,24},{53,31}};
     const int townLamps[8][2]={{2,8},{23,8},{33,12},{53,12},{3,24},{13,24},{33,24},{53,25}};
     const int yardLamps[8][2]={{2,13},{20,13},{34,12},{53,12},{2,25},{21,25},{31,25},{53,25}};
-    int lampsN=currentMap<=1?8:4;
+    int lampsN=8;
     for(int i=0;i<lampsN;i++) {
-        int col=currentMap==0?townLamps[i][0]:currentMap==1?yardLamps[i][0]:legacyLamps[i][0];
-        int row=currentMap==0?townLamps[i][1]:currentMap==1?yardLamps[i][1]:legacyLamps[i][1];
+        int col=currentMap==0?townLamps[i][0]:currentMap==1?yardLamps[i][0]:reactorLamps[i][0];
+        int row=currentMap==0?townLamps[i][1]:currentMap==1?yardLamps[i][1]:reactorLamps[i][1];
         if(MAPS[currentMap][row][col]!='#'||!onScreen(col*20+10,row*20+10,45)) continue;
         if(currentMap!=1||i%3!=1||fmodf(g.runTime+i*.73f,4.3f)>.46f)environmentGlow(col*20-30,row*20-30,80,80);
         artDraw(ART_LAMP,col*20,row*20-5,0.19f,20,25,NULL);
@@ -1322,10 +1342,11 @@ static int zombieArt(int kind,bool boss){
     switch(kind){
     case Z_RUNNER:return ART_RUNNER0;case Z_TANK:return ART_TANK0;case Z_SPITTER:return ART_SPITTER0;
     case Z_CRAWLER:return ART_CRAWLER;case Z_SCREAMER:return ART_SCREAMER;case Z_ARMORED:return ART_ARMORED;
+    case Z_LEECH:return ART_RUNNER0;case Z_HUSK:return ART_TANK0;
     default:return ART_NORMAL0;}
 }
 static void drawWorldLabels(void){
-    if(currentMap==2)return;
+    if(currentMap==2){gzDrawLabels();return;}
     if(currentMap==1){
         const struct{int x,y;const char *label;int width;} signs[]={
             {3,2,"RECEIVING / 01",109},{35,2,"DISPATCH / 02",107},{3,33,"FABRICATION",100},
@@ -1359,6 +1380,15 @@ static void drawWorldLabels(void){
     }
 }
 static void drawWeather(void){
+    if(currentMap==2){
+        if(enhancedGraphics)for(int i=0;i<5;i++){
+            float x=fmodf(i*137.0f+g.runTime*6,570)-85+fxEye*.55f;
+            float y=18+fmodf(i*61.0f,211);
+            fxRadial(x,y,86,30,.61f,127,158,123,26);
+        }
+        C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(53,75,61,17));
+        return;
+    }
     if(currentMap==1){
         if(g.weatherClock>=84&&g.weatherClock<122){
             char tile=MAPS[1][(int)(g.py/20)][(int)(g.px/20)];
@@ -1473,7 +1503,7 @@ static void drawArena(void) {
     else for (int row = minRow; row < maxRow; row++) for (int col = minCol; col < maxCol; col++) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
-        if(tile=='V'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='A'||tile=='E'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'){
+        if(tile=='V'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='A'||tile=='E'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'||tile=='N'||tile=='O'){
             bool closed=mapBlocked(x+10,y+10);C2D_DrawRectSolid(x,y,.1f,20,20,C2D_Color32(81,67,53,255));
             C2D_DrawRectSolid(x+2,y+2,.12f,16,16,closed?C2D_Color32(134,100,64,255):C2D_Color32(143,116,76,255));
             if(closed)C2D_DrawRectSolid(x+3,y+7,.13f,14,5,C2D_Color32(55,46,40,255));
@@ -1548,7 +1578,7 @@ static void drawArena(void) {
         C2D_DrawRectSolid(g.camX, g.camY, 0.2f, TOP_W, TOP_H, C2D_Color32(110, 90, 170, 110));
 
     drawWorldLabels();
-    if(currentMap<=1&&powerOut())C2D_DrawRectSolid(g.camX,g.camY,.25f,TOP_W,TOP_H,C2D_Color32(18,30,56,57));
+    if(powerOut())C2D_DrawRectSolid(g.camX,g.camY,.25f,TOP_W,TOP_H,C2D_Color32(18,30,56,57));
     // Brief local muzzle lighting, masked by nighttime visibility below.
     if(enhancedGraphics&&artReady&&g.muzzleT>0&&!g.silencer&&g.swingT<=0){
         WeaponPose p=gunPose(0);
@@ -1557,15 +1587,6 @@ static void drawArena(void) {
             artDraw(ART_GLOW,p.tipx-22,p.tipy-22,.27f,44,44,&tint);
             fxBloom(p.tipx,p.tipy,43,.51f,255,183,82,(int)(146*clampf(g.muzzleT/.045f,0,1)));
         }
-    }
-    if (secretRoomOpen&&currentMap==2) {
-        C2D_DrawRectSolid(308,33,0.22f,54,44,C2D_Color32(55,45,30,255));
-        C2D_DrawRectSolid(300,25,0.23f,70,8,C2D_Color32(130,105,70,255));
-        C2D_DrawRectSolid(300,77,0.23f,70,8,C2D_Color32(130,105,70,255));
-        C2D_DrawRectSolid(300,25,0.23f,8,22,C2D_Color32(130,105,70,255));
-        C2D_DrawRectSolid(300,63,0.23f,8,22,C2D_Color32(130,105,70,255));
-        C2D_DrawRectSolid(362,25,0.23f,8,60,C2D_Color32(130,105,70,255));
-        if (!g.secretClaimed) { C2D_DrawRectSolid(330,47,0.3f,16,16,C2D_Color32(245,190,55,255)); drawText("!",335,48,0.65f,C2D_Color32(35,25,10,255)); }
     }
     for (int i = 0; i < MAX_PICKUPS; i++) {
         Pickup *p = &g.pickups[i];
@@ -1597,7 +1618,7 @@ static void drawArena(void) {
         if (z->burn > 0) col = ((int)(z->burn * 10)) % 2 ? C2D_Color32(255, 140, 30, 255)
                                                          : C2D_Color32(200, 50, 20, 255);
         // 12x12 pixel sprite; silhouettes and palette distinguish each infected class.
-        float body=z->boss?1.65f:z->kind==Z_TANK?1.30f:z->kind==Z_RUNNER?.88f:z->kind==Z_ARMORED?1.12f:1.0f;
+        float body=z->boss?1.65f:z->kind==Z_TANK?1.30f:z->kind==Z_RUNNER?.88f:z->kind==Z_ARMORED?1.12f:z->kind==Z_HUSK?1.3f:z->kind==Z_LEECH?.95f:1.0f;
         int palette = z->boss ? 1 : z->kind == Z_TANK ? 2 : z->kind == Z_SPITTER ? 3 : 0;
         fxActorShadow(z->x,z->y,body,.36f);
         if(z->burn>0){fxHeatShimmer(z->x,z->y);fxBloom(z->x,z->y,23*body,.43f,255,115,38,95);}
@@ -1611,7 +1632,8 @@ static void drawArena(void) {
             bool effect=frozen||stopped||g.confuse>0||z->burn>0;
             if(effect) C2D_PlainImageTint(&tint,col,0.40f);
             int frame=(frozen||stopped||base>=ART_CRAWLER)?0:artFrame(step);
-            drawArtActor(base+frame,z->x,z->y-((frozen||stopped)?0:bob*0.5f),0.39f,25.0f*body,effect?&tint:NULL);
+            if(gzArtReady&&!z->boss&&gzIsMutant(z->kind))gzDrawMutant(z->kind,z->x,z->y-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
+            else drawArtActor(base+frame,z->x,z->y-((frozen||stopped)?0:bob*0.5f),0.39f,25.0f*body,effect?&tint:NULL);
         } else {
         drawPixelSprite(z->x,z->y-1.0f*body-bob,0.39f,1.42f*body,ZOMBIE_PIXELS,12,palette);
         u32 limb = z->boss ? C2D_Color32(105,48,39,255) : z->kind == Z_RUNNER ? C2D_Color32(68,135,70,255) : z->kind == Z_TANK ? C2D_Color32(75,54,44,255) : C2D_Color32(48,105,57,255);
@@ -1702,9 +1724,16 @@ static void drawArena(void) {
     if(g.lootNotice>0&&g.lootResult>0&&g.lootResult<LOOT_COUNT) {
         C2D_DrawRectSolid(52,211,.72f,296,24,C2D_Color32(18,23,34,230));
         drawText(LOOT_MESSAGES[g.lootResult],62,216,.46f,C2D_Color32(255,221,127,255));
+    } else if(nearLore()>=0){
+        C2D_DrawRectSolid(92,211,.72f,216,24,C2D_Color32(18,23,34,225));drawText("UP: READ TERMINAL",122,216,.48f,C2D_Color32(236,214,151,255));
     } else if(nearSafeDoor()||nearestCrate(NULL,NULL)) {
         C2D_DrawRectSolid(91,211,.72f,218,24,C2D_Color32(18,23,34,225));
         drawText(nearSafeDoor()?(safeBarricaded?"UP: REMOVE BARRICADE":"UP: BARRICADE FROM INSIDE"):"UP: OPEN CONTAINER",101,216,.45f,C2D_Color32(255,221,127,255));
+    }
+    if(currentMap==2&&g.exposure>.05f){
+        C2D_DrawRectSolid(114,7,.72f,172,19,C2D_Color32(12,23,29,230));
+        C2D_DrawRectSolid(118,22,.73f,164*clampf(g.exposure/3,0,1),2,C2D_Color32(215,182,71,255));
+        drawText("CONTAMINATION - MOVE!",127,10,.43f,C2D_Color32(248,209,97,255));
     }
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         if (g.zombies[i].active && g.zombies[i].boss && fxActorVisible(g.zombies[i].x,g.zombies[i].y)) {
@@ -1713,6 +1742,7 @@ static void drawArena(void) {
     }
 }
 
+#include "story_screens.h"
 static void drawLeaderboard(void) {
     char buf[64];
     u32 gold = C2D_Color32(255, 210, 60, 255);
@@ -1803,6 +1833,7 @@ static void drawMenus(void){
 }
 static u32 mapColor(char t,int row,int col){
     if(t=='C')return g.openedCrates[row][col]?hudCol(96,81,62):hudCol(235,171,72);
+    if(t=='O')return hudCol(233,205,106);if(t=='n')return hudCol(100,160,75);if(t=='N')return hudCol(81,105,98);if(t=='l'||t=='Y')return hudCol(88,130,123);
     if(t=='E')return safeBarricaded?hudCol(209,133,72):hudCol(106,217,153);
     if(t=='A')return secretRoomOpen?hudCol(105,205,193):hudCol(223,103,76);
     if(t=='R')return hudCol(61,141,108);
@@ -1832,14 +1863,14 @@ static void drawMapPanel(void){
         const int loc[4][2]={{42,7},{8,29},{37,29},{49,29}};
         const u32 colors[4]={0xffe5ae70,0xff79d5a0,0xff65c7e7,0xff63a8f0};
         for(int i=0;i<4;i++)C2D_DrawRectSolid(x0+loc[i][0]*cell-2,y0+loc[i][1]*cell-2,.23f,5,5,colors[i]);
-    }
+    }else if(currentMap==2){for(int i=0;i<GZ_LOG_COUNT;i++){if(i==GZ_LOG_COUNT-1&&!secretRoomOpen)continue;C2D_DrawRectSolid(x0+(gzLogs[i].c+.5f)*cell-2,y0+(gzLogs[i].r+.5f)*cell-2,.23f,4,4,hudCol(251,211,112));}}
     int alive=0;for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active)alive++;
     if(g.toSpawn==0&&alive>0&&alive<=3){
         for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active)C2D_DrawCircleSolid(x0+g.zombies[i].x/20*cell,y0+g.zombies[i].y/20*cell,.24f,2.6f,hudCol(241,82,75));
     }
     C2D_DrawCircleSolid(x0+g.px/20*cell,y0+g.py/20*cell,.25f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
-    drawText(currentMap==1?"YARD MAP":currentMap==0?"TOWN MAP":"AREA MAP",lx,77,.50f,gold);
+    drawText(currentMap==1?"YARD MAP":currentMap==0?"TOWN MAP":"GROUND ZERO",lx,77,.50f,gold);
     drawText("WHITE: YOU",lx,96,.38f,c);
     if(currentMap==0){
         drawText("BLUE  POLICE",lx,112,.36f,hudCol(112,174,229));
@@ -1849,6 +1880,8 @@ static void drawMapPanel(void){
         drawText("RUST / BLUE: CARGO",lx,112,.33f,hudCol(190,129,105));
         drawText("GREEN: OFFICE",lx,128,.35f,hudCol(160,213,121));
         drawText("TAN: RAILS",lx,144,.36f,hudCol(205,177,121));
+    }else if(currentMap==2){
+        drawText("GREEN: FALLOUT",lx,112,.34f,hudCol(160,213,121));drawText("YELLOW: LOGS",lx,128,.34f,gold);drawText(secretRoomOpen?"ARCHIVE OPEN":"WAVE 3: ARCHIVE",lx,144,.33f,c);
     }
     drawText("GOLD  LOOT",lx,164,.39f,gold);
     drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":"GRAY  WALLS",lx,178,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
@@ -1882,12 +1915,13 @@ static void drawInventory(void){
 static void drawIndex(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(129,150,152);char buf[32];
     for(int k=0;k<Z_COUNT+1;k++){
-        int x=6+(k%4)*78,y=73+(k/4)*60;hudPanel(x,y,74,56,g.zombieKills[k]>0);
+        int x=6+(k%5)*62,y=73+(k/5)*60;hudPanel(x,y,58,56,g.zombieKills[k]>0);
         if(g.zombieKills[k]>0){
-            hudArt(zombieArt(k==Z_COUNT?Z_NORMAL:k,k==Z_COUNT),x+22,y+2,29);
+            if(gzArtReady&&(k==Z_LEECH||k==Z_HUSK))gzGradeDraw(0,k==Z_LEECH?14:15,x+17,y+2,.3f,28,NULL);
+            else hudArt(zombieArt(k==Z_COUNT?Z_NORMAL:k,k==Z_COUNT),x+17,y+2,28);
             snprintf(buf,sizeof buf,"x%d",g.zombieKills[k]);drawText(buf,x+3,y+4,.34f,gold);
-            drawText(Z_NAMES[k],x+4,y+35,.38f,white);
-        }else{drawText("?",x+28,y+4,.88f,muted);drawText("UNKNOWN",x+5,y+35,.34f,muted);}
+            drawText(Z_NAMES[k],x+3,y+35,.31f,white);
+        }else{drawText("?",x+20,y+4,.88f,muted);drawText("UNKNOWN",x+3,y+35,.30f,muted);}
     }
 }
 static void drawStatusPanel(void){
@@ -1915,11 +1949,13 @@ static void drawStatusPanel(void){
         for(int i=0;i<PU_COUNT&&shown<2;i++)if(isTimed(i)&&g.timer[i]>0){snprintf(buf,sizeof buf,"%s %ds",PU_NAME[i],(int)ceilf(g.timer[i]));drawText(buf,108,162+shown*13,.37f,puColor(i,255));shown++;}
         if(!shown) {
             if(currentMap==1){drawText(secretRoomOpen?"LOCKUP OPEN: DISPATCH":"LOCKUP OPENS WAVE 3",108,162,.36f,gold);drawText("RAILS: LOUD WITHOUT SHOES",108,178,.34f,muted);}
+            else if(currentMap==2){int n=0;for(int i=0;i<GZ_LOG_COUNT;i++)if(g.loreRead&(1u<<i))n++;snprintf(buf,sizeof buf,"LOGS: %d/%d",n,GZ_LOG_COUNT);drawText(buf,108,162,.39f,gold);drawText(secretRoomOpen?"ARCHIVE UNSEALED":"ARCHIVE OPENS WAVE 3",108,178,.34f,muted);}
             else{drawText("L/R: MELEE   RIGHT: LIGHT",108,162,.36f,muted);drawText("LEFT: GUN   DOWN: RELOAD",108,178,.36f,muted);}
         }
     }
 }
 static void drawBottom(void){
+    if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
     terminalBg();
     if(g.state!=ST_PLAY){drawMenus();return;}
     char buf[64];u32 white=hudCol(235,233,211),gold=hudCol(245,195,105),muted=hudCol(151,176,177);
@@ -1932,9 +1968,9 @@ static void drawBottom(void){
     hudPanel(125,38,107,31,g.reloadT>0);
     snprintf(buf,sizeof buf,"%s %d/%d",GUNS[g.gun].name,g.mag[g.gun],g.ammo[g.gun]);drawText(buf,130,41,.41f,white);
     hudRect(130,56,96,7,hudCol(68,75,75));if(g.mag[g.gun]>0)C2D_DrawRectSolid(130,56,.23f,96.0f*g.mag[g.gun]/GUNS[g.gun].mag,7,g.reloadT>0?hudCol(218,151,72):gold);
-    bool interact=nearSafeDoor()||nearestCrate(NULL,NULL);
+    bool interact=nearLore()>=0||nearSafeDoor()||nearestCrate(NULL,NULL);
     hudPanel(236,38,79,31,interact);
-    drawText("UP",242,41,.46f,interact?gold:muted);drawText(nearSafeDoor()?"DOOR":"SEARCH",260,53,.35f,white);
+    drawText("UP",242,41,.46f,interact?gold:muted);drawText(nearLore()>=0?"READ":nearSafeDoor()?"DOOR":"SEARCH",260,53,.35f,white);
     switch(bottomTab){case 1:drawInventory();break;case 2:drawMapPanel();break;case 3:drawIndex();break;default:drawStatusPanel();break;}
     const char *labels[4]={"STATUS","ITEMS","MAP","INDEX"};
     for(int i=0;i<4;i++){int x=4+i*79;hudPanel(x,197,75,36,bottomTab==i);
@@ -1952,6 +1988,8 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     C2D_TargetClear(target,C2D_Color32(25,25,35,255));
     C2D_SceneBegin(target);
     if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
+    else if(g.state==ST_DEATH)drawDeathScreen();
+    else if(g.state==ST_LOG)drawLoreScreen();
     else if(g.state==ST_OVER)drawLeaderboard();
     else {
         C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
@@ -1975,6 +2013,7 @@ int main(void) {
     fxInitLightMasks();
     artReady=initArt();
     yardArtReady=artReady&&initYardArt();
+    gzArtReady=initGroundZeroArt();
     weaponArtReady=initWeaponArt();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *right = NULL; // allocated only when actual stereoscopic output is needed
@@ -2023,7 +2062,7 @@ int main(void) {
 
         if (g.state == ST_PLAY) {
             if(down & KEY_START){g.state=ST_PAUSE;pauseSelection=0;audioPlaySfx(SFX_MENU_CONFIRM);}
-            else {update(1.0f/60.0f,held,cp,cs);if(g.state==ST_NAME)recordScore();}
+            else update(1.0f/60.0f,held,cp,cs);
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
             if(down&KEY_DUP){menuSelection=(menuSelection+6)%7;audioPlaySfx(SFX_MENU);}
@@ -2051,10 +2090,18 @@ int main(void) {
                 else g.state=ST_TITLE;
                 audioPlaySfx(SFX_MENU_CONFIRM);
             }
-        } else if((down&KEY_A)||(down&KEY_SELECT)) resetGame();
+        } else if(g.state==ST_DEATH){
+            g.deathTime+=1.0f/60.0f;
+            if(g.deathTime>=5.0f||(g.deathTime>=1.25f&&(down&KEY_A))){
+                if(qualifies(g.score)){g.state=ST_NAME;recordScore();}
+                else g.state=ST_OVER;
+            }
+        } else if(g.state==ST_LOG){
+            if(down&(KEY_A|KEY_B|KEY_START)){g.state=ST_PLAY;audioPlaySfx(SFX_MENU_CONFIRM);}
+        } else if(g.state==ST_OVER&&((down&KEY_A)||(down&KEY_SELECT))) resetGame();
 
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_PLAY?(currentMap==1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER)?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG)?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         // The physical slider controls depth; 2DS and slider-zero use only
@@ -2083,6 +2130,7 @@ int main(void) {
     fxDeleteLightMasks();
     if (weaponArtReady) C3D_TexDelete(&weaponTexture);
     if (yardArtReady) C3D_TexDelete(&yardTexture);
+    if (gzArtReady) C3D_TexDelete(&gzTexture);
     if (artReady) C3D_TexDelete(&artTexture);
     gfxSet3D(false);
     C3D_Fini();
