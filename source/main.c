@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "audio.h"
+#include "movement.h"
 #define ART32_IDS_ONLY
 #include "art32.h"
 #include "art32_texture.h"
@@ -751,12 +752,11 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     if(g.reloadT>0){g.reloadT-=dt;if(g.reloadT<=0){int k=g.gun,need=GUNS[k].mag-g.mag[k];if(need>g.ammo[k])need=g.ammo[k];g.mag[k]+=need;g.ammo[k]-=need;g.reloadT=0;}}
     // movement (circle pad dy is up-positive, screen y is down-positive)
     float speed = PLAYER_SPEED * (g.quietShoes ? 1.12f : 1.0f) * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
-    float mx = cp.dx, my = -cp.dy;
-    if (fabsf(mx) < 15) mx = 0;
-    if (fabsf(my) < 15) my = 0;
+    float mx,my;
+    zaMovementVector(cp.dx,-cp.dy,&mx,&my);
     playerMoving = (mx != 0.0f || my != 0.0f);
-    float nextX = clampf(g.px + mx / 156.0f * speed * dt, 10, mapCols()*TILE_SIZE - 10);
-    float nextY = clampf(g.py + my / 156.0f * speed * dt, 10, mapRows()*TILE_SIZE - 10);
+    float nextX = clampf(g.px + mx * speed * dt, 10, mapCols()*TILE_SIZE - 10);
+    float nextY = clampf(g.py + my * speed * dt, 10, mapRows()*TILE_SIZE - 10);
     if (!mapBlockedBody(nextX, g.py, 7.0f)) g.px = nextX;
     if (!mapBlockedBody(g.px, nextY, 7.0f)) g.py = nextY;
     // Fictional contamination is an optional, visibly marked hazard. Exposure
