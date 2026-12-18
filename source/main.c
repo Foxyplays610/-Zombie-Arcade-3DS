@@ -335,7 +335,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
@@ -345,6 +345,7 @@ typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED
 #include "fusion_recipes.h"
 #include "bestiary.h"
 #include "bestiary_record.h"
+#include "context_archive.h"
 _Static_assert(Z_CONFLUX==FUSION_PARENT_COUNT,"Fusion parent ordering must match recipe table");
 static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","CONFLUX","TITAN","BRUTE"};
 typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
@@ -397,6 +398,26 @@ typedef struct {
 
 static Game g;
 static unsigned short fusionRecord[FUSION_RECIPE_COUNT];
+static ContextArchive loreArchive;
+static bool loreArchiveDirty=false;
+#define CONTEXT_SAVE_PATH "sdmc:/3ds/zombiearcade.context"
+_Static_assert(GZ_LOG_COUNT<=CONTEXT_ARCHIVE_CAPACITY,"archive capacity");
+static bool archivedLog(int log){
+    return log>=0&&log<GZ_LOG_COUNT&&contextHas(&loreArchive,gzLogs[log].archiveId);
+}
+static int archivedLogCount(void){
+    int n=0;for(int i=0;i<GZ_LOG_COUNT;i++)n+=archivedLog(i);return n;
+}
+static void writeContextRecord(void){
+    if(!loreArchiveDirty)return;
+    mkdir("sdmc:/3ds",0777);
+    if(contextWrite(CONTEXT_SAVE_PATH,&loreArchive))loreArchiveDirty=false;
+}
+static void recoverContextLog(int log){
+    if(log<0||log>=GZ_LOG_COUNT)return;
+    if(contextUnlock(&loreArchive,gzLogs[log].archiveId))loreArchiveDirty=true;
+    writeContextRecord();
+}
 static unsigned short baseRecord[BESTIARY_BASE_COUNT];
 static bool baseRecordDirty=false;
 static u64 baseRecordLastWrite=0;
@@ -438,6 +459,9 @@ static float animClock = 0.0f;
 static bool playerMoving = false;
 static int bottomTab=0,indexBasePage=0,indexFusionPage=0;
 static bool indexFusions=false;
+static int contextSelection=0,contextNoteSelection=0;
+#define CONTEXT_NOTE_PER_PAGE 5
+#define CONTEXT_SECTION_COUNT 2
 static void indexStep(int direction){
     int *page=indexFusions?&indexFusionPage:&indexBasePage;
     *page=bestiaryPageStep(*page,indexFusions,direction);
@@ -542,7 +566,7 @@ static void useHeal(bool kit){
 static void searchContainer(void) {
     if(safeAction())return;
     int log=nearLore();
-    if(log>=0){g.loreSelected=log;g.loreRead|=1u<<log;g.state=ST_LOG;audioPlaySfx(SFX_MENU_CONFIRM);return;}
+    if(log>=0){g.loreSelected=log;g.loreRead|=1u<<log;recoverContextLog(log);g.state=ST_LOG;audioPlaySfx(SFX_MENU_CONFIRM);return;}
     int col,row;
     if(!nearestCrate(&col,&row)){notice(LOOT_EMPTY);return;}
     int reward=g.crateReward[row][col];
@@ -1902,7 +1926,7 @@ static void drawMenus(void){
     hudPanel(5,7,310,225,false);
     if(g.state==ST_TITLE){
         drawText("ZOMBIE ARCADE",13,12,.79f,gold);
-        const char *items[MAIN_MENU_COUNT]={"START GAME","ZOMBIE INDEX",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption};
+        const char *items[MAIN_MENU_COUNT]={"START GAME","CONTEXT",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption};
         for(int i=0;i<MAIN_MENU_COUNT;i++){
             if(i==menuSelection)hudPanel(11,34+i*16,188,16,true);
             drawText(items[i],17,pixelFontReady?35+i*16:34+i*16,pixelFontReady?.58f:.40f,i==menuSelection?gold:white);
@@ -2083,7 +2107,7 @@ static void drawIndexMenuBottom(void){
     drawText("UP / DOWN OR L / R: CHANGE TAB",13,47,.36f,muted);
     drawIndex();
     hudPanel(5,197,310,36,true);
-    indexCenter("B: BACK TO MAIN MENU",5,310,210,.58f,gold);
+    indexCenter("B: BACK TO CONTEXT",5,310,210,.58f,gold);
 }
 static void drawIndexMenuTop(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
@@ -2104,6 +2128,93 @@ static void drawIndexMenuTop(void){
     hudRect(32,166,336,10,hudCol(49,62,64));
     if(fusion)C2D_DrawRectSolid(32,166,.23f,336.f*fusion/FUSION_RECIPE_COUNT,10,green);
     indexCenter("DEFEAT INFECTED TO UNLOCK FIELD REPORTS",14,372,198,.36f,muted);
+}
+/* Context hub is a menu-only state, never an active run. New lore sections
+ * may be added as separate destinations without altering the bestiary. */
+static void contextBackButton(const char *label){
+    u32 gold=hudCol(244,194,109);
+    hudPanel(5,197,310,36,true);
+    indexCenter(label,5,310,210,.58f,gold);
+}
+static void drawContextBottom(void){
+    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169);
+    char buf[64];
+    hudPanel(5,7,310,31,false);
+    drawText("CONTEXT",13,14,.79f,gold);
+    for(int i=0;i<CONTEXT_SECTION_COUNT;i++){
+        int y=45+i*70;bool selected=contextSelection==i;
+        hudPanel(5,y,310,64,selected);
+        hudPanel(12,y+8,46,46,false);
+        // Simple original terminal/document and bestiary glyphs.
+        if(i==0){
+            C2D_DrawRectSolid(23,y+14,.3f,24,32,muted);
+            C2D_DrawRectSolid(25,y+16,.31f,20,28,hudCol(32,47,50));
+            for(int j=0;j<4;j++)C2D_DrawRectSolid(29,y+21+j*5,.32f,j==3?9:12,2,gold);
+        }else{
+            hudArt(ART_NORMAL0,16,y+10,38);
+        }
+        drawText(i==0?"RECOVERED NOTES":"ZOMBIE INDEX",68,y+8,.58f,selected?gold:white);
+        if(i==0)snprintf(buf,sizeof buf,"%d / %d RECORDS",archivedLogCount(),GZ_LOG_COUNT);
+        else snprintf(buf,sizeof buf,"%d / %d PROFILES",bestiaryFound(baseRecord,BESTIARY_BASE_COUNT)+bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT),BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT);
+        drawText(buf,68,y+28,.43f,white);
+        drawText(i==0?"Read recovered field terminals.":"Browse infected and fusion reports.",68,y+44,.36f,muted);
+        if(selected)drawText(">",293,y+28,.58f,gold);
+    }
+    contextBackButton("B: BACK TO MAIN MENU");
+}
+static void drawContextTop(void){
+    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
+    int notes=archivedLogCount(),known=bestiaryFound(baseRecord,BESTIARY_BASE_COUNT)+bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT);
+    char buf[64];
+    C2D_DrawRectSolid(0,0,.01f,400,240,hudCol(13,24,31));
+    hudPanel(14,14,372,212,false);
+    indexCenter("ZOMBIE ARCADE",14,372,27,.79f,gold);
+    indexCenter("CONTEXT ARCHIVE",14,372,51,.79f,white);
+    snprintf(buf,sizeof buf,"RECOVERED NOTES: %d / %d",notes,GZ_LOG_COUNT);
+    drawText(buf,32,91,.58f,white);
+    hudRect(32,112,336,10,hudCol(49,62,64));
+    if(notes)C2D_DrawRectSolid(32,112,.23f,336.f*notes/GZ_LOG_COUNT,10,gold);
+    snprintf(buf,sizeof buf,"ZOMBIE INDEX: %d / %d",known,BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT);
+    drawText(buf,32,140,.58f,white);
+    hudRect(32,161,336,10,hudCol(49,62,64));
+    if(known)C2D_DrawRectSolid(32,161,.23f,336.f*known/(BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT),10,green);
+    indexCenter("READ TERMINALS / DEFEAT INFECTED TO UNLOCK",14,372,198,.36f,muted);
+}
+static void drawNotesBottom(void){
+    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
+    char buf[64];
+    int page=contextNoteSelection/CONTEXT_NOTE_PER_PAGE;
+    int pages=(GZ_LOG_COUNT+CONTEXT_NOTE_PER_PAGE-1)/CONTEXT_NOTE_PER_PAGE;
+    hudPanel(5,7,310,42,false);
+    drawText("RECOVERED NOTES",13,12,.79f,gold);
+    snprintf(buf,sizeof buf,"GROUND ZERO  %d/%d  |  PAGE %d/%d",archivedLogCount(),GZ_LOG_COUNT,page+1,pages);
+    drawText(buf,13,32,.36f,white);
+    for(int slot=0;slot<CONTEXT_NOTE_PER_PAGE;slot++){
+        int i=page*CONTEXT_NOTE_PER_PAGE+slot,y=54+slot*27;
+        if(i>=GZ_LOG_COUNT)break;
+        bool found=archivedLog(i),selected=i==contextNoteSelection;
+        hudPanel(5,y,310,25,selected);
+        C2D_DrawRectSolid(12,y+7,.3f,12,12,found?green:muted);
+        if(!found)C2D_DrawRectSolid(14,y+9,.31f,8,8,hudCol(32,47,50));
+        if(found)snprintf(buf,sizeof buf,"%s",gzLogs[i].title);
+        else snprintf(buf,sizeof buf,"RECORD %02d / UNRECOVERED",i+1);
+        drawText(buf,31,y+5,.58f,selected?gold:found?white:muted);
+    }
+    contextBackButton("B: BACK TO CONTEXT");
+}
+static void drawNotesTop(void){
+    if(archivedLog(contextNoteSelection)){
+        drawLoreRecord(contextNoteSelection,"SELECT A RECORD BELOW");
+        return;
+    }
+    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169);
+    char buf[64];C2D_DrawRectSolid(0,0,.01f,400,240,hudCol(13,24,31));
+    hudPanel(14,14,372,212,false);
+    snprintf(buf,sizeof buf,"GROUND ZERO / RECORD %02d",contextNoteSelection+1);
+    indexCenter(buf,14,372,28,.58f,white);
+    indexCenter("RECORD UNRECOVERED",14,372,99,.79f,gold);
+    indexCenter("Find and read its field terminal",14,372,136,.46f,muted);
+    indexCenter("to unlock this record.",14,372,151,.46f,muted);
 }
 static void drawStatusPanel(void){
     u32 white=hudCol(235,233,211),gold=hudCol(244,194,109),muted=hudCol(154,181,180),green=hudCol(115,207,157);
@@ -2130,7 +2241,7 @@ static void drawStatusPanel(void){
         for(int i=0;i<PU_COUNT&&shown<2;i++)if(isTimed(i)&&g.timer[i]>0){snprintf(buf,sizeof buf,"%s %ds",PU_NAME[i],(int)ceilf(g.timer[i]));drawText(buf,108,162+shown*13,.37f,puColor(i,255));shown++;}
         if(!shown) {
             if(currentMap==1){drawText(secretRoomOpen?"LOCKUP OPEN: DISPATCH":"LOCKUP OPENS WAVE 3",108,162,.36f,gold);drawText("RAILS: LOUD WITHOUT SHOES",108,178,.34f,muted);}
-            else if(currentMap==2){int n=0;for(int i=0;i<GZ_LOG_COUNT;i++)if(g.loreRead&(1u<<i))n++;snprintf(buf,sizeof buf,"LOGS: %d/%d",n,GZ_LOG_COUNT);drawText(buf,108,162,.39f,gold);drawText(secretRoomOpen?"ARCHIVE UNSEALED":"ARCHIVE OPENS WAVE 3",108,178,.34f,muted);}
+            else if(currentMap==2){snprintf(buf,sizeof buf,"LOGS: %d/%d",archivedLogCount(),GZ_LOG_COUNT);drawText(buf,108,162,.39f,gold);drawText(secretRoomOpen?"ARCHIVE UNSEALED":"ARCHIVE OPENS WAVE 3",108,178,.34f,muted);}
             else{drawText("L/R: MELEE   RIGHT: LIGHT",108,162,.36f,muted);drawText("LEFT: GUN   DOWN: RELOAD",108,178,.36f,muted);}
         }
     }
@@ -2140,6 +2251,8 @@ static void drawBottom(void){
     if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
     terminalBg();
     if(g.state==ST_INDEX){drawIndexMenuBottom();return;}
+    if(g.state==ST_CONTEXT){drawContextBottom();return;}
+    if(g.state==ST_NOTES){drawNotesBottom();return;}
     if(g.state!=ST_PLAY){drawMenus();return;}
     char buf[64];u32 white=hudCol(235,233,211),gold=hudCol(245,195,105),muted=hudCol(151,176,177);
     hudPanel(5,5,310,30,false);
@@ -2176,6 +2289,8 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     else if(g.state==ST_LOG)drawLoreScreen();
     else if(g.state==ST_OVER)drawLeaderboard();
     else if(g.state==ST_INDEX)drawIndexMenuTop();
+    else if(g.state==ST_CONTEXT)drawContextTop();
+    else if(g.state==ST_NOTES)drawNotesTop();
     else {
         C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
         C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
@@ -2216,6 +2331,7 @@ int main(void) {
     loadSave();
     loadFusionRecord();
     bestiaryBaseLoad(BASE_INDEX_SAVE_PATH,baseRecord);
+    contextLoad(CONTEXT_SAVE_PATH,&loreArchive);
     audioInit();
     audioSetEnabled(soundEnabled);
     resetGame();
@@ -2263,7 +2379,7 @@ int main(void) {
             if(tapped)menuSelection=(touch.py-34)/16;
             if((down&KEY_A)||tapped){
                 if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==1){g.state=ST_INDEX;audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==1){g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==2){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==3){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==4){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
@@ -2271,9 +2387,30 @@ int main(void) {
                 else if(menuSelection==6){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==7){stereoEnabled=!stereoEnabled;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
             }
-        } else if(g.state==ST_INDEX){
+        } else if(g.state==ST_CONTEXT){
             if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
                 g.state=ST_TITLE;audioPlaySfx(SFX_MENU_CONFIRM);
+            }else{
+                if(down&KEY_DUP){contextSelection=(contextSelection+CONTEXT_SECTION_COUNT-1)%CONTEXT_SECTION_COUNT;audioPlaySfx(SFX_MENU);}
+                if(down&KEY_DDOWN){contextSelection=(contextSelection+1)%CONTEXT_SECTION_COUNT;audioPlaySfx(SFX_MENU);}
+                bool tapped=(down&KEY_TOUCH)&&touch.px>=5&&touch.px<315&&touch.py>=45&&touch.py<179&&(touch.py-45)%70<64;
+                if(tapped)contextSelection=(touch.py-45)/70;
+                if((down&KEY_A)||tapped){g.state=contextSelection==0?ST_NOTES:ST_INDEX;audioPlaySfx(SFX_MENU_CONFIRM);}
+            }
+        } else if(g.state==ST_NOTES){
+            if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
+                g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);
+            }else{
+                if(down&KEY_DUP){contextNoteSelection=(contextNoteSelection+GZ_LOG_COUNT-1)%GZ_LOG_COUNT;audioPlaySfx(SFX_MENU);}
+                if(down&KEY_DDOWN){contextNoteSelection=(contextNoteSelection+1)%GZ_LOG_COUNT;audioPlaySfx(SFX_MENU);}
+                if((down&KEY_TOUCH)&&touch.px>=5&&touch.px<315&&touch.py>=54&&touch.py<54+CONTEXT_NOTE_PER_PAGE*27&&(touch.py-54)%27<25){
+                    int i=(contextNoteSelection/CONTEXT_NOTE_PER_PAGE)*CONTEXT_NOTE_PER_PAGE+(touch.py-54)/27;
+                    if(i<GZ_LOG_COUNT){contextNoteSelection=i;audioPlaySfx(SFX_MENU);}
+                }
+            }
+        } else if(g.state==ST_INDEX){
+            if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
+                g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);
             }else{
                 if(down&KEY_DLEFT){indexStep(-1);audioPlaySfx(SFX_MENU);}
                 if(down&KEY_DRIGHT){indexStep(1);audioPlaySfx(SFX_MENU);}
@@ -2307,6 +2444,7 @@ int main(void) {
         } else if(g.state==ST_OVER&&((down&KEY_A)||(down&KEY_SELECT))) resetGame();
 
         if(before==ST_PLAY&&g.state!=ST_PLAY)writeBaseRecord();
+        if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
         audioSetMusic(g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG)?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
@@ -2335,6 +2473,7 @@ int main(void) {
     }
 
     writeBaseRecord();
+    writeContextRecord();
     audioFini();
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);

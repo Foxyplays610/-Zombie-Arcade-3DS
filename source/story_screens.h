@@ -52,8 +52,8 @@ static void drawDeathScreen(void){
     deathLine("MAY YOU REST",83,4.0f,reveal);
     deathLine("WITH TUNG TUNG",128,4.0f,reveal);
 }
-static void drawLoreScreen(void){
-    int i=g.loreSelected;if(i<0||i>=GZ_LOG_COUNT)i=0;
+static void drawLoreRecord(int i,const char *footer){
+    if(i<0||i>=GZ_LOG_COUNT)return;
     const GzLog *log=&gzLogs[i];
     C2D_DrawRectSolid(0,0,.1f,TOP_W,TOP_H,C2D_Color32(9,18,20,255));
     C2D_DrawRectSolid(12,14,.15f,376,212,C2D_Color32(22,38,39,255));
@@ -80,8 +80,9 @@ static void drawLoreScreen(void){
         if(*line)drawText(line,26,80+row*17,.60f,C2D_Color32(210,228,204,255));
     }else for(int n=0;n<6&&log->line[n];n++)
         drawText(log->line[n],26,82+n*20,.52f,C2D_Color32(210,228,204,255));
-    drawText("A / B : RETURN",28,210,.42f,C2D_Color32(160,188,160,255));
+    drawText(footer,28,210,.42f,C2D_Color32(160,188,160,255));
 }
+static void drawLoreScreen(void){drawLoreRecord(g.loreSelected,"A / B : RETURN");}
 static void drawStoryBottom(void){
     C2D_DrawRectSolid(0,0,.1f,320,240,C2D_Color32(0,0,0,255));
     if(g.state==ST_DEATH){
@@ -90,11 +91,11 @@ static void drawStoryBottom(void){
     }
     C2D_DrawRectSolid(10,12,.2f,300,215,C2D_Color32(17,31,34,255));
     drawText("FIELD TERMINAL",24,22,.75f,C2D_Color32(201,220,194,255));
-    int read=0;for(int i=0;i<GZ_LOG_COUNT;i++)if(g.loreRead&(1u<<i))read++;
+    int read=archivedLogCount();
     char status[32];snprintf(status,sizeof status,"RECOVERED %d / %d",read,GZ_LOG_COUNT);
     drawText(status,25,58,.6f,C2D_Color32(237,196,110,255));
     for(int i=0;i<GZ_LOG_COUNT;i++){
-        bool found=(g.loreRead&(1u<<i))!=0;
+        bool found=archivedLog(i);
         C2D_DrawRectSolid(25,88+i*21,.25f,12,12,found?C2D_Color32(115,191,143,255):C2D_Color32(58,74,71,255));
         drawText(found?gzLogs[i].title:"UNRECOVERED RECORD",43,86+i*21,pixelFontReady?.60f:.41f,C2D_Color32(190,209,182,255));
     }
