@@ -67,7 +67,14 @@ static void gzDrawCore(void){
 static void gzDrawApparition(void){
     if(!secretRoomOpen||!onScreen(970,130,35)||fxNightZombieSight(970,130)<.015f)return;
     float x=970,y=130+sinf(g.runTime*1.8f)*2;
-    // Original abstract winged silhouette, not a copied character.
+    // Render the approved Tung Tung sprite without changing the archive gate,
+    // collision, or visibility logic. Retain the old silhouette if art fails.
+    if(divineArtReady){
+        if(enhancedGraphics)fxRadial(x,y,25,25,.31f,181,214,183,45);
+        C2D_ImageTint tint;C2D_AlphaImageTint(&tint,.76f+.08f*sinf(g.runTime*1.2f));
+        divineDraw(0,x-20,y-25,.33f,40,&tint);
+        return;
+    }
     int pulse=125+(int)(24*sinf(g.runTime*1.2f));u32 pale=C2D_Color32(205,222,193,pulse);
     if(enhancedGraphics)fxRadial(x,y,25,25,.31f,181,214,183,50);
     for(int side=-1;side<=1;side+=2){

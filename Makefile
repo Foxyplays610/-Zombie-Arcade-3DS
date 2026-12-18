@@ -25,7 +25,10 @@ OBJS := $(SRCS:.c=.o) source/music_data.o
 
 all: $(TARGET).3dsx $(TARGET).cia
 
-source/main.o: source/context_archive.h source/bestiary_record.h source/bestiary.h source/fusion_recipes.h source/fusion_logic.h source/fusion_render.h source/fusion_texture.h source/movement.h source/pixel_font.h source/pixel_font_texture.h source/art32.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h source/weapon_render.h source/render_layers.h source/render_lighting.h source/render_atmosphere.h source/ground_zero_map.h source/ground_zero_render.h source/story_screens.h
+source/main.o: source/divine_profiles.h source/divine_render.h source/divine_texture.h source/context_archive.h source/bestiary_record.h source/bestiary.h source/fusion_recipes.h source/fusion_logic.h source/fusion_render.h source/fusion_texture.h source/movement.h source/pixel_font.h source/pixel_font_texture.h source/art32.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h source/weapon_render.h source/render_layers.h source/render_lighting.h source/render_atmosphere.h source/ground_zero_map.h source/ground_zero_render.h source/story_screens.h
+
+source/divine_texture.h: tools/pack_divine.py assets/divine_atlas.png | build
+	python3 tools/pack_divine.py --tex3ds "$(TEX3DS)" --source assets/divine_atlas.png --output $@ --build-dir build
 
 source/pixel_font_texture.h: tools/pack_pixel_font.py tools/pack_art32.py | build
 	python3 tools/pack_pixel_font.py --tex3ds "$(TEX3DS)" --output $@ --build-dir build
@@ -80,6 +83,6 @@ $(TARGET).cia: $(TARGET).elf assets/icon.png $(BANNER_IMAGE) packaging/zombiearc
 clean:
 	rm -f $(OBJS) $(TARGET).elf $(TARGET).smdh $(TARGET).3dsx $(TARGET).cia
 	rm -rf build
-	rm -f source/fusion_texture.h source/pixel_font_texture.h source/audio_assets.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h $(MUSIC_FILES)
+	rm -f source/divine_texture.h source/fusion_texture.h source/pixel_font_texture.h source/audio_assets.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h $(MUSIC_FILES)
 
 .PHONY: all clean
