@@ -50,7 +50,7 @@ static inline bool fxImage(C2D_Image im,const C2D_DrawParams *p,const C2D_ImageT
 #define C2D_DrawImage fxImage
 
 /* Kept separate from the high-score save: old saves remain compatible. */
-#define GRAPHICS_PREFS "sdmc:/3ds/zombiearcade.graphics"
+#define GRAPHICS_PREFS ZA_SAVE_PATH("zombiearcade.graphics")
 static void loadGraphicsPrefs(bool isNew){
     enhancedGraphics=isNew;stereoEnabled=false;
     FILE *f=fopen(GRAPHICS_PREFS,"rb");
@@ -59,7 +59,8 @@ static void loadGraphicsPrefs(bool isNew){
     }fclose(f);}
 }
 static void saveGraphicsPrefs(void){
-    mkdir("sdmc:/3ds",0777);
+    ZA_SAVE_DIR();
     FILE *f=fopen(GRAPHICS_PREFS,"wb");
     if(f){unsigned char p[4]={'Z','G',enhancedGraphics?1:0,stereoEnabled?1:0};fwrite(p,1,sizeof p,f);fclose(f);}
 }
+

@@ -1,4 +1,4 @@
-# Zombie Arcade 3DS
+# Zombie Arcade
 
 An original top-down zombie survival arcade game for Nintendo 3DS homebrew. Outskirts is a complete, explorable 56×36-tile town with housing, a police station, a market, a gas station, and a barricadable safehouse.
 
@@ -6,7 +6,12 @@ An original top-down zombie survival arcade game for Nintendo 3DS homebrew. Outs
 
 Each successful Actions build publishes `zombiearcade.3dsx` (Homebrew Launcher) and `zombiearcade.cia` (installable HOME Menu title). CIA installation requires a compatible, already-modded console and installer; it does not install on stock hardware.
 
-## Controls (during a run)
+### Windows PC edition (64-bit)
+Download [zombiearcade-windows.zip](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-windows.zip), extract it completely, then launch ZombieArcade.exe. The same original gameplay runs natively with WASD, mouse aiming and firing, keyboard shortcuts, and a clickable side panel. It is single-player, with standalone PC saves and fullscreen support. See `pc/PC_README.txt` for all controls.
+
+The desktop build uses SDL2 and the shared game source, preserving the original 3DS asset pipelines. Build from a clean checkout with SDL2 development libraries, GCC, make, Python 3 and Pillow: `make -f pc/Makefile` (Windows: add `EXE=pc/dist/ZombieArcade.exe`). Run `make -f pc/Makefile smoke` to test all maps, lighting, and menus with SDL's dummy video/audio drivers.
+
+## Controls (during a 3DS run)
 
 - Circle Pad: move; ABXY: shoot right/down/up/left; New 3DS C-Stick: aim/fire.
 - L/R/ZL/ZR: melee (knife available from the start).

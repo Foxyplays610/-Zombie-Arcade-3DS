@@ -11,6 +11,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef ZA_PC
+#define ZA_SAVE_PATH(name) pcSavePath(name)
+#define ZA_SAVE_DIR() ((void)0)
+#else
+#define ZA_SAVE_PATH(name) "sdmc:/3ds/" name
+#define ZA_SAVE_DIR() mkdir("sdmc:/3ds",0777)
+#endif
 #include "audio.h"
 #include "movement.h"
 #define ART32_IDS_ONLY
@@ -225,7 +232,7 @@ static bool bulletHitsWall(float x0, float y0, float x1, float y1) {
 
 
 // ---------------------------------------------------------------- save data
-#define SAVE_PATH "sdmc:/3ds/zombiearcade.sav"
+#define SAVE_PATH ZA_SAVE_PATH("zombiearcade.sav")
 #define SAVE_MAGIC 0x5A41524Bu
 #define NUM_SCORES 5
 #define NAME_CHARS 12
@@ -257,7 +264,7 @@ static void loadSave(void) {
 }
 
 static void writeSave(void) {
-    mkdir("sdmc:/3ds", 0777); // harmless if it already exists
+    ZA_SAVE_DIR(); // harmless if it already exists
     FILE *f = fopen(SAVE_PATH, "wb");
     if (f) { fwrite(&save, sizeof save, 1, f); fclose(f); }
 }
@@ -408,7 +415,7 @@ static Game g;
 static unsigned short fusionRecord[FUSION_RECIPE_COUNT];
 static ContextArchive loreArchive;
 static bool loreArchiveDirty=false;
-#define CONTEXT_SAVE_PATH "sdmc:/3ds/zombiearcade.context"
+#define CONTEXT_SAVE_PATH ZA_SAVE_PATH("zombiearcade.context")
 _Static_assert(LORE_LOG_COUNT<=CONTEXT_ARCHIVE_CAPACITY,"archive capacity");
 static bool archivedLog(int log){
     return log>=0&&log<LORE_LOG_COUNT&&contextHas(&loreArchive,loreLog(log)->archiveId);
@@ -420,7 +427,7 @@ static int archivedLevelCount(int map){int start=map==3?GZ_LOG_COUNT:0,n=0;for(i
 }
 static void writeContextRecord(void){
     if(!loreArchiveDirty)return;
-    mkdir("sdmc:/3ds",0777);
+    ZA_SAVE_DIR();
     if(contextWrite(CONTEXT_SAVE_PATH,&loreArchive))loreArchiveDirty=false;
 }
 static void recoverContextLog(int log){
@@ -429,18 +436,18 @@ static void recoverContextLog(int log){
     writeContextRecord();
 }
 static unsigned short baseRecord[BESTIARY_BASE_COUNT],cultRecord[CULT_COUNT];
-#define CULT_SAVE_PATH "sdmc:/3ds/zombiearcade.cult"
+#define CULT_SAVE_PATH ZA_SAVE_PATH("zombiearcade.cult")
 static bool cultDirty=false;
 static void loadCultRecord(void){FILE *f=fopen(CULT_SAVE_PATH,"rb");if(!f)return;char h[4];unsigned short counts[CULT_COUNT];if(fread(h,1,4,f)==4&&!memcmp(h,"ZCR1",4)&&fread(counts,sizeof counts,1,f)==1)memcpy(cultRecord,counts,sizeof counts);fclose(f);}
-static void writeCultRecord(void){if(!cultDirty)return;mkdir("sdmc:/3ds",0777);FILE *f=fopen(CULT_SAVE_PATH,"wb");if(!f)return;bool ok=fwrite("ZCR1",1,4,f)==4&&fwrite(cultRecord,sizeof cultRecord,1,f)==1;if(fclose(f)!=0)ok=false;if(ok)cultDirty=false;}
+static void writeCultRecord(void){if(!cultDirty)return;ZA_SAVE_DIR();FILE *f=fopen(CULT_SAVE_PATH,"wb");if(!f)return;bool ok=fwrite("ZCR1",1,4,f)==4&&fwrite(cultRecord,sizeof cultRecord,1,f)==1;if(fclose(f)!=0)ok=false;if(ok)cultDirty=false;}
 static void recordCultDefeat(int rank){int i=rank-1;if(i<0||i>=CULT_COUNT||cultRecord[i]==65535)return;bool first=!cultRecord[i];cultRecord[i]++;cultDirty=true;if(first)writeCultRecord();}
 static bool baseRecordDirty=false;
 static u64 baseRecordLastWrite=0;
-#define BASE_INDEX_SAVE_PATH "sdmc:/3ds/zombiearcade.bestiary"
+#define BASE_INDEX_SAVE_PATH ZA_SAVE_PATH("zombiearcade.bestiary")
 static void writeBaseRecord(void){
     if(!baseRecordDirty)return;
     baseRecordLastWrite=osGetTime();
-    mkdir("sdmc:/3ds",0777);
+    ZA_SAVE_DIR();
     if(bestiaryBaseWrite(BASE_INDEX_SAVE_PATH,baseRecord))baseRecordDirty=false;
 }
 static void recordBaseDefeat(int kind,bool boss){
@@ -451,7 +458,7 @@ static void recordBaseDefeat(int kind,bool boss){
     // Save unlocks immediately; batch repeat defeats to avoid SD writes in combat.
     if(first)writeBaseRecord();
 }
-#define FUSION_SAVE_PATH "sdmc:/3ds/zombiearcade.fusions"
+#define FUSION_SAVE_PATH ZA_SAVE_PATH("zombiearcade.fusions")
 static void loadFusionRecord(void){
     FILE *f=fopen(FUSION_SAVE_PATH,"rb");
     if(!f)return;
@@ -460,7 +467,7 @@ static void loadFusionRecord(void){
     fclose(f);
 }
 static void writeFusionRecord(void){
-    mkdir("sdmc:/3ds",0777);
+    ZA_SAVE_DIR();
     FILE *f=fopen(FUSION_SAVE_PATH,"wb");
     if(f){fwrite("ZF01",1,4,f);fwrite(fusionRecord,sizeof fusionRecord,1,f);fclose(f);}
 }
@@ -906,6 +913,11 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         if (cx * cx + cy * cy > 40 * 40) { ax = cx; ay = cy; }
     }
 
+#ifdef ZA_PC
+    bool mouseFire=false;
+    float mouseAx,mouseAy;
+    if(pcAim(g.px-g.camX,g.py-g.camY,&mouseAx,&mouseAy,&mouseFire)){ax=mouseAx;ay=mouseAy;}
+#endif
     // facing (used by melee): aim direction wins, otherwise movement direction
     if (ax != 0 || ay != 0) g.face = atan2f(ay, ax);
     else if (mx != 0 || my != 0) g.face = atan2f(my, mx);
@@ -913,7 +925,11 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     // gun
     g.fireCd -= dt;
     g.gunKick=fmaxf(0,g.gunKick-dt);g.muzzleT=fmaxf(0,g.muzzleT-dt);g.damageFlash=fmaxf(0,g.damageFlash-dt);
+    #ifdef ZA_PC
+    if(mouseFire&&(ax!=0||ay!=0)&&g.fireCd<=0)fireGun(atan2f(ay,ax));
+#else
     if((ax!=0||ay!=0)&&g.fireCd<=0)fireGun(atan2f(ay,ax));
+#endif
 
     // melee
     if (g.swingT > 0) g.swingT -= dt;
@@ -1212,6 +1228,29 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 #include "render_layers.h"
 #include "pixel_font.h"
 static void drawText(const char *s, float x, float y, float scale, u32 color) {
+#ifdef ZA_PC
+    static const char *const hints[][2]={
+        {"CIRCLE PAD: MOVE | ABXY: FIRE","WASD: MOVE | MOUSE: FIRE"},
+        {"UP: SEARCH  DOWN: RELOAD","E: SEARCH  R: RELOAD"},
+        {"LEFT: GUN  RIGHT: LIGHT  L/R: MELEE","Q: GUN  F: LIGHT  SPACE: MELEE"},
+        {"D-PAD: SELECT / A: CONFIRM","ARROWS: SELECT / ENTER: CONFIRM"},
+        {"START: RESUME","ESC: RESUME"},
+        {"SELECT / A: TRY AGAIN","ENTER: TRY AGAIN"},
+        {"UP: READ TERMINAL","E: READ TERMINAL"},
+        {"UP: REMOVE BARRICADE","E: REMOVE BARRICADE"},{"UP: BARRICADE FROM INSIDE","E: BARRICADE FROM INSIDE"},{"UP: OPEN CONTAINER","E: OPEN CONTAINER"},
+        {"A / B : RETURN","ENTER / ESC: RETURN"},
+        {"L/R: MELEE   RIGHT: LIGHT","SPACE: MELEE   F: LIGHT"},
+        {"LEFT: GUN   DOWN: RELOAD","Q: GUN   R: RELOAD"},
+        {"A: CONTINUE","ENTER: CONTINUE"},
+        {"A / B / START: CLOSE","ENTER / ESC: CLOSE"},
+        {"B: BACK TO CONTEXT","ESC: BACK TO CONTEXT"},
+        {"B: BACK TO MAIN MENU","ESC: BACK TO MAIN MENU"},
+        {"UP / DOWN OR L / R: CHANGE TAB","UP / DOWN: CHANGE TAB"},
+        {"X: FIRST","HOME: FIRST"},{"L: -10","PGUP: -10"},{"R: +10","PGDN: +10"},{"Y: LAST","END: LAST"},
+        {"UP","E"},{"TAP: +2 LIFE","CLICK: +2 LIFE"},{"TAP: +1 LIFE","CLICK: +1 LIFE"},
+    };
+    for(unsigned i=0;i<sizeof hints/sizeof hints[0];i++)if(!strcmp(s,hints[i][0])){s=hints[i][1];break;}
+#endif
     if(pixelFontReady){pixelText(s,x,y,scale,color);return;}
     C2D_Text t;
     C2D_TextParse(&t, textBuf, s);
@@ -1962,7 +2001,11 @@ static void drawMenus(void){
     u32 white=hudCol(234,231,211),gold=hudCol(245,196,111),muted=hudCol(156,177,177);
     char lightOption[32];snprintf(lightOption,sizeof(lightOption),"LIGHTING: %s",LIGHT_MODES[lightingMode]);
     const char *fxOption=enhancedGraphics?"FX: BALANCED":"FX: STANDARD";
+    #ifdef ZA_PC
+    const char *stereoOption=pcFullScreen()?"WINDOW: FULLSCREEN":"WINDOW: WINDOWED";
+#else
     const char *stereoOption=stereoEnabled?"3D: SLIDER":"3D: OFF";
+#endif
     hudPanel(5,7,310,225,false);
     if(g.state==ST_TITLE){
         drawText("ZOMBIE ARCADE",13,12,.79f,gold);
@@ -2376,7 +2419,12 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
         C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
         drawText("ZOMBIE",pixelFontReady?(TOP_W-pixelTextWidth("ZOMBIE",2.3f))*.5f:72,46,pixelFontReady?2.3f:1.5f,C2D_Color32(90,220,245,255));
         drawText("ARCADE",pixelFontReady?(TOP_W-pixelTextWidth("ARCADE",2.3f))*.5f:102,94,pixelFontReady?2.3f:1.5f,C2D_Color32(255,85,75,255));
-        drawText("3DS SURVIVAL",pixelFontReady?(TOP_W-pixelTextWidth("3DS SURVIVAL",.70f))*.5f:120,145,pixelFontReady?.70f:0.55f,C2D_Color32(230,230,230,255));
+#ifdef ZA_PC
+        const char *edition="PC SURVIVAL";
+#else
+        const char *edition="3DS SURVIVAL";
+#endif
+        drawText(edition,pixelFontReady?(TOP_W-pixelTextWidth(edition,.70f))*.5f:120,145,pixelFontReady?.70f:0.55f,C2D_Color32(230,230,230,255));
         for(int i=0;i<5;i++)C2D_DrawCircleSolid(45+i*75,205,0.3f,5,C2D_Color32(80+i*22,160,75,255));
     }
     fxWorld=false;fxRaisedTile=false;fxEye=0;
@@ -2419,8 +2467,33 @@ int main(void) {
     resetGame();
     g.state = ST_TITLE;
 
+#ifdef ZA_PC
+    if(pcSmokeRequested()){
+        if(!artReady||!yardArtReady||!gzArtReady||!catArtReady||!divineArtReady||!legacyArtReady||!fusionArtReady||!weaponArtReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
+        for(int map=0;map<4;map++){
+            selectedLevel=map;resetGame();g.state=ST_PLAY;
+            for(int tick=0;tick<180;tick++)update(1.f/60,0,(circlePosition){0,0},(circlePosition){0,0});
+            if(g.wave<1){fprintf(stderr,"Wave failed to start on map %d\n",map);return 4;}
+            for(int mode=LIGHT_DAY;mode<=LIGHT_NIGHT;mode+=2){
+                lightingMode=(LightingMode)mode;g.flashlight=true;enhancedGraphics=true;
+                for(int j=0;j<3;j++){update(1.f/60,0,(circlePosition){156,0},(circlePosition){0,0});if(j==1)g.face+=.5f;
+                    C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);bottomTab=(map+j)%4;drawBottom();C3D_FrameEnd(0);}
+            }
+        }
+        State testStates[]={ST_TITLE,ST_PAUSE,ST_CONTEXT,ST_NOTES,ST_INDEX,ST_DIVINE,ST_LEGACY,ST_LOG,ST_DEATH,ST_OVER};
+        for(unsigned i=0;i<sizeof testStates/sizeof testStates[0];i++){
+            g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: 4 maps, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
+        audioFini();gfxExit();return errors?3:0;
+    }
+#endif
     u64 fpsStart=osGetTime();unsigned fpsFrames=0;
     while (aptMainLoop()) {
+#ifdef ZA_PC
+        pcSetPlaying(g.state==ST_PLAY);
+#endif
         hidScanInput();
         u32 down = hidKeysDown(), held = hidKeysHeld();
         if ((down & KEY_START) && g.state == ST_TITLE) break;
@@ -2429,6 +2502,15 @@ int main(void) {
         touchPosition touch; hidTouchRead(&touch);
         if(g.state==ST_PLAY && !(down&KEY_START)) {
             bool searchPressed=(down&KEY_DUP)!=0;
+#ifdef ZA_PC
+            if(pcPressed(SDL_SCANCODE_I))bottomTab=bottomTab==1?0:1;
+            if(pcPressed(SDL_SCANCODE_M))bottomTab=bottomTab==2?0:2;
+            if(pcPressed(SDL_SCANCODE_J))bottomTab=bottomTab==3?0:3;
+            if(pcPressed(SDL_SCANCODE_H)){if(g.medkits>0)useHeal(true);else useHeal(false);}
+            if(pcPressed(SDL_SCANCODE_1))selectGun(0);
+            if(pcPressed(SDL_SCANCODE_2))selectGun(1);
+            if(pcPressed(SDL_SCANCODE_3))selectGun(2);
+#endif
             if(down&KEY_DDOWN)startReload();
             if(down&KEY_DLEFT)cycleGun();
             if(down&KEY_DRIGHT){g.flashlight=!g.flashlight;audioPlaySfx(SFX_MENU_CONFIRM);}
@@ -2467,7 +2549,14 @@ int main(void) {
                 else if(menuSelection==4){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
                 else if(menuSelection==5){lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==6){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==7){stereoEnabled=!stereoEnabled;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==7){
+#ifdef ZA_PC
+                    pcToggleFullscreen();
+#else
+                    stereoEnabled=!stereoEnabled;saveGraphicsPrefs();
+#endif
+                    audioPlaySfx(SFX_MENU_CONFIRM);
+                }
             }
         } else if(g.state==ST_CONTEXT){
             if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
@@ -2529,13 +2618,25 @@ int main(void) {
             if(down&KEY_START)g.state=ST_PLAY;
             if(down&KEY_DUP){pauseSelection=(pauseSelection+6)%7;audioPlaySfx(SFX_MENU);}
             if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%7;audioPlaySfx(SFX_MENU);}
+#ifdef ZA_PC
+            bool pauseTapped=(down&KEY_TOUCH)&&touch.px>=11&&touch.px<216&&touch.py>=39&&touch.py<39+7*21;
+            if(pauseTapped)pauseSelection=(touch.py-39)/21;
+            if((down&KEY_A)||pauseTapped){
+#else
             if(down&KEY_A){
+#endif
                 if(pauseSelection==0)g.state=ST_PLAY;
                 else if(pauseSelection==1)resetGame();
                 else if(pauseSelection==2){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
                 else if(pauseSelection==3)lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);
                 else if(pauseSelection==4){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();}
-                else if(pauseSelection==5){stereoEnabled=!stereoEnabled;saveGraphicsPrefs();}
+                else if(pauseSelection==5){
+#ifdef ZA_PC
+                    pcToggleFullscreen();
+#else
+                    stereoEnabled=!stereoEnabled;saveGraphicsPrefs();
+#endif
+                }
                 else g.state=ST_TITLE;
                 audioPlaySfx(SFX_MENU_CONFIRM);
             }
@@ -2571,6 +2672,10 @@ int main(void) {
         C2D_TargetClear(bot, C2D_Color32(15, 15, 20, 255));
         C2D_SceneBegin(bot);
         drawBottom();
+#ifdef ZA_PC
+        pcSetPlaying(g.state==ST_PLAY);
+        pcSetSceneLabel(g.state==ST_PLAY||g.state==ST_PAUSE?LEVEL_NAMES[currentMap]:"ZOMBIE ARCADE");
+#endif
         C3D_FrameEnd(0);
         fpsFrames++;
         u64 now=osGetTime(),elapsed=now-fpsStart;

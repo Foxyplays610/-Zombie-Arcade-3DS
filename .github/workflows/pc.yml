@@ -1,0 +1,52 @@
+name: Build Windows PC game
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-pillow
+            mingw-w64-ucrt-x86_64-pkgconf
+            make
+            zip
+      - name: Build and smoke test Windows port
+        run: |
+          make -f pc/Makefile EXE=pc/dist/ZombieArcade.exe SDL_LIBS="-L/ucrt64/lib -lSDL2"
+          make -f pc/Makefile smoke EXE=pc/dist/ZombieArcade.exe
+          cp /ucrt64/bin/SDL2.dll pc/dist/
+          # Bundle MinGW dependencies recursively, leaving Windows system DLLs alone.
+          for pass in 1 2 3; do
+            for name in $(objdump -p pc/dist/*.exe pc/dist/*.dll | awk '/DLL Name:/ {print $3}' | sort -u); do
+              if [[ -f "/ucrt64/bin/$name" && ! -f "pc/dist/$name" ]]; then cp "/ucrt64/bin/$name" pc/dist/; fi
+            done
+          done
+          license=$(find /ucrt64/share/licenses -ipath '*sdl2*' -iname '*license*' -type f | head -1)
+          test -n "$license"
+          cp "$license" pc/dist/SDL2-LICENSE.txt
+          cd pc/dist && zip -qr ../../zombiearcade-windows.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zombiearcade-windows
+          path: zombiearcade-windows.zip
+      - name: Publish Windows ZIP
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          files: zombiearcade-windows.zip
+          overwrite_files: true
