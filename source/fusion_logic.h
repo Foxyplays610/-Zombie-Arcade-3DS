@@ -6,8 +6,23 @@
 #define TITAN_DASH_TIME .60f
 enum { TITAN_IDLE, TITAN_PULSE_WARN, TITAN_PULSE_RECOVER, TITAN_DASH_WARN, TITAN_DASH, TITAN_RECOVER };
 
+static bool gzIsFusion(const Zombie *z){return z->kind==Z_CONFLUX||z->kind==Z_TITAN;}
 static bool gzFusionEligible(const Zombie *z){
-    return z->active&&z->hp>0&&!z->boss&&z->kind!=Z_CONFLUX&&z->kind!=Z_TITAN;
+    return z->active&&z->hp>0&&!z->boss&&(unsigned)z->kind<FUSION_PARENT_COUNT;
+}
+static float gzPulseRadius(const Zombie *z){return z->kind==Z_TITAN?TITAN_PULSE_RADIUS:23+fusionDef(z->fusionId)->body*10;}
+static float gzDashSpeed(const Zombie *z){return z->kind==Z_TITAN?TITAN_DASH_SPEED:88+fusionDef(z->fusionId)->speed*32;}
+static float gzDashTime(const Zombie *z){return z->kind==Z_TITAN?TITAN_DASH_TIME:.38f;}
+static float gzPulseWarn(const Zombie *z){return z->kind==Z_TITAN?1.05f:.85f;}
+static float gzDashWarn(const Zombie *z){return z->kind==Z_TITAN?.85f:.70f;}
+static void gzFusionRegen(Zombie *z,float dt){
+    const FusionDef *d=fusionDef(z->fusionId);
+    if(!(d->flags&FF_REGEN)||z->alerted||z->burn>0||gzPoolAt(z->x,z->y)<0||z->hp>=z->maxHp){z->regenCd=0;return;}
+    z->regenCd+=dt;
+    if(z->regenCd>=d->cooldown){
+        int hp=z->hp+((d->flags&FF_REGEN_PLUS)?2:1);
+        z->hp=hp<z->maxHp?hp:z->maxHp;z->regenCd=0;
+    }
 }
 static bool gzAttract(Zombie *z,float chase,float dt){
     if(!gzFusionEligible(z))return false;
@@ -30,10 +45,10 @@ static bool gzAttract(Zombie *z,float chase,float dt){
     if(!mapBlockedBody(z->x,ny,7))z->y=ny;
     return dist2(oldX,oldY,z->x,z->y)>.000001f;
 }
-/* Wave 3 offers a discoverable opportunity: two existing wave slots become
- * Tanks on clear road near one outdoor pool, never spawned inside liquid. */
+/* From wave 3, two existing wave slots form a discoverable pairing on
+ * clear road near one outdoor pool, never spawned inside liquid. */
 static bool gzFindTankSpawn(float *x,float *y){
-    if(g.wave!=3)return false;
+    if(g.wave<3)return false;
     refreshPaths(0);
     int bestPool=-1;float bx=0,by=0,best=1e30f;
     for(int p=2;p<GZ_POOL_COUNT;p++){
@@ -56,25 +71,28 @@ static bool gzMerge(int p,int ai,int bi){
     if(ai<0||ai>=MAX_ZOMBIES||bi<0||bi>=MAX_ZOMBIES||ai==bi)return false;
     Zombie *a=&g.zombies[ai],*b=&g.zombies[bi];
     if(!gzFusionEligible(a)||!gzFusionEligible(b)||gzPoolAt(a->x,a->y)!=p||gzPoolAt(b->x,b->y)!=p)return false;
-    bool titan=a->kind==Z_TANK&&b->kind==Z_TANK;
+    int id=fusionRecipeIndex(a->kind,b->kind);
+    if(id<0)return false;
+    const FusionDef *def=fusionDef(id);
+    bool titan=id==FUSION_TITAN_ID;
     float x=(a->x+b->x)*.5f,y=(a->y+b->y)*.5f;
     if(mapBlockedBody(x,y,7)){x=a->x;y=a->y;}
     if(mapBlockedBody(x,y,7))return false;
     int missing=(a->maxHp-a->hp)+(b->maxHp-b->hp);
     if(missing<0)missing=0;
-    int maximum=a->maxHp+b->maxHp+(titan?18+g.wave*3:3+g.wave/2);
+    int maximum=a->maxHp+b->maxHp+def->hpBonus+(titan?g.wave*3:g.wave/2);
     if(titan&&maximum<60)maximum=60;
     int health=maximum-missing;if(health<1)health=1;
     bool alerted=a->alerted||b->alerted;
     // No phantom kills, extra waves, or scores. The resulting enemy takes
     // both parents' existing damage, and cannot fuse again.
     *a=(Zombie){.active=true,.x=x,.y=y,.kind=titan?Z_TITAN:Z_CONFLUX,
-        .boss=titan,.hp=health,.maxHp=maximum,.armor=titan?4:1,
+        .boss=titan,.hp=health,.maxHp=maximum,.armor=def->armor,.fusionId=id,
         .alerted=alerted,.alertTimer=alerted?5.0f:0,.groanCd=.4f,.specialCd=1.6f,.spitCd=1.2f};
     b->active=false;
     g.fusionPools[p].flash=.85f;
     if(dist2(x,y,g.px,g.py)<210*210&&lineOfSight(g.px,g.py,x,y)){
-        g.fusionNotice=2.5f;g.fusionBossNotice=titan;audioPlaySfx(SFX_LEVEL);
+        g.fusionNotice=2.5f;g.fusionBossNotice=titan;g.fusionNoticeRecipe=id;audioPlaySfx(SFX_LEVEL);
     }
     return true;
 }
@@ -114,42 +132,50 @@ static void gzTitanHit(const Zombie *z){
 /* True means the Titan's special state owns its movement for this tick.
  * Windups lock direction/position. Pulse and dash check real collision/LOS. */
 static bool gzTitanStep(Zombie *z,float dt,float chase){
-    if(z->kind!=Z_TITAN)return false;
+    if(!gzIsFusion(z))return false;
+    const FusionDef *def=fusionDef(z->fusionId);
+    bool titan=z->kind==Z_TITAN;
+    unsigned flags=titan?(FF_PULSE|FF_LUNGE):def->flags;
+    if(!(flags&(FF_PULSE|FF_LUNGE)))return false;
     if(g.confuse>0){z->special=TITAN_IDLE;z->specialCd=1.6f;return false;}
     if(chase<=0)return true;
     float d2=dist2(z->x,z->y,g.px,g.py);
     if(z->special==TITAN_IDLE){
         z->specialCd=fmaxf(0,z->specialCd-dt);
-        if(!z->alerted||z->specialCd>0||d2>145*145||!lineOfSight(z->x,z->y,g.px,g.py))return false;
-        bool pulse=d2<76*76&&(z->specialNext==0||d2<35*35);
+        float pulseReach=gzPulseRadius(z)+24;
+        float dashReach=titan?145:95;
+        bool canPulse=(flags&FF_PULSE)&&d2<pulseReach*pulseReach;
+        bool canDash=(flags&FF_LUNGE)&&d2<dashReach*dashReach;
+        if(!z->alerted||z->specialCd>0||(!canPulse&&!canDash)||!lineOfSight(z->x,z->y,g.px,g.py))return false;
+        bool pulse=canPulse&&(!canDash||z->specialNext==0||d2<35*35);
         z->special=pulse?TITAN_PULSE_WARN:TITAN_DASH_WARN;
         z->specialNext=pulse?1:0;
-        z->specialT=pulse?1.05f:.85f;
+        z->specialT=pulse?gzPulseWarn(z):gzDashWarn(z);
         z->specialAngle=atan2f(g.py-z->y,g.px-z->x);
-        audioPlaySfx(SFX_ZOMBIE_BRUTE);
+        audioPlaySfx(titan?SFX_ZOMBIE_BRUTE:SFX_ZOMBIE_RUNNER);
         return true;
     }
     z->specialT-=dt;
     switch(z->special){
     case TITAN_PULSE_WARN:
         if(z->specialT<=0){
-            if(d2<TITAN_PULSE_RADIUS*TITAN_PULSE_RADIUS)gzTitanHit(z);
+            float radius=gzPulseRadius(z);if(d2<radius*radius)gzTitanHit(z);
             z->special=TITAN_PULSE_RECOVER;z->specialT=.60f;
             audioPlaySfx(SFX_MELEE);
         }return true;
     case TITAN_DASH_WARN:
-        if(z->specialT<=0){z->special=TITAN_DASH;z->specialT=TITAN_DASH_TIME;}
+        if(z->specialT<=0){z->special=TITAN_DASH;z->specialT=gzDashTime(z);}
         return true;
     case TITAN_DASH:{
-        float step=TITAN_DASH_SPEED*dt;
+        float step=gzDashSpeed(z)*dt;
         float nx=z->x+cosf(z->specialAngle)*step,ny=z->y+sinf(z->specialAngle)*step;
         if(mapBlockedBody(nx,ny,7)||bulletHitsWall(z->x,z->y,nx,ny))z->specialT=0;
         else {z->x=nx;z->y=ny;}
-        if(dist2(z->x,z->y,g.px,g.py)<19*19)gzTitanHit(z);
+        float reach=titan?19:13;if(dist2(z->x,z->y,g.px,g.py)<reach*reach)gzTitanHit(z);
         if(z->specialT<=0){z->special=TITAN_RECOVER;z->specialT=.65f;}
         return true;}
     case TITAN_PULSE_RECOVER:case TITAN_RECOVER:
-        if(z->specialT<=0){z->special=TITAN_IDLE;z->specialCd=2.1f;}
+        if(z->specialT<=0){z->special=TITAN_IDLE;z->specialCd=titan?2.1f:def->cooldown;}
         return true;
     default:z->special=TITAN_IDLE;return false;
     }

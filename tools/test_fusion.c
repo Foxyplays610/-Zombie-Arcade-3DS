@@ -16,10 +16,11 @@ static void mapRect(int m,int x0,int y0,int x1,int y1,char c){
 }
 #include "../source/ground_zero_map.h"
 typedef enum {Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_CONFLUX,Z_TITAN,Z_COUNT} ZombieKind;
-typedef struct{float x,y;int hp,maxHp;bool active,alerted;float wa,wt,burn,burnTick,spitCd,groanCd,alertTimer,screamCd,screamFx;int armor;bool boss;ZombieKind kind;unsigned special,specialNext;float specialT,specialCd,specialAngle;} Zombie;
+#include "../source/fusion_recipes.h"
+typedef struct{float x,y;int hp,maxHp;bool active,alerted;float wa,wt,burn,burnTick,spitCd,groanCd,alertTimer,screamCd,screamFx;int armor;bool boss;ZombieKind kind;unsigned special,specialNext;float specialT,specialCd,specialAngle,regenCd;int fusionId;} Zombie;
 typedef struct{int a,b;float elapsed,flash;}FusionPool;
-static struct{Zombie zombies[MAX_ZOMBIES];FusionPool fusionPools[GZ_POOL_COUNT];float px,py,face,invuln,damageFlash,fusionNotice,confuse;int wave,lives,combo,weapon,fusionSeedPool,fusionTanksRemaining,toSpawn;bool shield,fusionBossNotice;}g;
-enum{W_NONE,W_SHIELD,SFX_LEVEL,SFX_HURT,SFX_ZOMBIE_BRUTE,SFX_MELEE};
+static struct{Zombie zombies[MAX_ZOMBIES];FusionPool fusionPools[GZ_POOL_COUNT];float px,py,face,invuln,damageFlash,fusionNotice,confuse;int wave,lives,combo,weapon,fusionSeedPool,fusionPairRemaining,toSpawn,fusionNoticeRecipe;bool shield,fusionBossNotice;}g;
+enum{W_NONE,W_SHIELD,SFX_LEVEL,SFX_HURT,SFX_ZOMBIE_BRUTE,SFX_MELEE,SFX_ZOMBIE_RUNNER};
 static int deaths,sounds;
 static void audioPlaySfx(int v){(void)v;sounds++;}
 static void endGame(void){deaths++;}
@@ -79,5 +80,30 @@ int main(void){
  clear();put(0,Z_TITAN,530,350,60,60);z=&g.zombies[0];g.px=531;g.py=350;g.shield=true;
  gzTitanHit(z);assert(!g.shield&&g.lives==3);
  z->special=TITAN_PULSE_WARN;z->specialT=.1f;assert(gzTitanStep(z,.2f,0)&&z->specialT==.1f);
+ // Every unordered pairing is distinct, reverse-order invariant, and merges with correct stats.
+ bool seen[FUSION_RECIPE_COUNT]={0};
+ for(int a=0;a<FUSION_PARENT_COUNT;a++)for(int b=a;b<FUSION_PARENT_COUNT;b++){
+   int id=fusionRecipeIndex(a,b);
+   assert(id>=0&&id<FUSION_RECIPE_COUNT&&!seen[id]&&id==fusionRecipeIndex(b,a));seen[id]=true;
+   const FusionDef *d=fusionDef(id);assert(d->a==a&&d->b==b&&d->speed>0&&d->body>0&&d->cooldown>0);
+   for(int j=0;j<id;j++)assert(strcmp(fusionDef(j)->name,d->name));
+   clear();put(0,(ZombieKind)b,110,350,18,20);put(1,(ZombieKind)a,150,370,17,20);ticks(40);
+   z=&g.zombies[0];assert(z->fusionId==id&&z->active&&!g.zombies[1].active&&z->armor==d->armor&&z->maxHp-z->hp==5);
+   assert(z->boss==(id==FUSION_TITAN_ID));
+   assert(z->kind==(id==FUSION_TITAN_ID?Z_TITAN:Z_CONFLUX));
+   assert(!gzFusionEligible(z));
+ }
+ for(int i=0;i<FUSION_RECIPE_COUNT;i++)assert(seen[i]);
+ assert(fusionRecipeIndex(-1,0)==-1&&fusionRecipeIndex(0,Z_CONFLUX)==-1);
+ clear();put(0,Z_CONFLUX,110,350,9,20);z=&g.zombies[0];z->fusionId=fusionRecipeIndex(Z_LEECH,Z_LEECH);
+ for(int i=0;i<120;i++){gzFusionRegen(z,1.f/60);}assert(z->hp==11);
+ z->alerted=true;for(int i=0;i<180;i++)gzFusionRegen(z,1.f/60);assert(z->hp==11);
+ z->alerted=false;z->hp=19;for(int i=0;i<120;i++)gzFusionRegen(z,1.f/60);assert(z->hp==20);
+ clear();put(0,Z_CONFLUX,530,350,20,20);z=&g.zombies[0];z->fusionId=fusionRecipeIndex(Z_RUNNER,Z_RUNNER);z->alerted=true;g.px=530;g.py=380;
+ assert(gzTitanStep(z,1.f/60,50)&&z->special==TITAN_DASH_WARN);
+ clear();put(0,Z_CONFLUX,530,350,20,20);z=&g.zombies[0];z->fusionId=fusionRecipeIndex(Z_SCREAMER,Z_SCREAMER);z->alerted=true;g.px=530;g.py=380;
+ assert(gzTitanStep(z,1.f/60,50)&&z->special==TITAN_PULSE_WARN);
+ clear();g.wave=4;assert(gzFindTankSpawn(&x,&y));
+ printf("Validated 45 unique recipes, reverse pairings, hybrid regeneration, hybrid telegraphs and seeded pairing.\n");
  printf("Validated all four pool identities, stable simultaneous fusion, damage carryover, Tank boss, no recursion, spawn accounting, Tank pair spawn, timed pulse, dash wall clearance and shield.\n");
 }

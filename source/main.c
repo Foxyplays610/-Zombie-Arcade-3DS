@@ -341,13 +341,15 @@ static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUS
 static const char *LIGHT_GRADES[4]={"NORMAL","DAY","DUSK","NIGHT"};
 
 typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_CONFLUX,Z_TITAN,Z_COUNT } ZombieKind;
+#include "fusion_recipes.h"
+_Static_assert(Z_CONFLUX==FUSION_PARENT_COUNT,"Fusion parent ordering must match recipe table");
 static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","CONFLUX","TITAN","BRUTE"};
 typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
 typedef struct {const char *name;int mag,maxReserve,damage,pellets;float cool,reload;} GunDef;
 static const GunDef GUNS[G_COUNT]={{"PISTOL",12,180,1,1,.18f,.70f},{"SHOTGUN",6,60,1,5,.65f,1.10f},{"SMG",24,240,1,1,.085f,.85f}};
 #define BAG_CAP 6
 typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int damage,hit[2]; } Bullet;
-typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle; } Zombie;
+typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle,regenCd; int fusionId; } Zombie;
 typedef struct {int a,b;float elapsed,flash;} FusionPool;
 typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
 
@@ -380,19 +382,40 @@ typedef struct {
     bool silencer, quietShoes;
     int damageUpgrade, medkits;
     int zombieKills[Z_COUNT+1];
+    int fusionKills[FUSION_RECIPE_COUNT];
     FusionPool fusionPools[GZ_POOL_COUNT];
-    int fusionSeedPool,fusionTanksRemaining;
+    int fusionSeedPool,fusionPairRemaining,fusionSeedRecipe;
     float fusionNotice;
     bool fusionBossNotice;
+    int fusionNoticeRecipe;
     bool openedCrates[MAP_ROWS][MAP_COLS];
     u8 crateReward[MAP_ROWS][MAP_COLS];
 } Game;
 
 static Game g;
+static unsigned short fusionRecord[FUSION_RECIPE_COUNT];
+#define FUSION_SAVE_PATH "sdmc:/3ds/zombiearcade.fusions"
+static void loadFusionRecord(void){
+    FILE *f=fopen(FUSION_SAVE_PATH,"rb");
+    if(!f)return;
+    char magic[4];unsigned short counts[FUSION_RECIPE_COUNT];
+    if(fread(magic,1,4,f)==4&&!memcmp(magic,"ZF01",4)&&fread(counts,sizeof counts,1,f)==1)memcpy(fusionRecord,counts,sizeof counts);
+    fclose(f);
+}
+static void writeFusionRecord(void){
+    mkdir("sdmc:/3ds",0777);
+    FILE *f=fopen(FUSION_SAVE_PATH,"wb");
+    if(f){fwrite("ZF01",1,4,f);fwrite(fusionRecord,sizeof fusionRecord,1,f);fclose(f);}
+}
+static int pickFusionRecipe(void){
+    int chosen=-1,n=0;
+    for(int i=0;i<FUSION_RECIPE_COUNT;i++)if(i!=FUSION_TITAN_ID&&fusionRecord[i]==0){++n;if(rand()%n==0)chosen=i;}
+    return chosen>=0?chosen:rand()%FUSION_RECIPE_COUNT;
+}
 static C2D_TextBuf textBuf;
 static float animClock = 0.0f;
 static bool playerMoving = false;
-static int bottomTab = 0;
+static int bottomTab = 0,indexPage=0;
 static unsigned short pathDist[MAP_ROWS][MAP_COLS];
 static int pathPlayerCol=-1,pathPlayerRow=-1;
 static bool pathDirty=true;
@@ -537,6 +560,7 @@ static void searchContainer(void) {
 static void resetGame(void) {
     memset(&g, 0, sizeof g);
     g.fusionSeedPool=-1;
+    for(int i=0;i<FUSION_RECIPE_COUNT;i++)g.fusionKills[i]=fusionRecord[i];
     for(int p=0;p<GZ_POOL_COUNT;p++)g.fusionPools[p].a=g.fusionPools[p].b=-1;
     g.state = ST_PLAY;
     g.level = selectedLevel;
@@ -560,7 +584,7 @@ static void resetGame(void) {
     g.weapon=W_KNIFE;g.weaponT=99999;g.flashlight=true;g.safeRestWave=-1;
     if(currentMap==2){g.face=-PI_F*.5f;g.lightClock=86;g.medkits=2;}
 
-    bottomTab = 0;
+    bottomTab = 0;indexPage=0;
 }
 
 static int multiplier(void) { return 1 + (g.combo / 10 > 9 ? 9 : g.combo / 10); }
@@ -657,11 +681,11 @@ static bool spawnZombie(void) {
     for(int i=0;i<MAX_ZOMBIES;i++){
         if(g.zombies[i].active)continue;
         float x,y;
-        bool seededTank=currentMap==2&&g.fusionTanksRemaining>0&&gzFindTankSpawn(&x,&y);
-        if(!seededTank&&!findSpawnPoint(&x,&y))return false;
         bool boss = (g.wave > 0 && g.wave % 5 == 0 && g.toSpawn == 1);
+        bool seededPair=!boss&&currentMap==2&&g.fusionPairRemaining>0&&gzFindTankSpawn(&x,&y);
+        if(!seededPair&&!findSpawnPoint(&x,&y))return false;
         ZombieKind kind = Z_NORMAL;
-        if(seededTank&&!boss){kind=Z_TANK;g.fusionTanksRemaining--;}
+        if(seededPair){const FusionDef *d=fusionDef(g.fusionSeedRecipe);kind=(ZombieKind)(g.fusionPairRemaining==2?d->a:d->b);g.fusionPairRemaining--;}
         else if (!boss) {int roll=rand()%100;
             if(currentMap==2&&roll>=80)kind=Z_LEECH;
             else if(currentMap==2&&roll>=65&&g.wave>=2)kind=Z_HUSK;
@@ -709,10 +733,14 @@ static void dropRareWeapon(float x, float y) {
 
 static void killZombie(Zombie *z, bool canDrop) {
     z->active = false;
+    if(gzIsFusion(z)&&z->fusionId>=0&&z->fusionId<FUSION_RECIPE_COUNT){
+        int id=z->fusionId;
+        if(fusionRecord[id]<65535){g.fusionKills[id]=++fusionRecord[id];writeFusionRecord();}
+    }
     if(z->kind==Z_TITAN)g.zombieKills[Z_TITAN]++;else if(z->boss)g.zombieKills[Z_COUNT]++;else if((unsigned)z->kind<Z_COUNT)g.zombieKills[z->kind]++;
     if(canDrop&&frand()<.18f){addAmmo(g.gun,g.gun==G_SHOTGUN?2:g.gun==G_SMG?9:5);}
     g.combo++;
-    g.score += (z->kind==Z_TITAN?(1800+g.wave*150):z->kind==Z_CONFLUX?250:z->boss?(1000+g.wave*100):100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1) * (g.survival ? 2 : 1);
+    g.score += (z->kind==Z_TITAN?(1800+g.wave*150):z->kind==Z_CONFLUX?200+fusionDef(z->fusionId)->hpBonus*15:z->boss?(1000+g.wave*100):100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1) * (g.survival ? 2 : 1);
     audioPlaySfx(SFX_KILL);
     if (z->boss && canDrop) { dropPickup(z->x, z->y); dropRareWeapon(z->x + 12, z->y); }
     else if (canDrop && frand() < 0.025f) dropRareWeapon(z->x, z->y);
@@ -846,7 +874,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         }
         for (int j = 0; j < MAX_ZOMBIES; j++) {
             Zombie *z = &g.zombies[j];
-            float hitRadius=z->kind==Z_TITAN?16.0f:z->kind==Z_CONFLUX?11.0f:9.0f;
+            float hitRadius=z->kind==Z_TITAN?16.0f:z->kind==Z_CONFLUX?fminf(14.0f,fmaxf(8.0f,9.0f*fusionDef(z->fusionId)->body)):9.0f;
             if (!z->active || dist2(b->x,b->y,z->x,z->y)>hitRadius*hitRadius||
                 ((z->kind==Z_TITAN||z->kind==Z_CONFLUX)&&!lineOfSight(b->x,b->y,z->x,z->y))) continue;
             if (b->pierce) {
@@ -886,7 +914,9 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
         float soundRange=g.quietShoes?23.0f:48.0f;
         if(playerMoving&&dist2(z->x,z->y,g.px,g.py)<soundRange*soundRange){z->alerted=true;z->alertTimer=4.0f;}
-        float sightRange=z->kind==Z_TITAN?165.0f:z->kind==Z_SCREAMER?145.0f:z->kind==Z_LEECH?132.0f:112.0f;
+        const FusionDef *hybrid=gzIsFusion(z)?fusionDef(z->fusionId):NULL;
+        unsigned fusionFlags=hybrid?hybrid->flags:0;
+        float sightRange=z->kind==Z_TITAN?165.0f:z->kind==Z_SCREAMER?145.0f:z->kind==Z_LEECH?132.0f:(fusionFlags&(FF_STALK|FF_CALL))?142.0f:112.0f;
         if(currentMap==0&&g.weatherClock>=102&&g.weatherClock<130)sightRange*=.76f;
         if(currentMap==1&&g.weatherClock>=84&&g.weatherClock<122)sightRange*=.88f;
         if(currentMap==1&&playerMoving&&!g.quietShoes){
@@ -898,17 +928,19 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         }
         if (z->alerted) { z->alertTimer-=dt; if(z->alertTimer<=0) z->alerted=false; }
         if(z->screamFx>0)z->screamFx-=dt;
-        if(z->kind==Z_SCREAMER&&z->alerted&&g.confuse<=0&&chase>0){
+        if((z->kind==Z_SCREAMER||(fusionFlags&FF_CALL))&&z->alerted&&g.confuse<=0&&chase>0){
             z->screamCd-=dt;
             if(z->screamCd<=0&&dist2(z->x,z->y,g.px,g.py)<170*170){
-                z->screamCd=7.0f;z->screamFx=1.0f;audioPlaySfx(SFX_ZOMBIE_RUNNER);
+                z->screamCd=hybrid?hybrid->cooldown+2.5f:7.0f;z->screamFx=1.0f;audioPlaySfx(SFX_ZOMBIE_RUNNER);
                 for(int k=0;k<MAX_ZOMBIES;k++)if(g.zombies[k].active&&dist2(z->x,z->y,g.zombies[k].x,g.zombies[k].y)<185*185){g.zombies[k].alerted=true;g.zombies[k].alertTimer=8;}
             }
         }
-        if(z->kind==Z_TITAN&&gzTitanStep(z,dt,chase)){
+        if(hybrid&&chase>0)gzFusionRegen(z,dt);
+        if(hybrid&&gzTitanStep(z,dt,chase)){
             if(g.state!=ST_PLAY)return;
             continue;
         }
+        if(hybrid&&(fusionFlags&FF_REGEN)&&chase>0&&!z->alerted&&g.confuse<=0&&z->burn<=0&&z->hp<z->maxHp&&gzPoolAt(z->x,z->y)>=0)continue;
         if(currentMap==2&&chase>0&&g.confuse<=0&&!z->alerted&&gzAttract(z,chase,dt))continue;
         if (g.confuse > 0 || !z->alerted) {
             z->wt -= dt;
@@ -933,8 +965,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 if(z->kind==Z_ARMORED)zombieSpeed*=.72f;
                 if(z->kind==Z_LEECH)zombieSpeed*=1.48f;
                 if(z->kind==Z_HUSK)zombieSpeed*=.68f;
-                if(z->kind==Z_CONFLUX)zombieSpeed*=.92f;
-                if(z->kind==Z_TITAN)zombieSpeed*=.90f;
+                if(hybrid)zombieSpeed*=hybrid->speed;
                 float step=zombieSpeed*dt;
                 float desired=atan2f(cy,cx);
                 // Try direct movement first, then progressively wider steering angles.
@@ -960,15 +991,19 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             audioPlaySfx(groan);
             z->groanCd = 3.0f + frand() * 3.5f;
         } else if (z->groanCd <= 0.0f) z->groanCd = 0.5f;
-        if (z->kind == Z_SPITTER && z->alerted && d < 125.0f && d > 38.0f && lineOfSight(z->x,z->y,g.px,g.py)) {
+        if ((z->kind==Z_SPITTER||(fusionFlags&FF_SPIT))&&z->alerted&&chase>0&&g.confuse<=0&&d<125.0f&&d>38.0f&&lineOfSight(z->x,z->y,g.px,g.py)) {
             z->spitCd -= dt;
             if (z->spitCd <= 0) {
-                for (int k=0;k<MAX_BULLETS;k++) if (!g.bullets[k].active) {
-                    float inv = d > 0.01f ? 1.0f/d : 0.0f;
-                    g.bullets[k] = (Bullet){ .x=z->x, .y=z->y, .vx=dx*inv*155.0f, .vy=dy*inv*155.0f, .active=true, .hostile=true, .hit={-1,-1} };
-                    break;
+                int count=(fusionFlags&FF_VOLLEY)?3:1;
+                float angle=atan2f(dy,dx);
+                for(int shot=0;shot<count;shot++){
+                    float aim=angle+(shot-(count-1)*.5f)*.20f;
+                    for(int k=0;k<MAX_BULLETS;k++)if(!g.bullets[k].active){
+                        g.bullets[k]=(Bullet){.x=z->x,.y=z->y,.vx=cosf(aim)*155,.vy=sinf(aim)*155,.active=true,.hostile=true,.hit={-1,-1}};
+                        break;
+                    }
                 }
-                z->spitCd = 2.8f;
+                z->spitCd=hybrid?hybrid->cooldown:2.8f;
             }
         }
         if(hasShelter()&&safeBarricaded&&z->alerted&&dist2(z->x,z->y,safeCol()*20+10,safeRow()*20+10)<32*32&&chase>0){
@@ -1084,7 +1119,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             g.waveDelay -= dt;
             if (g.waveDelay <= 0) {
                 g.wave++;
-                if(currentMap==2&&g.wave==3){g.fusionTanksRemaining=2;g.fusionSeedPool=-1;}
+                if(currentMap==2&&g.wave>=3){g.fusionPairRemaining=2;g.fusionSeedPool=-1;g.fusionSeedRecipe=g.wave==3?FUSION_TITAN_ID:pickFusionRecipe();}
                 g.toSpawn = 6 + g.wave * 3 + g.level * 2 + (g.survival ? 4 : 0);
                 // Stay on the selected map for the entire run, including boss waves.
                 addAmmo(G_PISTOL,36);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,12);if(g.owned[G_SMG])addAmmo(G_SMG,42);
@@ -1651,7 +1686,7 @@ static void drawArena(void) {
         if (z->burn > 0) col = ((int)(z->burn * 10)) % 2 ? C2D_Color32(255, 140, 30, 255)
                                                          : C2D_Color32(200, 50, 20, 255);
         // 12x12 pixel sprite; silhouettes and palette distinguish each infected class.
-        float body=z->kind==Z_TITAN?1.92f:z->kind==Z_CONFLUX?1.22f:z->boss?1.65f:z->kind==Z_TANK?1.30f:z->kind==Z_RUNNER?.88f:z->kind==Z_ARMORED?1.12f:z->kind==Z_HUSK?1.3f:z->kind==Z_LEECH?.95f:1.0f;
+        float body=gzIsFusion(z)?fusionDef(z->fusionId)->body:z->boss?1.65f:z->kind==Z_TANK?1.30f:z->kind==Z_RUNNER?.88f:z->kind==Z_ARMORED?1.12f:z->kind==Z_HUSK?1.3f:z->kind==Z_LEECH?.95f:1.0f;
         int palette = z->boss ? 1 : z->kind == Z_TANK ? 2 : z->kind == Z_SPITTER ? 3 : 0;
         fxActorShadow(z->x,z->y,body,.36f);
         if(z->burn>0){fxHeatShimmer(z->x,z->y);fxBloom(z->x,z->y,23*body,.43f,255,115,38,95);}
@@ -1665,7 +1700,7 @@ static void drawArena(void) {
             bool effect=frozen||stopped||g.confuse>0||z->burn>0;
             if(effect) C2D_PlainImageTint(&tint,col,0.40f);
             int frame=(frozen||stopped||base>=ART_CRAWLER)?0:artFrame(step);
-            if(fusionArtReady&&(z->kind==Z_CONFLUX||z->kind==Z_TITAN))fusionDraw(z->kind,z->x-25*body*.5f,z->y-25*body*.5f-2-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
+            if(fusionArtReady&&(z->kind==Z_CONFLUX||z->kind==Z_TITAN))fusionDraw(z->fusionId,z->x-25*body*.5f,z->y-25*body*.5f-2-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
             else if(gzArtReady&&!z->boss&&gzIsMutant(z->kind))gzDrawMutant(z->kind,z->x,z->y-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
             else drawArtActor(base+frame,z->x,z->y-((frozen||stopped)?0:bob*0.5f),0.39f,25.0f*body,effect?&tint:NULL);
         } else {
@@ -1685,7 +1720,10 @@ static void drawArena(void) {
             float rr=(1-z->screamFx)*34+10;
             for(int k=0;k<12;k++){float a=k*PI_F/6.0f;C2D_DrawCircleSolid(z->x+cosf(a)*rr,z->y+sinf(a)*rr,.44f,1.5f,C2D_Color32(238,194,120,(int)(z->screamFx*180)));}
         }
-        if(z->kind==Z_TITAN)drawText("TITAN",z->x-16,z->y-32,.40f,C2D_Color32(226,226,149,255));
+        if(gzIsFusion(z)&&dist2(z->x,z->y,g.px,g.py)<150*150){
+            const char *name=fusionDef(z->fusionId)->name;
+            drawText(name,z->x-(pixelFontReady?pixelTextWidth(name,.34f)*.5f:25),z->y-25*body*.55f-14,.34f,C2D_Color32(226,226,149,255));
+        }
         if(z->armor>0)C2D_DrawRectSolid(z->x-6,z->y-(z->kind==Z_TITAN?24:16),.45f,z->armor*4,2,C2D_Color32(133,195,216,255));
         if (!z->boss) {
             for (int hp = 0; hp < z->hp && hp < 8; hp++)
@@ -1943,17 +1981,43 @@ static void drawInventory(void){
         drawText(buf,118,181,.31f,white);
     }
 }
+/* Page zero is the original index. Nine more pages contain all five
+ * recipe slots per page, with parent pairs visible before discovery. */
 static void drawIndex(void){
-    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(129,150,152);char buf[32];
-    for(int k=0;k<Z_COUNT+1;k++){
-        int x=5+(k%6)*52,y=73+(k/6)*60;hudPanel(x,y,50,56,g.zombieKills[k]>0);
-        if(g.zombieKills[k]>0){
-            if(fusionArtReady&&(k==Z_CONFLUX||k==Z_TITAN))fusionGradeDraw(0,k==Z_TITAN?1:0,x+11,y+2,.3f,28,NULL);
-            else if(gzArtReady&&(k==Z_LEECH||k==Z_HUSK))gzGradeDraw(0,k==Z_LEECH?14:15,x+11,y+2,.3f,28,NULL);
-            else hudArt(zombieArt(k==Z_COUNT?Z_NORMAL:k,k==Z_COUNT||k==Z_TITAN),x+11,y+2,28);
-            snprintf(buf,sizeof buf,"x%d",g.zombieKills[k]);drawText(buf,x+3,y+4,.34f,gold);
-            drawText(Z_NAMES[k],x+3,y+35,.31f,white);
-        }else{drawText("?",x+18,y+4,.88f,muted);drawText("UNKNOWN",x+3,y+35,.30f,muted);}
+    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(129,150,152);char buf[64];
+    int known=0;for(int i=0;i<FUSION_RECIPE_COUNT;i++)known+=g.fusionKills[i]>0;
+    hudPanel(5,73,43,18,false);hudPanel(272,73,43,18,false);
+    drawText("<",22,78,.45f,gold);drawText(">",289,78,.45f,gold);
+    if(indexPage==0)snprintf(buf,sizeof buf,"INFECTED INDEX  |  %d/45 FUSIONS",known);
+    else snprintf(buf,sizeof buf,"FUSIONS %d/9  |  %d/45 FOUND",indexPage,known);
+    drawText(buf,pixelFontReady?(320-pixelTextWidth(buf,.36f))*.5f:52,78,.36f,white);
+    if(indexPage==0){
+        for(int k=0;k<FUSION_PARENT_COUNT+1;k++){
+            int id=k==FUSION_PARENT_COUNT?Z_COUNT:k;
+            int x=6+(k%5)*62,y=93+(k/5)*49;
+            hudPanel(x,y,58,47,g.zombieKills[id]>0);
+            if(g.zombieKills[id]>0){
+                if(gzArtReady&&(id==Z_LEECH||id==Z_HUSK))gzGradeDraw(0,id==Z_LEECH?14:15,x+17,y+1,.3f,25,NULL);
+                else hudArt(zombieArt(id==Z_COUNT?Z_NORMAL:id,id==Z_COUNT),x+17,y+1,25);
+                snprintf(buf,sizeof buf,"x%d",g.zombieKills[id]);drawText(buf,x+3,y+3,.34f,gold);
+                drawText(Z_NAMES[id],x+3,y+33,.31f,white);
+            }else{drawText("?",x+20,y+1,.75f,muted);drawText("UNKNOWN",x+3,y+33,.30f,muted);}
+        }
+        return;
+    }
+    for(int j=0;j<5;j++){
+        int i=(indexPage-1)*5+j,y=93+j*20;
+        const FusionDef *d=fusionDef(i);bool found=g.fusionKills[i]>0;
+        hudPanel(6,y,308,19,found);
+        if(found&&fusionArtReady)fusionGradeDraw(0,i,10,y+1,.3f,17,NULL);
+        else drawText("?",13,y+3,.45f,muted);
+        drawText(found?d->name:"UNDISCOVERED",32,y+2,.34f,found?gold:muted);
+        snprintf(buf,sizeof buf,"%s + %s",Z_NAMES[d->a],Z_NAMES[d->b]);
+        drawText(buf,32,y+10,.31f,white);
+        if(found){
+            drawText(d->trait,174,y+2,.34f,white);
+            snprintf(buf,sizeof buf,"x%d",g.fusionKills[i]);drawText(buf,174,y+10,.31f,gold);
+        }
     }
 }
 static void drawStatusPanel(void){
@@ -2063,6 +2127,7 @@ int main(void) {
 
     buildMaps();
     loadSave();
+    loadFusionRecord();
     audioInit();
     audioSetEnabled(soundEnabled);
     resetGame();
@@ -2084,6 +2149,10 @@ int main(void) {
                 if(touch.py>=197&&touch.py<234){int k=(touch.px-4)/79;if(k<0)k=0;if(k>3)k=3;bottomTab=k;}
                 else if(touch.py>=38&&touch.py<69&&touch.px>=236)searchPressed=true;
                 else if(touch.py>=38&&touch.py<69&&touch.px>=125&&touch.px<232)startReload();
+                else if(bottomTab==3&&touch.py>=73&&touch.py<92){
+                    if(touch.px<50)indexPage=(indexPage+9)%10;
+                    else if(touch.px>=270)indexPage=(indexPage+1)%10;
+                }
                 else if(bottomTab==1&&touch.py>=73&&touch.py<117){selectGun((touch.px-6)/104);}
                 else if(bottomTab==1&&touch.py>=121&&touch.py<160)useHeal(touch.px<160);
             }

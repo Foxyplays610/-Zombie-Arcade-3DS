@@ -37,15 +37,79 @@ def sprite(titan):
             t.rect(x,24,4,6,edge);t.rect(x+1,25,2,4,steel);t.rect(x-1,29,6,1,edge)
     return t
 
+# Each parent contributes its own color and recognizable silhouettes/accessories.
+# The canonical pair ID is encoded as a small industrial chest-panel pattern.
+PALETTES=[
+ ((79,122,103),(150,197,143)), # walker
+ ((77,129,148),(151,225,225)), # runner
+ ((103,118,107),(199,188,116)), # tank
+ ((95,109,149),(177,169,232)), # spitter
+ ((100,102,126),(168,164,193)), # crawler
+ ((124,92,132),(224,165,222)), # screamer
+ ((88,109,132),(176,193,206)), # armored
+ ((63,140,103),(140,243,155)), # leech
+ ((129,119,88),(238,208,118)), # husk
+]
+def hybrid(a,b,i):
+    if a==b==0:return sprite(False)
+    if a==b==2:return sprite(True)
+    t=Tile((0,0,0,0),100+i)
+    edge=(25,34,41);plate=(45,58,65);steel=(123,148,150)
+    c1,h1=PALETTES[a];c2,h2=PALETTES[b]
+    tank=2 in (a,b);armor=6 in (a,b);husk=8 in (a,b);crawler=4 in (a,b);runner=1 in (a,b)
+    broad=tank or husk or armor
+    left=3 if broad else 6;right=29 if broad else 26
+    # Keep eye pixels fixed for the emissive nighttime overlay.
+    t.rect(10,3,12,11,edge);t.rect(11,4,10,8,c1);t.rect(16,4,5,8,c2)
+    t.rect(12,5,4,1,h1);t.rect(16,5,4,1,h2)
+    t.rect(12,7,8,4,plate)
+    for x in (13,17):t.rect(x,8,2,1,(193,232,117))
+    if 5 in (a,b):
+        t.rect(13,1,6,2,h2);t.rect(14,0,4,1,h1)
+    # Parent colors are deliberately split across the torso and arms.
+    top=13 if crawler else 12
+    t.rect(left,top,right-left,12,edge)
+    t.rect(left+1,top+1,15-left,10,c1);t.rect(16,top+1,right-17,10,c2)
+    if broad:
+        t.rect(left+1,top,7,5,steel);t.rect(right-8,top,7,5,steel)
+        t.rect(left+2,top+1,5,1,h1);t.rect(right-7,top+1,5,1,h2)
+    else:
+        t.rect(left+1,top+1,3,9,h1);t.rect(right-4,top+1,3,9,h2)
+    t.rect(11,top+1,10,9,plate);t.rect(12,top+2,8,7,(40,71,65))
+    t.rect(13,top+3,3,4,h1);t.rect(16,top+3,3,4,h2)
+    if 3 in (a,b):
+        for x in (left+1,right-5):
+            t.rect(x,top+5,4,4,(44,62,76));t.rect(x+1,top+6,2,2,(148,198,235))
+    if 7 in (a,b):
+        t.rect(13,top+2,6,1,(170,235,122));t.rect(13,top+7,6,1,(170,235,122))
+    if armor:
+        t.rect(11,top+8,10,2,steel)
+    for bit in range(6):
+        if (i>>bit)&1:t.p(12+bit,top+8,(241,223,131))
+    # Low, nimble or wide stances distinguish movement families.
+    if crawler:
+        for x in (7,20):
+            t.rect(x,25,6,3,edge);t.rect(x+1,25,4,2,c1 if x==7 else c2)
+    else:
+        for x in (9,19):
+            w=3 if runner and not broad else 5
+            t.rect(x,24,w,6,edge);t.rect(x+1,25,max(1,w-2),4,c1 if x==9 else c2)
+            t.rect(x-1,29,w+2,1,edge)
+    return t
+
 def build_png(dest):
-    width,height=128,64
+    width=height=512
     rows=[bytearray(width*4) for _ in range(height)]
-    for i,name in enumerate(('ARMORED_CONFLUX','TANK_TITAN')):
-        pix=sprite(bool(i)).bytes()
-        for grade in range(4):
-            x=(grade%2)*64+i*32;y=grade//2*32
-            for row in range(32):
-                rows[y+row][x*4:(x+32)*4]=b''.join(grade_pixel(pix[(row*32+c)*4:(row*32+c+1)*4],grade,name,c,row) for c in range(32))
+    i=0
+    for a in range(9):
+        for b in range(a,9):
+            pix=hybrid(a,b,i).bytes()
+            for grade in range(4):
+                x=(grade%2)*256+(i%8)*32;y=(grade//2)*256+(i//8)*32
+                for row in range(32):
+                    rows[y+row][x*4:(x+32)*4]=b''.join(grade_pixel(pix[(row*32+c)*4:(row*32+c+1)*4],grade,'ARMORED_FUSION',c,row) for c in range(32))
+            i+=1
+    assert i==45
     raw=b''.join(b'\0'+r for r in rows)
     dest.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b''))
 
