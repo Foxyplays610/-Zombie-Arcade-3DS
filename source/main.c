@@ -41,6 +41,7 @@
 #define TILE_SIZE 20
 static char MAPS[3][MAP_ROWS][MAP_COLS+1];
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
+#define MAIN_MENU_COUNT 8
 static bool safeBarricaded=false;
 static float barricadeHp=0;
 static int mapCols(void){return MAP_COLS;}
@@ -334,7 +335,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
@@ -343,6 +344,7 @@ static const char *LIGHT_GRADES[4]={"NORMAL","DAY","DUSK","NIGHT"};
 typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_CONFLUX,Z_TITAN,Z_COUNT } ZombieKind;
 #include "fusion_recipes.h"
 #include "bestiary.h"
+#include "bestiary_record.h"
 _Static_assert(Z_CONFLUX==FUSION_PARENT_COUNT,"Fusion parent ordering must match recipe table");
 static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","CONFLUX","TITAN","BRUTE"};
 typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
@@ -395,6 +397,24 @@ typedef struct {
 
 static Game g;
 static unsigned short fusionRecord[FUSION_RECIPE_COUNT];
+static unsigned short baseRecord[BESTIARY_BASE_COUNT];
+static bool baseRecordDirty=false;
+static u64 baseRecordLastWrite=0;
+#define BASE_INDEX_SAVE_PATH "sdmc:/3ds/zombiearcade.bestiary"
+static void writeBaseRecord(void){
+    if(!baseRecordDirty)return;
+    baseRecordLastWrite=osGetTime();
+    mkdir("sdmc:/3ds",0777);
+    if(bestiaryBaseWrite(BASE_INDEX_SAVE_PATH,baseRecord))baseRecordDirty=false;
+}
+static void recordBaseDefeat(int kind,bool boss){
+    int i=bestiaryBaseSlot(kind,boss);
+    if(i<0||baseRecord[i]>=65535)return;
+    bool first=baseRecord[i]==0;
+    baseRecord[i]++;baseRecordDirty=true;
+    // Save unlocks immediately; batch repeat defeats to avoid SD writes in combat.
+    if(first)writeBaseRecord();
+}
 #define FUSION_SAVE_PATH "sdmc:/3ds/zombiearcade.fusions"
 static void loadFusionRecord(void){
     FILE *f=fopen(FUSION_SAVE_PATH,"rb");
@@ -418,6 +438,16 @@ static float animClock = 0.0f;
 static bool playerMoving = false;
 static int bottomTab=0,indexBasePage=0,indexFusionPage=0;
 static bool indexFusions=false;
+static void indexStep(int direction){
+    int *page=indexFusions?&indexFusionPage:&indexBasePage;
+    *page=bestiaryPageStep(*page,indexFusions,direction);
+}
+static bool indexTouch(int x,int y){
+    if(y<73||y>=92)return false;
+    if(x<39)indexStep(-1);else if(x>=281)indexStep(1);
+    else indexFusions=x>=151;
+    return true;
+}
 static unsigned short pathDist[MAP_ROWS][MAP_COLS];
 static int pathPlayerCol=-1,pathPlayerRow=-1;
 static bool pathDirty=true;
@@ -739,6 +769,7 @@ static void killZombie(Zombie *z, bool canDrop) {
         int id=z->fusionId;
         if(fusionRecord[id]<65535){g.fusionKills[id]=++fusionRecord[id];writeFusionRecord();}
     }
+    recordBaseDefeat(z->kind,z->boss);
     if(z->kind==Z_TITAN)g.zombieKills[Z_TITAN]++;else if(z->boss)g.zombieKills[Z_COUNT]++;else if((unsigned)z->kind<Z_COUNT)g.zombieKills[z->kind]++;
     if(canDrop&&frand()<.18f){addAmmo(g.gun,g.gun==G_SHOTGUN?2:g.gun==G_SMG?9:5);}
     g.combo++;
@@ -1871,10 +1902,10 @@ static void drawMenus(void){
     hudPanel(5,7,310,225,false);
     if(g.state==ST_TITLE){
         drawText("ZOMBIE ARCADE",13,12,.79f,gold);
-        const char *items[7]={"START GAME",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption};
-        for(int i=0;i<7;i++){
-            if(i==menuSelection)hudPanel(11,34+i*18,188,18,true);
-            drawText(items[i],17,pixelFontReady?36+i*18:35+i*18,pixelFontReady?.60f:.44f,i==menuSelection?gold:white);
+        const char *items[MAIN_MENU_COUNT]={"START GAME","ZOMBIE INDEX",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption};
+        for(int i=0;i<MAIN_MENU_COUNT;i++){
+            if(i==menuSelection)hudPanel(11,34+i*16,188,16,true);
+            drawText(items[i],17,pixelFontReady?35+i*16:34+i*16,pixelFontReady?.58f:.40f,i==menuSelection?gold:white);
         }
         hudPanel(206,34,101,126,false);hudArt(ART_PLAYER0_0,219,42,72);
         drawText("SELECTED LEVEL",212,117,.30f,muted);
@@ -1992,12 +2023,7 @@ static void indexCenter(const char *s,float x,float w,float y,float scale,u32 co
 }
 static void drawIndex(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
-    char buf[64];int known=0,baseKnown=0;
-    for(int i=0;i<FUSION_RECIPE_COUNT;i++)known+=g.fusionKills[i]>0;
-    for(int i=0;i<BESTIARY_BASE_COUNT;i++){
-        int id=i==FUSION_PARENT_COUNT?Z_COUNT:i;
-        baseKnown+=g.zombieKills[id]>0;
-    }
+    char buf[64];int known=bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT),baseKnown=bestiaryFound(baseRecord,BESTIARY_BASE_COUNT);
     hudPanel(5,73,32,18,false);hudPanel(41,73,108,18,!indexFusions);
     hudPanel(153,73,126,18,indexFusions);hudPanel(283,73,32,18,false);
     indexCenter("<",5,32,75,.58f,gold);indexCenter(">",283,32,75,.58f,gold);
@@ -2018,7 +2044,7 @@ static void drawIndex(void){
         int id=i==FUSION_PARENT_COUNT?Z_COUNT:i;
         const FusionDef *d=indexFusions?fusionDef(i):NULL;
         const BestiaryNotes *n=indexFusions?&fusionNotes[i]:&baseNotes[i];
-        int kills=indexFusions?g.fusionKills[i]:g.zombieKills[id];
+        int kills=indexFusions?fusionRecord[i]:baseRecord[i];
         bool found=kills>0;
         hudPanel(6,y,308,50,found);
         C2D_DrawRectSolid(10,y+5,.17f,42,42,hudCol(15,27,31));
@@ -2048,6 +2074,36 @@ static void drawIndex(void){
             drawText("its moves and field report.",57,y+39,small,muted);
         }
     }
+}
+static void drawIndexMenuBottom(void){
+    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169);
+    hudPanel(5,7,310,62,false);
+    drawText("ZOMBIE INDEX",13,12,.79f,gold);
+    drawText("LEFT / RIGHT: TURN PAGE",13,34,.39f,white);
+    drawText("UP / DOWN OR L / R: CHANGE TAB",13,47,.36f,muted);
+    drawIndex();
+    hudPanel(5,197,310,36,true);
+    indexCenter("B: BACK TO MAIN MENU",5,310,210,.58f,gold);
+}
+static void drawIndexMenuTop(void){
+    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
+    int base=bestiaryFound(baseRecord,BESTIARY_BASE_COUNT),fusion=bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT);
+    char buf[64];
+    C2D_DrawRectSolid(0,0,.01f,400,240,hudCol(13,24,31));
+    hudPanel(14,14,372,212,false);
+    indexCenter("ZOMBIE ARCADE",14,372,27,.79f,gold);
+    indexCenter("INFECTED ARCHIVE",14,372,51,.58f,white);
+    snprintf(buf,sizeof buf,"%d / %d DISCOVERED",base+fusion,BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT);
+    indexCenter(buf,14,372,79,.79f,green);
+    snprintf(buf,sizeof buf,"ORDINARY INFECTED: %d/%d",base,BESTIARY_BASE_COUNT);
+    drawText(buf,32,110,.45f,white);
+    hudRect(32,125,336,10,hudCol(49,62,64));
+    if(base)C2D_DrawRectSolid(32,125,.23f,336.f*base/BESTIARY_BASE_COUNT,10,gold);
+    snprintf(buf,sizeof buf,"REACTOR FUSIONS: %d/%d",fusion,FUSION_RECIPE_COUNT);
+    drawText(buf,32,151,.45f,white);
+    hudRect(32,166,336,10,hudCol(49,62,64));
+    if(fusion)C2D_DrawRectSolid(32,166,.23f,336.f*fusion/FUSION_RECIPE_COUNT,10,green);
+    indexCenter("DEFEAT INFECTED TO UNLOCK FIELD REPORTS",14,372,198,.36f,muted);
 }
 static void drawStatusPanel(void){
     u32 white=hudCol(235,233,211),gold=hudCol(244,194,109),muted=hudCol(154,181,180),green=hudCol(115,207,157);
@@ -2083,6 +2139,7 @@ static int measuredFps=0;
 static void drawBottom(void){
     if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
     terminalBg();
+    if(g.state==ST_INDEX){drawIndexMenuBottom();return;}
     if(g.state!=ST_PLAY){drawMenus();return;}
     char buf[64];u32 white=hudCol(235,233,211),gold=hudCol(245,195,105),muted=hudCol(151,176,177);
     hudPanel(5,5,310,30,false);
@@ -2118,6 +2175,7 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     else if(g.state==ST_DEATH)drawDeathScreen();
     else if(g.state==ST_LOG)drawLoreScreen();
     else if(g.state==ST_OVER)drawLeaderboard();
+    else if(g.state==ST_INDEX)drawIndexMenuTop();
     else {
         C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
         C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
@@ -2157,6 +2215,7 @@ int main(void) {
     buildMaps();
     loadSave();
     loadFusionRecord();
+    bestiaryBaseLoad(BASE_INDEX_SAVE_PATH,baseRecord);
     audioInit();
     audioSetEnabled(soundEnabled);
     resetGame();
@@ -2168,6 +2227,7 @@ int main(void) {
         u32 down = hidKeysDown(), held = hidKeysHeld();
         if ((down & KEY_START) && g.state == ST_TITLE) break;
 
+        State before=g.state;
         touchPosition touch; hidTouchRead(&touch);
         if(g.state==ST_PLAY && !(down&KEY_START)) {
             bool searchPressed=(down&KEY_DUP)!=0;
@@ -2178,13 +2238,7 @@ int main(void) {
                 if(touch.py>=197&&touch.py<234){int k=(touch.px-4)/79;if(k<0)k=0;if(k>3)k=3;bottomTab=k;}
                 else if(touch.py>=38&&touch.py<69&&touch.px>=236)searchPressed=true;
                 else if(touch.py>=38&&touch.py<69&&touch.px>=125&&touch.px<232)startReload();
-                else if(bottomTab==3&&touch.py>=73&&touch.py<92){
-                    int *page=indexFusions?&indexFusionPage:&indexBasePage;
-                    if(touch.px<39)*page=bestiaryPageStep(*page,indexFusions,-1);
-                    else if(touch.px>=281)*page=bestiaryPageStep(*page,indexFusions,1);
-                    else if(touch.px<151)indexFusions=false;
-                    else indexFusions=true;
-                }
+                else if(bottomTab==3)indexTouch(touch.px,touch.py);
                 else if(bottomTab==1&&touch.py>=73&&touch.py<117){selectGun((touch.px-6)/104);}
                 else if(bottomTab==1&&touch.py>=121&&touch.py<160)useHeal(touch.px<160);
             }
@@ -2203,16 +2257,30 @@ int main(void) {
             else update(1.0f/60.0f,held,cp,cs);
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
-            if(down&KEY_DUP){menuSelection=(menuSelection+6)%7;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%7;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_A){
+            if(down&KEY_DUP){menuSelection=(menuSelection+MAIN_MENU_COUNT-1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
+            bool tapped=(down&KEY_TOUCH)&&touch.px>=11&&touch.px<199&&touch.py>=34&&touch.py<34+MAIN_MENU_COUNT*16;
+            if(tapped)menuSelection=(touch.py-34)/16;
+            if((down&KEY_A)||tapped){
                 if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==1){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==2){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==3){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
-                else if(menuSelection==4){lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==5){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==6){stereoEnabled=!stereoEnabled;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==1){g.state=ST_INDEX;audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==2){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==3){selectedLevel=(selectedLevel+1)%3;audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==4){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
+                else if(menuSelection==5){lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==6){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==7){stereoEnabled=!stereoEnabled;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
+            }
+        } else if(g.state==ST_INDEX){
+            if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
+                g.state=ST_TITLE;audioPlaySfx(SFX_MENU_CONFIRM);
+            }else{
+                if(down&KEY_DLEFT){indexStep(-1);audioPlaySfx(SFX_MENU);}
+                if(down&KEY_DRIGHT){indexStep(1);audioPlaySfx(SFX_MENU);}
+                if(down&(KEY_DUP|KEY_DDOWN)){indexFusions=!indexFusions;audioPlaySfx(SFX_MENU);}
+                if(down&KEY_L){indexFusions=false;audioPlaySfx(SFX_MENU);}
+                if(down&KEY_R){indexFusions=true;audioPlaySfx(SFX_MENU);}
+                if((down&KEY_TOUCH)&&indexTouch(touch.px,touch.py))audioPlaySfx(SFX_MENU);
             }
         } else if(g.state==ST_PAUSE) {
             if(down&KEY_START)g.state=ST_PLAY;
@@ -2238,6 +2306,7 @@ int main(void) {
             if(down&(KEY_A|KEY_B|KEY_START)){g.state=ST_PLAY;audioPlaySfx(SFX_MENU_CONFIRM);}
         } else if(g.state==ST_OVER&&((down&KEY_A)||(down&KEY_SELECT))) resetGame();
 
+        if(before==ST_PLAY&&g.state!=ST_PLAY)writeBaseRecord();
         // Keep the soundtrack in sync with the final state of this frame.
         audioSetMusic(g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG)?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
@@ -2261,9 +2330,11 @@ int main(void) {
         C3D_FrameEnd(0);
         fpsFrames++;
         u64 now=osGetTime(),elapsed=now-fpsStart;
+        if(baseRecordDirty&&now-baseRecordLastWrite>=5000)writeBaseRecord();
         if(elapsed>=1000){measuredFps=(int)((1000ull*fpsFrames+elapsed/2)/elapsed);fpsFrames=0;fpsStart=now;}
     }
 
+    writeBaseRecord();
     audioFini();
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);
