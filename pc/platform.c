@@ -195,6 +195,11 @@ static void desktop(void){
     color(C2D_Color32(119,103,73,255));SDL_RenderDrawRect(renderer,&game);SDL_RenderDrawRect(renderer,&hud);
     const u32 gold=C2D_Color32(235,190,113,255),muted=C2D_Color32(168,188,188,255);
     overlayText(sceneLabel,GAME_X,6,1,gold);overlayText("FIELD TERMINAL",HUD_X,6,1,gold);
+    if(!strcmp(sceneLabel,"STARTUP")){
+        // The boot sequence owns both panels. Hide gameplay instructions until the menu.
+        SDL_ShowCursor(SDL_ENABLE);
+        return;
+    }
     overlayText("PC CONTROLS",HUD_X,278,2,gold);
     overlayText("WASD       MOVE",HUD_X,308,2,muted);
     overlayText("MOUSE      AIM / FIRE",HUD_X,328,2,muted);
@@ -237,3 +242,4 @@ SwkbdButton swkbdInputText(SwkbdState *s,char *out,size_t size){
     desktop();SDL_FRect panel={250,160,620,180};color(C2D_Color32(14,20,28,250));SDL_RenderFillRectF(renderer,&panel);overlayText("NEW HIGH SCORE",280,184,3,0xff77c4ebu);overlayText("ENTER YOUR NAME",280,220,2,0xffc0dce8u);overlayText(name,280,260,3,0xffffffffu);overlayText("ENTER SAVE   ESC CANCEL",280,310,2,0xffa0b7c0u);SDL_RenderPresent(renderer);SDL_Delay(15);}
     SDL_StopTextInput();snprintf(out,size,"%s",name);return commit?SWKBD_BUTTON_CONFIRM:-1;
 }
+

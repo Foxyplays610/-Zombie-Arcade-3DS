@@ -9,11 +9,11 @@
 #define MAX_SFX_SAMPLES 65536
 #define SFX_CHANNELS 3
 // Fixed, immutable PCM buffers; no streaming, runtime synthesis, or buffer
-// reuse across music tracks. Channels 0, 4, 5 and 6 are music; 1-3 remain SFX.
-static const int musicChannels[MUSIC_COUNT]={0,4,5,6};
-static const int16_t *const musicSources[MUSIC_COUNT]={music_menu,music_outskirts,music_pause,music_yard};
-static const unsigned musicSamples[MUSIC_COUNT]={MUSIC_MENU_SAMPLES,MUSIC_OUTSKIRTS_SAMPLES,MUSIC_PAUSE_SAMPLES,MUSIC_YARD_SAMPLES};
-static const float musicVolumes[MUSIC_COUNT]={.54f,.66f,.46f,.60f};
+// reuse across music tracks. Channels 0, 4, 5, 6 and 7 are music; 1-3 remain SFX.
+static const int musicChannels[MUSIC_COUNT]={0,4,5,6,7};
+static const int16_t *const musicSources[MUSIC_COUNT]={music_menu,music_outskirts,music_pause,music_yard,music_boot};
+static const unsigned musicSamples[MUSIC_COUNT]={MUSIC_MENU_SAMPLES,MUSIC_OUTSKIRTS_SAMPLES,MUSIC_PAUSE_SAMPLES,MUSIC_YARD_SAMPLES,MUSIC_BOOT_SAMPLES};
+static const float musicVolumes[MUSIC_COUNT]={.54f,.66f,.46f,.60f,.51f};
 static int16_t *musicData[MUSIC_COUNT];
 static ndspWaveBuf musicBuf[MUSIC_COUNT];
 static float musicGain[MUSIC_COUNT];
@@ -44,7 +44,7 @@ void audioUpdateMusic(float dt) {
  int desired=musicMode;
  if(!musicData[desired]) {
   desired=-1;
-  for(int i=0;i<MUSIC_COUNT;i++)if(musicData[i]){desired=i;break;}
+  if(musicMode!=MUSIC_BOOT)for(int i=0;i<MUSIC_BOOT;i++)if(musicData[i]){desired=i;break;}
  }
  // Fade all active voices over roughly 0.7 seconds; paused loops resume
  // at the exact position where they were left. No requeueing or allocation.
@@ -53,7 +53,7 @@ void audioUpdateMusic(float dt) {
   if(!musicData[i])continue;
   float goal=i==desired?musicVolumes[i]:0.0f;
   float old=musicGain[i],next=old;
-  float delta=step*musicVolumes[i];
+  float delta=(i==MUSIC_BOOT&&desired!=MUSIC_BOOT?dt/.18f:step)*musicVolumes[i];
   if(old<goal)next=fminf(goal,old+delta);
   if(old>goal)next=fmaxf(goal,old-delta);
   if(i==desired||next>0.0f)setMusicPlaying(i,true);
@@ -95,7 +95,7 @@ void audioInit(void) {
   DSP_FlushDataCache(musicData[i],bytes);
   memset(&musicBuf[i],0,sizeof musicBuf[i]);
   musicBuf[i].data_vaddr=musicData[i];
-  musicBuf[i].nsamples=musicSamples[i];musicBuf[i].looping=true;
+  musicBuf[i].nsamples=musicSamples[i];musicBuf[i].looping=(i!=MUSIC_BOOT);
   int ch=musicChannels[i];
   ndspChnReset(ch);ndspChnSetInterp(ch,NDSP_INTERP_LINEAR);ndspChnSetRate(ch,MUSIC_RATE);ndspChnSetFormat(ch,NDSP_FORMAT_MONO_PCM16);
   musicPlaying[i]=false;setMusicGain(i,0);
@@ -138,3 +138,4 @@ void audioFini(void) {
  for(int i=0;i<SFX_CHANNELS;i++){if(sfxData[i])linearFree(sfxData[i]);sfxData[i]=NULL;}
  audioReady=false;
 }
+

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render four original, seamless, mono PCM16 scores for Zombie Arcade 3DS.
+"""Render original mono PCM16 scores and a finite startup cue for Zombie Arcade 3DS.
 No external music or samples. Standard library only; deterministic build.
 Use --preview-dir to also export auditionable WAV files.
 """
@@ -17,6 +17,7 @@ SCORE = {
     "outskirts": (78, 16, "Porch Lights"),
     "pause": (56, 8, "A Moment of Shelter"),
     "yard": (84, 12, "Last Shift"),
+    "boot": (120, 4, "First Light"),
 }
 
 def freq(midi):
@@ -186,6 +187,28 @@ def yard():
         if bar%2==1:t.note(b+3.25,83,.25,.032,"bell")
     return t.finish(.25,.31)
 
+def boot():
+    # Eight seconds, original understated minor-key ident, exactly one play.
+    # The two credit cards have sparse bells, the title has a gentle chord.
+    t = Track(*SCORE["boot"][:2])
+    t.chord(.2,[45,57,60,64],3.2,.065,"pad")
+    t.note(.65,69,.64,.095,"bell")
+    t.note(2.2,72,.48,.076,"bell")
+    t.chord(5.0,[43,55,59,62],3.6,.058,"pad")
+    t.note(5.6,67,.7,.086,"bell")
+    t.note(7.2,71,.72,.065,"pluck")
+    t.chord(9.8,[45,57,60,64,69],4.5,.073,"pad")
+    t.note(10.0,45,.6,.10,"bass")
+    t.note(10.7,76,1.3,.095,"bell")
+    t.note(12.2,72,.92,.075,"bell")
+    t.note(13.4,69,.65,.065,"bell")
+    pcm=t.finish(.21,.32)
+    # Remove circular echo tail at start/end; avoid clicks and hot peaks.
+    for i,v in enumerate(pcm):
+        a=min(1.0,i/(RATE*.20),(len(pcm)-1-i)/(RATE*.72))
+        pcm[i]=round(v*max(0,a))
+    return pcm
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--output", type=pathlib.Path, default=pathlib.Path("source/music_assets.h"))
@@ -197,7 +220,7 @@ def main():
     # PCM samples are embedded directly in read-only data, not a massive C initializer.
     with args.output.open("w") as h:
         h.write("/* Original Zombie Arcade scores, rendered at build time. */\n#pragma once\n#include <stdint.h>\n#define MUSIC_RATE 16000\n")
-        for name,fn in [("menu",menu),("outskirts",outskirts),("pause",pause),("yard",yard)]:
+        for name,fn in [("menu",menu),("outskirts",outskirts),("pause",pause),("yard",yard),("boot",boot)]:
             data=fn()
             if sys.byteorder!="little": data.byteswap()
             pcm_path=args.output.parent / ("music_"+name+".pcm")
@@ -209,3 +232,4 @@ def main():
             print(f"{SCORE[name][2]}: {len(data)/RATE:.2f}s, peak {max(abs(v) for v in data)/32768:.3f}")
 if __name__=="__main__":
     main()
+

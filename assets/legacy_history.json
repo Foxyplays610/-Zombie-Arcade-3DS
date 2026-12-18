@@ -480,8 +480,15 @@
       "version": 68,
       "title": "OUTBREAK ORIGINS",
       "desc": "Expanded the Outskirts with a two-floor general hospital and five handwritten records about the first outbreak. Added an upstairs map and linked stairs.",
-      "commit": "OUTBREAK",
+      "commit": "294d8e94",
       "sourceIndex": 73
+    },
+    {
+      "version": 69,
+      "title": "CINEMATIC STARTUP",
+      "desc": "Added an eight-second animated creator and development credit sequence, original First Light soundtrack, skippable title reveal and persistent sound preference.",
+      "commit": "STARTUP",
+      "sourceIndex": 74
     }
   ],
   "maps": {

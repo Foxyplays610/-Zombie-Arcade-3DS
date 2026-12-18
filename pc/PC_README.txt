@@ -1,10 +1,12 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v68.0. Standalone local single-player game.
+Based on the original 3DS v69.0. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
 Keep the assets folder and DLLs next to the executable.
 No emulator, Nintendo hardware or ROM is needed.
+
+Startup: Enter / Escape / click the terminal to skip the introduction.
 
 Controls:
 WASD - movement
@@ -29,3 +31,4 @@ The right-hand panel is the original bottom-screen interface.
 
 Audio credits: AUDIO_SOURCES.md.
 SDL2 is distributed under the zlib license (included in the Windows ZIP).
+

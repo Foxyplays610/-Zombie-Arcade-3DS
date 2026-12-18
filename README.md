@@ -11,6 +11,10 @@ Download [zombiearcade-windows.zip](https://github.com/Foxyplays610/-Zombie-Arca
 
 The desktop build uses SDL2 and the shared game source, preserving the original 3DS asset pipelines. Build from a clean checkout with SDL2 development libraries, GCC, make, Python 3 and Pillow: `make -f pc/Makefile` (Windows: add `EXE=pc/dist/ZombieArcade.exe`). Run `make -f pc/Makefile smoke` to test all maps, lighting, and menus with SDL's dummy video/audio drivers.
 
+## Startup
+
+An eight-second original pixel-art introduction credits Foxyplays610 (creator and game design) and ChatGPT (programming assistance), then reveals Zombie Arcade. Press A, Start, or tap the lower screen to skip it (PC: Enter, Escape, or click the field terminal). It plays once on application launch and respects the audio setting.
+
 ## Controls (during a 3DS run)
 
 - Circle Pad: move; ABXY: shoot right/down/up/left; New 3DS C-Stick: aim/fire.
@@ -30,3 +34,4 @@ The eastern general hospital has a ground-floor treatment wing and upstairs pati
 ## Build
 
 GitHub Actions uses the devkitPro devkitARM container and creates both formats; asset conversion uses official tex3ds, and CIA packaging uses bannertool and makerom. Existing high scores remain in the same save file.
+

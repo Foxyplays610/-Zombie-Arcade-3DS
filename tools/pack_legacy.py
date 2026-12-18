@@ -117,6 +117,20 @@ def preview(e,maps,art,special):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==74:
+        # Original ident's title card miniature, not a claimed hardware screenshot.
+        a=canvas((10,17,27))
+        for y in range(64):rect(a,0,y,128,1,(10+y//4,17+y//4,27+y//4))
+        for i in range(22):p(a,(i*97+17)%127,(i*47+9)%37,(75,91,108))
+        circle(a,107,12,5,(76,92,105))
+        for i in range(13):
+            h=7+(i*23+13)%11;x=i*10-2
+            rect(a,x,57-h,9,h+7,(10,16,23));rect(a,x+1,56-h,7,1,(16,24,33))
+            if i%3==1:rect(a,x+2,59-h,2,1,(84,67,43))
+        rect(a,6,3,116,1,(57,74,84));rect(a,6,60,116,1,(57,74,84))
+        tiny(a,52,19,"ZOMBIE",(113,217,220));tiny(a,52,30,"ARCADE",(239,101,78))
+        tiny(a,14,43,"SURVIVE THE AFTERMATH",(230,194,137))
+        return a
     if era in (63,64,65,66):return menu_preview(era,art)
     if era in (71,72):
         # The PC edition kept the original top/bottom contents side by side.
@@ -258,3 +272,4 @@ def main():
     chunks.append("static const struct {const unsigned char *data;size_t size;int width,height,count;} legacyAtlasData[LEGACY_ATLAS_COUNT]={\n"+",\n".join(meta)+"\n};\n")
     a.output.write_text("".join(chunks))
 if __name__=="__main__":main()
+

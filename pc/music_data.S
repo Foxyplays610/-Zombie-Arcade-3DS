@@ -19,6 +19,11 @@ music_pause:
 .global music_yard
 music_yard:
 .incbin "pc/generated/music_yard.pcm"
+.balign 16
+.global music_boot
+music_boot:
+.incbin "pc/generated/music_boot.pcm"
 #ifndef _WIN32
 .section .note.GNU-stack,"",%progbits
 #endif
+

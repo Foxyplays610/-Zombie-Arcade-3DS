@@ -24,4 +24,11 @@ music_pause:
 music_yard:
 .incbin "source/music_yard.pcm"
 .size music_yard, .-music_yard
+.balign 32
+.global music_boot
+.type music_boot,%object
+music_boot:
+.incbin "source/music_boot.pcm"
+.size music_boot, .-music_boot
 .section .note.GNU-stack,"",%progbits
+

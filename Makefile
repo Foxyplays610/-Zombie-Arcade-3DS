@@ -25,7 +25,7 @@ OBJS := $(SRCS:.c=.o) source/music_data.o
 
 all: $(TARGET).3dsx $(TARGET).cia
 
-source/main.o: source/outskirts_map.h source/hospital_render.h source/hospital_texture.h source/legacy_history.h source/legacy_render.h source/legacy_texture.h source/cathedral_map.h source/cathedral_ranks.h source/cathedral_render.h source/cathedral_texture.h source/divine_profiles.h source/divine_render.h source/divine_texture.h source/context_archive.h source/bestiary_record.h source/bestiary.h source/fusion_recipes.h source/fusion_logic.h source/fusion_render.h source/fusion_texture.h source/movement.h source/pixel_font.h source/pixel_font_texture.h source/art32.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h source/weapon_render.h source/render_layers.h source/render_lighting.h source/render_atmosphere.h source/ground_zero_map.h source/ground_zero_render.h source/story_screens.h
+source/main.o: source/boot_sequence.h source/boot_render.h source/outskirts_map.h source/hospital_render.h source/hospital_texture.h source/legacy_history.h source/legacy_render.h source/legacy_texture.h source/cathedral_map.h source/cathedral_ranks.h source/cathedral_render.h source/cathedral_texture.h source/divine_profiles.h source/divine_render.h source/divine_texture.h source/context_archive.h source/bestiary_record.h source/bestiary.h source/fusion_recipes.h source/fusion_logic.h source/fusion_render.h source/fusion_texture.h source/movement.h source/pixel_font.h source/pixel_font_texture.h source/art32.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h source/weapon_render.h source/render_layers.h source/render_lighting.h source/render_atmosphere.h source/ground_zero_map.h source/ground_zero_render.h source/story_screens.h
 
 source/hospital_texture.h: tools/pack_hospital.py tools/pack_yard.py tools/pack_art32.py | build
 	python3 tools/pack_hospital.py --tex3ds "$(TEX3DS)" --output $@ --build-dir build
@@ -56,7 +56,7 @@ source/art32_texture.h: source/art32.h tools/pack_art32.py | build
 	python3 tools/pack_art32.py --tex3ds "$(TEX3DS)" --source source/art32.h --output $@ --build-dir build
 source/audio.o: source/audio_assets.h source/music_assets.h
 
-MUSIC_FILES := source/music_assets.h source/music_menu.pcm source/music_outskirts.pcm source/music_pause.pcm source/music_yard.pcm
+MUSIC_FILES := source/music_assets.h source/music_menu.pcm source/music_outskirts.pcm source/music_pause.pcm source/music_yard.pcm source/music_boot.pcm
 $(MUSIC_FILES) &: tools/compose_music.py
 	python3 tools/compose_music.py --output source/music_assets.h
 
@@ -93,3 +93,4 @@ clean:
 	rm -f source/hospital_texture.h source/legacy_texture.h source/cathedral_texture.h source/divine_texture.h source/fusion_texture.h source/pixel_font_texture.h source/audio_assets.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h $(MUSIC_FILES)
 
 .PHONY: all clean
+

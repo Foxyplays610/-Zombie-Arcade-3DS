@@ -194,6 +194,19 @@ static void buildMaps(void) {
     }
 }
 static bool soundEnabled=true;
+// Keep the boot ident silent on future launches if sound was toggled off.
+// Separate one-byte settings file: existing scores/lore and graphics saves stay compatible.
+#define SOUND_PREF_PATH ZA_SAVE_PATH("zombiearcade.sound")
+static void loadSoundPref(void){
+    FILE *f=fopen(SOUND_PREF_PATH,"rb");if(!f)return;
+    int v=fgetc(f);if(v==0||v==1)soundEnabled=v!=0;
+    fclose(f);
+}
+static void toggleSound(void){
+    soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);
+    ZA_SAVE_DIR();FILE *f=fopen(SOUND_PREF_PATH,"wb");
+    if(f){fputc(soundEnabled?1:0,f);fclose(f);}
+}
 static bool secretRoomOpen=false;
 static bool survivalMode=false;
 static const char *LEVEL_NAMES[4]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO","HOLLOW CATHEDRAL"};
@@ -352,7 +365,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
@@ -2464,8 +2477,10 @@ static void drawStatusPanel(void){
         }
     }
 }
+#include "boot_render.h"
 static int measuredFps=0;
 static void drawBottom(void){
+    if(g.state==ST_BOOT){drawBootBottom();return;}
     if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
     terminalBg();
     if(g.state==ST_INDEX){drawIndexMenuBottom();return;}
@@ -2504,7 +2519,8 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     fxWorld=false;fxRaisedTile=false;fxEye=eye;
     C2D_TargetClear(target,C2D_Color32(25,25,35,255));
     C2D_SceneBegin(target);
-    if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
+    if(g.state==ST_BOOT)drawBootTop();
+    else if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
     else if(g.state==ST_DEATH)drawDeathScreen();
     else if(g.state==ST_LOG)drawLoreScreen();
     else if(g.state==ST_OVER)drawLeaderboard();
@@ -2561,14 +2577,27 @@ int main(void) {
     loadFusionRecord();
     bestiaryBaseLoad(BASE_INDEX_SAVE_PATH,baseRecord);loadCultRecord();
     contextLoad(CONTEXT_SAVE_PATH,&loreArchive);
+    loadSoundPref();
     audioInit();
+    audioSetMusic(MUSIC_BOOT);
     audioSetEnabled(soundEnabled);
     resetGame();
-    g.state = ST_TITLE;
+    g.state = ST_BOOT;
+    bootElapsed=0;
 
 #ifdef ZA_PC
     if(pcSmokeRequested()){
         if(!artReady||!yardArtReady||!gzArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!fusionArtReady||!weaponArtReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
+        // Sample each animated card and the exact automatic/skip boundaries.
+        pcSetSceneLabel("STARTUP");
+        const float bootSamples[]={0,.8f,1.5f,2.45f,3.4f,4.85f,5.8f,7.4f,8.f};
+        for(unsigned i=0;i<sizeof bootSamples/sizeof bootSamples[0];i++){
+            bootElapsed=bootSamples[i];g.state=ST_BOOT;BootFrame f=bootFrame(bootElapsed);
+            if(f.card<0||f.card>2||f.fade<0||f.fade>1){fprintf(stderr,"Boot timeline invalid\n");return 8;}
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        if(bootFinished(7.99f,false)||!bootFinished(8.f,false)||!bootFinished(0,true)){fprintf(stderr,"Boot transition invalid\n");return 9;}
+        pcSetSceneLabel("ZOMBIE ARCADE");
         for(int map=0;map<4;map++){
             selectedLevel=map;resetGame();g.state=ST_PLAY;
             for(int tick=0;tick<180;tick++)update(1.f/60,0,(circlePosition){0,0},(circlePosition){0,0});
@@ -2598,11 +2627,12 @@ int main(void) {
             g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
-        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: 4 maps, two hospital floors, all five Outskirts notes, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
+        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards and skip/timing, 4 maps, two hospital floors, all five Outskirts notes, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
 #endif
-    u64 fpsStart=osGetTime();unsigned fpsFrames=0;
+    u64 bootStart=osGetTime();
+    u64 fpsStart=bootStart;unsigned fpsFrames=0;
     while (aptMainLoop()) {
 #ifdef ZA_PC
         pcSetPlaying(g.state==ST_PLAY);
@@ -2645,7 +2675,12 @@ int main(void) {
             hidCstickRead(&cs);
         }
 
-        if (g.state == ST_PLAY) {
+        if(g.state==ST_BOOT){
+            bootElapsed=(float)(osGetTime()-bootStart)*.001f;
+            bool skip=(down&(KEY_A|KEY_B|KEY_START|KEY_SELECT|KEY_TOUCH))!=0;
+            if(bootFinished(bootElapsed,skip))g.state=ST_TITLE;
+            // Consume this press: START must not quit and A must not start a run.
+        } else if (g.state == ST_PLAY) {
             if(down & KEY_START){g.state=ST_PAUSE;pauseSelection=0;audioPlaySfx(SFX_MENU_CONFIRM);}
             else update(1.0f/60.0f,held,cp,cs);
         } else if(g.state==ST_TITLE) {
@@ -2659,7 +2694,7 @@ int main(void) {
                 else if(menuSelection==1){g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==2){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==3){selectedLevel=(selectedLevel+1)%4;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==4){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
+                else if(menuSelection==4){toggleSound();}
                 else if(menuSelection==5){lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==6){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==7){
@@ -2740,7 +2775,7 @@ int main(void) {
 #endif
                 if(pauseSelection==0)g.state=ST_PLAY;
                 else if(pauseSelection==1)resetGame();
-                else if(pauseSelection==2){soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);}
+                else if(pauseSelection==2){toggleSound();}
                 else if(pauseSelection==3)lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);
                 else if(pauseSelection==4){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();}
                 else if(pauseSelection==5){
@@ -2766,7 +2801,7 @@ int main(void) {
         if(before==ST_PLAY&&g.state!=ST_PLAY){writeBaseRecord();writeCultRecord();}
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG)?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG)?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         // The physical slider controls depth; 2DS and slider-zero use only
@@ -2787,7 +2822,7 @@ int main(void) {
         drawBottom();
 #ifdef ZA_PC
         pcSetPlaying(g.state==ST_PLAY);
-        pcSetSceneLabel(g.state==ST_PLAY||g.state==ST_PAUSE?LEVEL_NAMES[currentMap]:"ZOMBIE ARCADE");
+        pcSetSceneLabel(g.state==ST_BOOT?"STARTUP":g.state==ST_PLAY||g.state==ST_PAUSE?LEVEL_NAMES[currentMap]:"ZOMBIE ARCADE");
 #endif
         C3D_FrameEnd(0);
         fpsFrames++;
