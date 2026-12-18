@@ -342,6 +342,7 @@ static const char *LIGHT_GRADES[4]={"NORMAL","DAY","DUSK","NIGHT"};
 
 typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_CONFLUX,Z_TITAN,Z_COUNT } ZombieKind;
 #include "fusion_recipes.h"
+#include "bestiary.h"
 _Static_assert(Z_CONFLUX==FUSION_PARENT_COUNT,"Fusion parent ordering must match recipe table");
 static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","CONFLUX","TITAN","BRUTE"};
 typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
@@ -415,7 +416,8 @@ static int pickFusionRecipe(void){
 static C2D_TextBuf textBuf;
 static float animClock = 0.0f;
 static bool playerMoving = false;
-static int bottomTab = 0,indexPage=0;
+static int bottomTab=0,indexBasePage=0,indexFusionPage=0;
+static bool indexFusions=false;
 static unsigned short pathDist[MAP_ROWS][MAP_COLS];
 static int pathPlayerCol=-1,pathPlayerRow=-1;
 static bool pathDirty=true;
@@ -584,7 +586,7 @@ static void resetGame(void) {
     g.weapon=W_KNIFE;g.weaponT=99999;g.flashlight=true;g.safeRestWave=-1;
     if(currentMap==2){g.face=-PI_F*.5f;g.lightClock=86;g.medkits=2;}
 
-    bottomTab = 0;indexPage=0;
+    bottomTab=0;indexBasePage=indexFusionPage=0;indexFusions=false;
 }
 
 static int multiplier(void) { return 1 + (g.combo / 10 > 9 ? 9 : g.combo / 10); }
@@ -1983,40 +1985,67 @@ static void drawInventory(void){
 }
 /* Page zero is the original index. Nine more pages contain all five
  * recipe slots per page, with parent pairs visible before discovery. */
+/* Full-width field cards, two per screen. Tab switches retain independent
+ * page positions and never touch the active run or fusion discoveries. */
+static void indexCenter(const char *s,float x,float w,float y,float scale,u32 color){
+    drawText(s,pixelFontReady?x+(w-pixelTextWidth(s,scale))*.5f:x+4,y,scale,color);
+}
 static void drawIndex(void){
-    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(129,150,152);char buf[64];
-    int known=0;for(int i=0;i<FUSION_RECIPE_COUNT;i++)known+=g.fusionKills[i]>0;
-    hudPanel(5,73,43,18,false);hudPanel(272,73,43,18,false);
-    drawText("<",22,78,.45f,gold);drawText(">",289,78,.45f,gold);
-    if(indexPage==0)snprintf(buf,sizeof buf,"INFECTED INDEX  |  %d/45 FUSIONS",known);
-    else snprintf(buf,sizeof buf,"FUSIONS %d/9  |  %d/45 FOUND",indexPage,known);
-    drawText(buf,pixelFontReady?(320-pixelTextWidth(buf,.36f))*.5f:52,78,.36f,white);
-    if(indexPage==0){
-        for(int k=0;k<FUSION_PARENT_COUNT+1;k++){
-            int id=k==FUSION_PARENT_COUNT?Z_COUNT:k;
-            int x=6+(k%5)*62,y=93+(k/5)*49;
-            hudPanel(x,y,58,47,g.zombieKills[id]>0);
-            if(g.zombieKills[id]>0){
-                if(gzArtReady&&(id==Z_LEECH||id==Z_HUSK))gzGradeDraw(0,id==Z_LEECH?14:15,x+17,y+1,.3f,25,NULL);
-                else hudArt(zombieArt(id==Z_COUNT?Z_NORMAL:id,id==Z_COUNT),x+17,y+1,25);
-                snprintf(buf,sizeof buf,"x%d",g.zombieKills[id]);drawText(buf,x+3,y+3,.34f,gold);
-                drawText(Z_NAMES[id],x+3,y+33,.31f,white);
-            }else{drawText("?",x+20,y+1,.75f,muted);drawText("UNKNOWN",x+3,y+33,.30f,muted);}
-        }
-        return;
+    u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
+    char buf[64];int known=0,baseKnown=0;
+    for(int i=0;i<FUSION_RECIPE_COUNT;i++)known+=g.fusionKills[i]>0;
+    for(int i=0;i<BESTIARY_BASE_COUNT;i++){
+        int id=i==FUSION_PARENT_COUNT?Z_COUNT:i;
+        baseKnown+=g.zombieKills[id]>0;
     }
-    for(int j=0;j<5;j++){
-        int i=(indexPage-1)*5+j,y=93+j*20;
-        const FusionDef *d=fusionDef(i);bool found=g.fusionKills[i]>0;
-        hudPanel(6,y,308,19,found);
-        if(found&&fusionArtReady)fusionGradeDraw(0,i,10,y+1,.3f,17,NULL);
-        else drawText("?",13,y+3,.45f,muted);
-        drawText(found?d->name:"UNDISCOVERED",32,y+2,.34f,found?gold:muted);
-        snprintf(buf,sizeof buf,"%s + %s",Z_NAMES[d->a],Z_NAMES[d->b]);
-        drawText(buf,32,y+10,.31f,white);
+    hudPanel(5,73,32,18,false);hudPanel(41,73,108,18,!indexFusions);
+    hudPanel(153,73,126,18,indexFusions);hudPanel(283,73,32,18,false);
+    indexCenter("<",5,32,75,.58f,gold);indexCenter(">",283,32,75,.58f,gold);
+    snprintf(buf,sizeof buf,"INFECTED %d/%d",indexBasePage+1,BESTIARY_BASE_PAGES);
+    indexCenter(buf,41,108,75,.36f,!indexFusions?gold:muted);
+    snprintf(buf,sizeof buf,"%d/%d FOUND",baseKnown,BESTIARY_BASE_COUNT);
+    indexCenter(buf,41,108,83,.31f,white);
+    snprintf(buf,sizeof buf,"FUSIONS %d/%d",indexFusionPage+1,BESTIARY_FUSION_PAGES);
+    indexCenter(buf,153,126,75,.36f,indexFusions?gold:muted);
+    snprintf(buf,sizeof buf,"%d/%d FOUND",known,FUSION_RECIPE_COUNT);
+    indexCenter(buf,153,126,83,.31f,white);
+    int page=indexFusions?indexFusionPage:indexBasePage;
+    float small=pixelFontReady?.36f:.27f,titleScale=pixelFontReady?.58f:.43f;
+    for(int slot=0;slot<BESTIARY_PER_PAGE;slot++){
+        int i=bestiaryEntry(page,slot,indexFusions);
+        if(i<0)continue;
+        int y=93+slot*51;
+        int id=i==FUSION_PARENT_COUNT?Z_COUNT:i;
+        const FusionDef *d=indexFusions?fusionDef(i):NULL;
+        const BestiaryNotes *n=indexFusions?&fusionNotes[i]:&baseNotes[i];
+        int kills=indexFusions?g.fusionKills[i]:g.zombieKills[id];
+        bool found=kills>0;
+        hudPanel(6,y,308,50,found);
+        C2D_DrawRectSolid(10,y+5,.17f,42,42,hudCol(15,27,31));
+        C2D_DrawRectSolid(53,y+5,.18f,1,42,hudCol(63,92,91));
         if(found){
-            drawText(d->trait,174,y+2,.34f,white);
-            snprintf(buf,sizeof buf,"x%d",g.fusionKills[i]);drawText(buf,174,y+10,.31f,gold);
+            if(indexFusions&&fusionArtReady)fusionGradeDraw(0,i,11,y+6,.3f,40,NULL);
+            else if(indexFusions)hudArt(zombieArt(Z_CONFLUX,i==FUSION_TITAN_ID),11,y+6,40);
+            else if(gzArtReady&&(id==Z_LEECH||id==Z_HUSK))gzGradeDraw(0,id==Z_LEECH?14:15,11,y+6,.3f,40,NULL);
+            else hudArt(zombieArt(id==Z_COUNT?Z_NORMAL:id,id==Z_COUNT),11,y+6,40);
+            drawText(indexFusions?d->name:Z_NAMES[id],57,y+3,titleScale,gold);
+            snprintf(buf,sizeof buf,"x%d",kills);
+            drawText(buf,pixelFontReady?308-pixelTextWidth(buf,small):264,y+6,small,white);
+        }else{
+            indexCenter("?",10,42,y+14,1.0f,muted);
+            drawText("UNDISCOVERED",57,y+3,titleScale,muted);
+        }
+        if(indexFusions){
+            snprintf(buf,sizeof buf,"%s%s + %s",i==FUSION_TITAN_ID&&found?"BOSS: ":"",Z_NAMES[d->a],Z_NAMES[d->b]);
+            drawText(buf,57,y+17,small,green);
+        }else drawText(found?(id==Z_COUNT?"WAVE BOSS":"ORDINARY INFECTED"):"FIELD FILE SEALED",57,y+17,small,green);
+        if(found){
+            drawText(n->moves,57,y+25,small,white);
+            drawText(n->lore1,57,y+33,small,muted);
+            drawText(n->lore2,57,y+41,small,muted);
+        }else{
+            drawText("Defeat this infected to reveal",57,y+29,small,muted);
+            drawText("its moves and field report.",57,y+39,small,muted);
         }
     }
 }
@@ -2150,8 +2179,11 @@ int main(void) {
                 else if(touch.py>=38&&touch.py<69&&touch.px>=236)searchPressed=true;
                 else if(touch.py>=38&&touch.py<69&&touch.px>=125&&touch.px<232)startReload();
                 else if(bottomTab==3&&touch.py>=73&&touch.py<92){
-                    if(touch.px<50)indexPage=(indexPage+9)%10;
-                    else if(touch.px>=270)indexPage=(indexPage+1)%10;
+                    int *page=indexFusions?&indexFusionPage:&indexBasePage;
+                    if(touch.px<39)*page=bestiaryPageStep(*page,indexFusions,-1);
+                    else if(touch.px>=281)*page=bestiaryPageStep(*page,indexFusions,1);
+                    else if(touch.px<151)indexFusions=false;
+                    else indexFusions=true;
                 }
                 else if(bottomTab==1&&touch.py>=73&&touch.py<117){selectGun((touch.px-6)/104);}
                 else if(bottomTab==1&&touch.py>=121&&touch.py<160)useHeal(touch.px<160);
