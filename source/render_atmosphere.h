@@ -19,7 +19,7 @@ static bool fxInside(void){
     int c=(int)(g.px/20),r=(int)(g.py/20);
     if(c<0||c>=mapCols()||r<0||r>=mapRows())return false;
     char t=MAPS[currentMap][r][c];
-    return t=='i'||t=='R'||t=='j'||t=='M';
+    return t=='i'||t=='R'||t=='j'||t=='M'||(currentMap==0&&hospitalInside(c,r));
 }
 static void fxProjectileTrail(const Bullet *b){
     if(!enhancedGraphics)return;

@@ -59,7 +59,7 @@ static void drawLoreRecord(int i,const char *footer){
     C2D_DrawRectSolid(12,14,.15f,376,212,C2D_Color32(22,38,39,255));
     C2D_DrawRectSolid(14,16,.16f,372,26,C2D_Color32(47,67,62,255));
     C2D_DrawRectSolid(14,42,.17f,372,2,C2D_Color32(164,175,105,255));
-    drawText(i>=GZ_LOG_COUNT?"CATHEDRAL / RECOVERED RECORD":"GROUND ZERO / RECOVERED RECORD",23,21,pixelFontReady?.60f:.53f,C2D_Color32(205,217,168,255));
+    drawText(loreMapForIndex(i)==0?"OUTSKIRTS / RECOVERED NOTE":loreMapForIndex(i)==3?"CATHEDRAL / RECOVERED RECORD":"GROUND ZERO / RECOVERED RECORD",23,21,pixelFontReady?.60f:.53f,C2D_Color32(205,217,168,255));
     drawText(log->title,27,54,.60f,C2D_Color32(238,199,113,255));
     if(pixelFontReady){
         // Reflow the original notes at crisp 2x pixel size, without losing
@@ -90,9 +90,10 @@ static void drawStoryBottom(void){
         return;
     }
     C2D_DrawRectSolid(10,12,.2f,300,215,C2D_Color32(17,31,34,255));
-    drawText("FIELD TERMINAL",24,22,.75f,C2D_Color32(201,220,194,255));
-    int start=g.loreSelected>=GZ_LOG_COUNT?GZ_LOG_COUNT:0;
-    int read=archivedLevelCount(start?3:2);
+    int noteMap=loreMapForIndex(g.loreSelected);
+    drawText(noteMap==0?"RECOVERED NOTES":"FIELD TERMINAL",24,22,.75f,C2D_Color32(201,220,194,255));
+    int start=loreStartForMap(noteMap);
+    int read=archivedLevelCount(noteMap);
     char status[32];snprintf(status,sizeof status,"RECOVERED %d / %d",read,GZ_LOG_COUNT);
     drawText(status,25,58,.6f,C2D_Color32(237,196,110,255));
     for(int i=0;i<5;i++){

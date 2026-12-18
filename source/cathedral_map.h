@@ -1,6 +1,5 @@
 /* Hollow Cathedral: all traversable architecture is encoded in this grid. */
 #define CAT_LOG_COUNT 5
-#define LORE_LOG_COUNT (GZ_LOG_COUNT+CAT_LOG_COUNT)
 static const GzLog cathedralLogs[CAT_LOG_COUNT]={
  {5,7,"06 / THE PURPLE ORDER",{"We found an order hidden in the town.","They call Drake Berry Scary Berry.","Fear, not love, binds their followers.","Purple robes echo their distant god.","The infected still wear those robes.",NULL},5},
  {17,5,"07 / THE RANKS",{"Initiates wear plain purple hoods.","Silver marks a Disciple. Crimson","marks a Zealot. Gold marks a Warden.","Only the High Priest bears a crown.","The ranks survive even the infection.",NULL},6},
@@ -8,7 +7,6 @@ static const GzLog cathedralLogs[CAT_LOG_COUNT]={
  {25,9,"09 / THE TWIN ALTAR",{"Two figures stand above the altar.","Drake Berry rules; Tung Tung guides","souls judged worthy of heaven.","The order left offerings here.","Yet the angel never answered them.",NULL},8},
  {50,26,"10 / THE LAST WARDEN",{"Most of the order is infected.","The High Priest still calls the others.","They answer as if they remember him.","The doors are open. Leave while","there is still a way out.",NULL},9}
 };
-static const GzLog *loreLog(int i){return i<GZ_LOG_COUNT?&gzLogs[i]:&cathedralLogs[i-GZ_LOG_COUNT];}
 static void catRoom(int x0,int y0,int x1,int y1){
     mapRect(3,x0,y0,x1,y1,'#');mapRect(3,x0+1,y0+1,x1-1,y1-1,'e');
 }

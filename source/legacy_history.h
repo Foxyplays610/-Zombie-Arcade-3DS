@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 66
+#define LEGACY_COUNT 69
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -70,7 +70,10 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE HOLLOW CATHEDRAL","Added the cult's cathedral, twin altar, new notes and five Purple Order ranks.","9858c46f"},
     {"THE LEGACY ARCHIVE","Added a chronological archive of the game's complete development, with illustrated historical previews.","8e55ff47"},
     {"CATHEDRAL POLISH","Removed floating cathedral section labels and kept living infected visible during combat. Added a short, non-blinking impact effect.","5259de74"},
-    {"NIGHT PERFORMANCE","Faster night lighting with cached flashlight samples, a smaller mask and lighter fog. Reflections and glowing eyes remain.","NIGHTFX"},
+    {"NIGHT PERFORMANCE","Faster night lighting with cached flashlight samples, a smaller mask and lighter fog. Reflections and glowing eyes remain.","12c8a22e"},
+    {"THE PC EDITION","Native Windows edition with mouse aiming, WASD, a clickable side panel, fullscreen and independent saves. Same maps and story.","ff9ac0c4"},
+    {"WINDOWS RUNTIME FIX","Bundled SDL3 and tested the extracted Windows ZIP without its build environment. New PCs can launch the standalone game.","a67e0192"},
+    {"OUTBREAK ORIGINS","Expanded the Outskirts with a two-floor general hospital and five handwritten records about the first outbreak. Added an upstairs map and linked stairs.","OUTBREAK"},
 };
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;

@@ -5,7 +5,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-import pack_art32, pack_yard, pack_ground_zero, pack_fusion, pack_cathedral, pack_legacy, pack_pixel_font, pack_weapons
+import pack_hospital, pack_art32, pack_yard, pack_ground_zero, pack_fusion, pack_cathedral, pack_legacy, pack_pixel_font, pack_weapons
 
 gen = ROOT / 'pc/generated'
 assets = ROOT / 'pc/dist/assets'
@@ -27,6 +27,7 @@ make('art32', lambda p: pack_art32.make_png(ROOT/'source/art32.h',p), 'artTextur
 make('yard', pack_yard.make_png, 'yardTextureData')
 make('ground_zero', pack_ground_zero.build_png, 'groundZeroTextureData')
 make('fusion', pack_fusion.build_png, 'fusionTextureData')
+make('hospital', pack_hospital.build_png, 'hospitalTextureData')
 make('cathedral', pack_cathedral.build_png, 'cathedralTextureData')
 make('weapon', lambda p: pack_weapons.make_png(ROOT/'assets/weapons.png',p,Image.open(ROOT/'assets/weapons.png').convert('RGBA').tobytes()), 'weaponTextureData')
 make('divine', lambda p: Image.open(ROOT/'assets/divine_atlas.png').save(p), 'divineTextureData')

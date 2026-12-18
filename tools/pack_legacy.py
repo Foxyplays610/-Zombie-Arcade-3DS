@@ -8,6 +8,7 @@ from pack_art32 import chunk,read_array,grade_pixel
 import pack_yard as yard
 import pack_ground_zero as gz
 import pack_cathedral as cat
+import pack_hospital as hospital
 
 W,H=128,64
 def canvas(color=(25,25,35)):
@@ -117,6 +118,22 @@ def preview(e,maps,art,special):
         rect(a,69,31,3,1,(235,224,141))
         return a
     if era in (63,64,65,66):return menu_preview(era,art)
+    if era in (71,72):
+        # The PC edition kept the original top/bottom contents side by side.
+        a=canvas((10,18,23));panel(a,2,5,84,53);panel(a,88,5,38,30)
+        if era==71:
+            grid=maps["48"]
+            for y in range(10):
+                for x in range(16):
+                    t=grid[13+y][17+x]
+                    artid={"#":10,"W":13,"=":4,"s":8,"i":16,"C":22,"D":21,"F":62,"T":63,"V":24}.get(t,0)
+                    blit(a,art[artid],4+x*5,6+y*5,5,5,1)
+            blit(a,art[29],39,25,9,9,1,"PLAYER");blit(a,art[41],66,20,8,9,1,"NORMAL")
+        else:
+            tiny(a,22,19,"ZOMBIE",(90,220,245));tiny(a,22,30,"ARCADE",(255,85,75));tiny(a,20,41,"PC EDITION")
+        tiny(a,90,8,"STATUS",(244,194,109));rect(a,91,16,28,3,(167,82,80));rect(a,91,23,23,3,(223,186,113))
+        tiny(a,90,38,"WASD");tiny(a,90,45,"MOUSE");tiny(a,90,52,"F11")
+        return a
     # Real map grids extracted from historical C snapshots.
     idx=max(int(i) for i in maps if int(i)<=era)
     grid=maps[str(idx)]
@@ -125,9 +142,11 @@ def preview(e,maps,art,special):
     if idx==50:grade=0 if era==50 else grade
     if idx==57:grade=3
     if idx==67:grade=3 if era==70 else 2
+    if idx==73:grade=0
     # Frame camera around thematic locations, varying each fixed preview.
     if cc<=20:ox=oy=0
     elif idx==67:ox,oy=18,5
+    elif idx==73:ox,oy=53,39
     elif idx==57:ox,oy=(0,1) if era<66 else (34,2)
     elif idx==50:ox,oy=18,12
     elif idx>=47:ox,oy=18+(v%3)*3,12+(v%2)*3
@@ -138,15 +157,17 @@ def preview(e,maps,art,special):
             tr,tc=oy+r,ox+col
             if tr>=rr or tc>=cc:continue
             t=grid[tr][tc];x,y=4+col*6,2+r*5
+            if t=="~":rect(a,x,y,6,5,(12,17,24));continue
             if era<44:legacy_tile(a,x,y,t,tr,tc,era)
             else:
                 tm,assets=special.get(idx,({},[]))
-                if t in tm:blit(a,assets[tm[t]],x,y,6,5,grade)
+                if idx==73 and t=="p":blit(a,assets[0],x,y,6,5,grade);blit(a,assets[12],x,y,6,5,grade)
+                elif t in tm:blit(a,assets[tm[t]],x,y,6,5,grade)
                 else:
                     artid={"#":10,"W":13,"=":4,"s":8,"i":16,"R":19,"C":22,"D":21,"B":59,"S":60,"P":61,"F":62,"T":63,"V":24,"E":21,"A":10}.get(t,(tr+tc)%4)
                     if t=="=":artid=4+(tc%4)
                     blit(a,art[artid],x,y,6,5,grade,"WINDOW" if t=="W" else "FLOOR")
-            if t not in "#WCBS PTFVUJKHLNOA":walk.append((x+3,y+2))
+            if t not in "#WCBS PTFVUJKHLNOAbfd~":walk.append((x+3,y+2))
     if not walk:return a
     # Actors placed only on open ground in each recreated view.
     hero=min(walk,key=lambda pos:(pos[0]-64)**2+(pos[1]-32)**2)
@@ -193,7 +214,8 @@ def build(root,out):
     reactor=[gz.ground(30,(81,87,81)),yard.concrete(31,True),gz.lab(),yard.asphalt(),gz.wall(),gz.wall(True),gz.stripe(),gz.contamination(),gz.vessel(),gz.console(),gz.apparatus(),yard.barrels(),yard.fence(),gz.stripe(True)]
     cathedral=[cat.stone(),cat.carpet(),cat.paving(),cat.wall(),cat.wall(True),cat.pew(),cat.box(),cat.door(),cat.altar(),cat.candle(),cat.lectern()]+[cat.rank(i) for i in range(5)]
     ym=[yard.concrete(2),yard.concrete(3,True),yard.asphalt(),yard.fence(),yard.barrels(),yard.rails()]
-    special={50:({"k":0,"j":1,"q":2,"F":3,"L":4,"r":5,"v":5},[a.bytes() for a in ym]),
+    hosp=hospital.tiles()
+    special={73:({"h":0,"#":2,"W":3,"b":4,"f":5,"d":6,"S":7,"u":8,"w":9,"D":10,"p":12},[a.bytes() for a in hosp]),50:({"k":0,"j":1,"q":2,"F":3,"L":4,"r":5,"v":5},[a.bytes() for a in ym]),
              57:({"k":0,"j":1,"l":2,"q":3,"#":4,"W":5,"M":6,"n":7,"N":8,"O":9,"H":10,"L":11,"F":12,"D":13},[a.bytes() for a in reactor]),
              67:({"e":0,"a":1,"q":2,"#":3,"W":4,"B":5,"C":6,"D":7,"N":8,"H":9,"O":10},[a.bytes() for a in cathedral])}
     seen=set();pages=[]

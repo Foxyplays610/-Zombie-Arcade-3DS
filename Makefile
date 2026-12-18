@@ -25,7 +25,10 @@ OBJS := $(SRCS:.c=.o) source/music_data.o
 
 all: $(TARGET).3dsx $(TARGET).cia
 
-source/main.o: source/legacy_history.h source/legacy_render.h source/legacy_texture.h source/cathedral_map.h source/cathedral_ranks.h source/cathedral_render.h source/cathedral_texture.h source/divine_profiles.h source/divine_render.h source/divine_texture.h source/context_archive.h source/bestiary_record.h source/bestiary.h source/fusion_recipes.h source/fusion_logic.h source/fusion_render.h source/fusion_texture.h source/movement.h source/pixel_font.h source/pixel_font_texture.h source/art32.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h source/weapon_render.h source/render_layers.h source/render_lighting.h source/render_atmosphere.h source/ground_zero_map.h source/ground_zero_render.h source/story_screens.h
+source/main.o: source/outskirts_map.h source/hospital_render.h source/hospital_texture.h source/legacy_history.h source/legacy_render.h source/legacy_texture.h source/cathedral_map.h source/cathedral_ranks.h source/cathedral_render.h source/cathedral_texture.h source/divine_profiles.h source/divine_render.h source/divine_texture.h source/context_archive.h source/bestiary_record.h source/bestiary.h source/fusion_recipes.h source/fusion_logic.h source/fusion_render.h source/fusion_texture.h source/movement.h source/pixel_font.h source/pixel_font_texture.h source/art32.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h source/weapon_render.h source/render_layers.h source/render_lighting.h source/render_atmosphere.h source/ground_zero_map.h source/ground_zero_render.h source/story_screens.h
+
+source/hospital_texture.h: tools/pack_hospital.py tools/pack_yard.py tools/pack_art32.py | build
+	python3 tools/pack_hospital.py --tex3ds "$(TEX3DS)" --output $@ --build-dir build
 
 source/divine_texture.h: tools/pack_divine.py assets/divine_atlas.png | build
 	python3 tools/pack_divine.py --tex3ds "$(TEX3DS)" --source assets/divine_atlas.png --output $@ --build-dir build
@@ -39,7 +42,7 @@ source/weapon_texture.h: tools/pack_weapons.py tools/pack_art32.py assets/weapon
 source/fusion_texture.h: tools/pack_fusion.py tools/pack_yard.py tools/pack_art32.py | build
 	python3 tools/pack_fusion.py --tex3ds "$(TEX3DS)" --output $@ --build-dir build
 
-source/legacy_texture.h: tools/pack_legacy.py assets/legacy_history.json source/art32.h tools/pack_yard.py tools/pack_art32.py tools/pack_ground_zero.py tools/pack_cathedral.py | build
+source/legacy_texture.h: tools/pack_legacy.py tools/pack_hospital.py assets/legacy_history.json source/art32.h tools/pack_yard.py tools/pack_art32.py tools/pack_ground_zero.py tools/pack_cathedral.py | build
 	python3 tools/pack_legacy.py --tex3ds "$(TEX3DS)" --output $@ --build-dir build
 source/cathedral_texture.h: tools/pack_cathedral.py tools/pack_yard.py tools/pack_art32.py | build
 	python3 tools/pack_cathedral.py --tex3ds "$(TEX3DS)" --output $@ --build-dir build
@@ -87,6 +90,6 @@ $(TARGET).cia: $(TARGET).elf assets/icon.png $(BANNER_IMAGE) packaging/zombiearc
 clean:
 	rm -f $(OBJS) $(TARGET).elf $(TARGET).smdh $(TARGET).3dsx $(TARGET).cia
 	rm -rf build
-	rm -f source/legacy_texture.h source/cathedral_texture.h source/divine_texture.h source/fusion_texture.h source/pixel_font_texture.h source/audio_assets.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h $(MUSIC_FILES)
+	rm -f source/hospital_texture.h source/legacy_texture.h source/cathedral_texture.h source/divine_texture.h source/fusion_texture.h source/pixel_font_texture.h source/audio_assets.h source/art32_texture.h source/yard_texture.h source/ground_zero_texture.h source/weapon_texture.h $(MUSIC_FILES)
 
 .PHONY: all clean

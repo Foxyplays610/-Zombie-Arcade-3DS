@@ -1,0 +1,77 @@
+"""Host regression using the actual live map, collision, stair, flow-field and spawn code."""
+import pathlib,re,subprocess,tempfile
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+src=(ROOT/'source/main.c').read_text()
+def function(name):
+    m=re.search(r'^static [^\n]*\b'+name+r'\([^;\n]*\)\s*\{',src,re.M)
+    if not m:raise ValueError(name)
+    pos=m.end();depth=1
+    while depth:
+        depth+=(src[pos]=='{')-(src[pos]=='}');pos+=1
+    return src[m.start():pos]+'\n'
+maps=src[src.index('#define BASE_MAP_COLS'):src.index('static bool soundEnabled')]
+# The map-builder block follows constants used by the actual game, while
+# graphics/audio are deliberately excluded from this headless regression.
+header=r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#define TOP_W 400
+#define TOP_H 240
+#define MAX_ZOMBIES 80
+#define PI_F 3.14159265f
+'''
+stubs=r'''
+static bool secretRoomOpen=false;
+static struct{float px,py,camX,camY,flowTimer;} g;
+typedef struct{float x,y;} Zombie;
+static unsigned short pathDist[MAP_ROWS][MAP_COLS];
+static int pathPlayerCol=-1,pathPlayerRow=-1;
+static bool pathDirty=true;
+'''
+functions=''.join(function(n) for n in ('mapTileBlocked','mapBlocked','mapBlockedBody','lineOfSight','bulletHitsWall','clampf','playerUpper','updateCamera','dist2','crateReachable','nearHospitalStair','refreshPaths','chaseTarget','validSpawnTile','findSpawnPoint'))
+test=r'''
+int main(int argc,char **argv){
+ buildMaps();currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
+ assert(mapCols()==72&&mapRows()==54);
+ int n=0;for(int r=0;r<MAP_ROWS;r++)for(int c=0;c<MAP_COLS;c++){
+    if(!mapBlockedBody(c*20+10,r*20+10,7)){
+        // Only the intentionally wave-locked police armory is disconnected.
+        if(c>=46&&c<=52&&r>=3&&r<=6)continue;
+        if(pathDist[r][c]==65535){fprintf(stderr,"unreachable %d,%d tile %c\n",c,r,MAPS[0][r][c]);return 2;}
+        n++;
+    }
+ }
+ for(int i=0;i<OUT_LOG_COUNT;i++){
+    const GzLog *l=&outskirtsLogs[i];
+    assert(l->archiveId==10+i&&loreLog(OUT_LOG_START+i)==l);
+    assert(MAPS[0][l->r][l->c]=='p'&&pathDist[l->r][l->c]!=65535);
+    g.px=l->c*20+10;g.py=l->r*20+10;assert(crateReachable(l->c,l->r));
+ }
+ for(int i=0;i<OUT_LOG_START;i++)assert(loreLog(i)->archiveId==i);
+ int c,r;assert(hospitalStairLink(HOSP_STAIR_C,HOSP_STAIR_R,&c,&r)&&r==HOSP_STAIR_R+HOSP_OFFSET);
+ assert(hospitalStairLink(c,r,&c,&r)&&c==HOSP_STAIR_C&&r==HOSP_STAIR_R);
+ float sx=c*20+10,sy=r*20+10,uy=(r+HOSP_OFFSET)*20+10;
+ g.px=sx;g.py=sy;assert(nearHospitalStair()&&!playerUpper());
+ assert(bulletHitsWall(sx,sy,sx,uy)&&!lineOfSight(sx,sy,sx,uy));
+ g.py=uy;assert(nearHospitalStair()&&playerUpper());updateCamera();assert(g.camY>=HOSP_UPPER_ROW*20);
+ pathDirty=true;refreshPaths(0);assert(pathDist[HOSP_STAIR_R][HOSP_STAIR_C]==1);
+ Zombie z={sx,sy};float tx,ty;chaseTarget(&z,&tx,&ty);assert(z.y==uy&&z.x==sx);
+ for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));assert(dist2(x,y,g.px,g.py)>=105*105);}
+ g.py=sy;updateCamera();assert(g.camY+TOP_H<=TOWN_ROWS*20);
+ pathDirty=true;refreshPaths(0);z=(Zombie){sx,uy};chaseTarget(&z,&tx,&ty);assert(z.y==sy);
+ for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7)&&y<TOWN_ROWS*20);}
+ for(int map=1;map<4;map++){currentMap=map;assert(mapRows()==36&&mapCols()==56);}
+ printf("Outskirts: %d connected walkable tiles, all five notes, both stairs, zombie transfers, collision, 800 spawns and camera bounds passed.\n",n);
+ if(argc>1){FILE *f=fopen(argv[1],"w");assert(f);for(int y=0;y<MAP_ROWS;y++)fprintf(f,"%s\n",MAPS[0][y]);fclose(f);}
+}
+'''
+with tempfile.TemporaryDirectory() as d:
+    d=pathlib.Path(d);c=d/'test.c';exe=d/'test'
+    c.write_text(header+maps+stubs+functions+test)
+    subprocess.run(['cc','-std=gnu11','-O2','-I'+str(ROOT/'source'),str(c),'-lm','-o',str(exe)],check=True)
+    import sys
+    subprocess.run([str(exe)]+sys.argv[1:],check=True)

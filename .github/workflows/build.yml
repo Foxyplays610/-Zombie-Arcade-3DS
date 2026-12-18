@@ -49,6 +49,9 @@ jobs:
           command -v makerom
           command -v bannertool
 
+      - name: Test Outskirts navigation and spawning
+        run: python3 tools/test_outskirts.py
+
       - name: Build 3DSX and installable CIA
         run: |
           make clean

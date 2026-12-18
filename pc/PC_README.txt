@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v65.0. Standalone local single-player game.
+Based on the original 3DS v68.0. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
@@ -10,7 +10,7 @@ Controls:
 WASD - movement
 Mouse - aim; hold left button - fire
 Right mouse button or Space - melee
-E - search / interact / read
+E - search / interact / read / stairs
 R - reload
 Q - cycle weapons; 1/2/3 - select weapon when unlocked
 F - flashlight
