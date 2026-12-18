@@ -33,6 +33,7 @@ static int pathPlayerCol=-1,pathPlayerRow=-1;
 static bool pathDirty=true;
 '''
 functions=''.join(function(n) for n in ('mapTileBlocked','mapBlocked','mapBlockedBody','lineOfSight','bulletHitsWall','clampf','playerUpper','updateCamera','dist2','crateReachable','nearHospitalStair','refreshPaths','chaseTarget','validSpawnTile','findSpawnPoint'))
+functions+='\n#include "route_guide.h"\n'
 test=r'''
 int main(int argc,char **argv){
  buildMaps();currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
@@ -65,8 +66,46 @@ int main(int argc,char **argv){
  pathDirty=true;refreshPaths(0);z=(Zombie){sx,uy};chaseTarget(&z,&tx,&ty);assert(z.y==sy);
  for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7)&&y<TOWN_ROWS*20);}
  for(int map=1;map<4;map++){currentMap=map;assert(mapRows()==36&&mapCols()==56);}
+ // Route gates retain physical walls until the specified opening wave.
+ const int routeMaps[]={0,HIGHWAY_MAP,1,2}, routeGoals[]={HIGHWAY_MAP,1,2,3};
+ int roadConnected=0;
+ for(int i=0;i<4;i++){
+    currentMap=routeMaps[i];int c=routeExitCol(currentMap),r=routeExitRow(currentMap);
+    assert(routeNext(currentMap)==routeGoals[i]);
+    assert(!routeShouldOpen(currentMap,routeUnlockWave(currentMap)-1));
+    assert(routeShouldOpen(currentMap,routeUnlockWave(currentMap)));
+    routeGateOpen=false;assert(mapBlockedBody(c*20+10,r*20+10,7));
+    assert(!routeAtExit(currentMap,(c+1)*20-11,r*20+10,1));
+    routeGateOpen=true;assert(!mapBlockedBody(c*20+10,r*20+10,7));
+    assert(routeAtExit(currentMap,(c+1)*20-11,r*20+10,1));
+    assert(!routeAtExit(currentMap,(c+1)*20-11,r*20+10,-1));
+    assert(!routeAtExit(currentMap,(c+1)*20-11,(r+3)*20+10,1));
+    assert(bulletHitsWall((c+1)*20-10,r*20+10,(c+1)*20+20,r*20+10));
+    secretRoomOpen=true;g.px=currentMap==0?550:currentMap==HIGHWAY_MAP?70:50;g.py=currentMap==0?370:currentMap==HIGHWAY_MAP?230:370;
+    refreshRouteGuide();assert(routeDist[(int)(g.py/20)][(int)(g.px/20)]!=65535);
+    float tx,ty;routeGuideTarget(&tx,&ty);assert(isfinite(tx)&&isfinite(ty));
+    if(currentMap==0){
+       g.px=sx;g.py=uy;assert(routeDist[(int)(g.py/20)][(int)(g.px/20)]!=65535);
+       assert(routeGuideTarget(&tx,&ty)==1);
+    }
+    if(currentMap==HIGHWAY_MAP){
+       assert(mapCols()==72&&mapRows()==22&&routeUnlockWave(currentMap)==5);
+       pathDirty=true;refreshPaths(0);
+       for(int rr=0;rr<mapRows();rr++)for(int cc=0;cc<mapCols();cc++){
+          if(mapBlockedBody(cc*20+10,rr*20+10,7))continue;
+          assert(pathDist[rr][cc]!=65535&&routeDist[rr][cc]!=65535);roadConnected++;
+       }
+       for(int j=0;j<400;j++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));assert(dist2(x,y,g.px,g.py)>=105*105);}
+       for(unsigned k=0;k<HIGHWAY_WRECK_COUNT;k++)for(int rr=0;rr<2;rr++)for(int cc=0;cc<4;cc++)
+           assert(mapTileBlocked(highwayWrecks[k][0]+cc,highwayWrecks[k][1]+rr));
+    }
+ }
+ assert(routeNext(3)==-1&&!routeShouldOpen(3,100));
+ routeGateOpen=false;currentMap=0;
+ printf("Routes: four gated links, Highway wave 5, %d connected highway tiles, 400 highway spawns; upper-floor arrow passed.\n",roadConnected);
  printf("Outskirts: %d connected walkable tiles, all five notes, both stairs, zombie transfers, collision, 800 spawns and camera bounds passed.\n",n);
  if(argc>1){FILE *f=fopen(argv[1],"w");assert(f);for(int y=0;y<MAP_ROWS;y++)fprintf(f,"%s\n",MAPS[0][y]);fclose(f);}
+ if(argc>2){FILE *f=fopen(argv[2],"w");assert(f);for(int y=0;y<HIGHWAY_ROWS;y++)fprintf(f,"%s\n",MAPS[HIGHWAY_MAP][y]);fclose(f);}
 }
 '''
 with tempfile.TemporaryDirectory() as d:

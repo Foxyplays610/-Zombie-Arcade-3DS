@@ -195,7 +195,7 @@ static void desktop(void){
     color(C2D_Color32(119,103,73,255));SDL_RenderDrawRect(renderer,&game);SDL_RenderDrawRect(renderer,&hud);
     const u32 gold=C2D_Color32(235,190,113,255),muted=C2D_Color32(168,188,188,255);
     overlayText(sceneLabel,GAME_X,6,1,gold);overlayText("FIELD TERMINAL",HUD_X,6,1,gold);
-    if(!strcmp(sceneLabel,"STARTUP")){
+    if(!strcmp(sceneLabel,"STARTUP")||!strcmp(sceneLabel,"TRAVEL")){
         // The boot sequence owns both panels. Hide gameplay instructions until the menu.
         SDL_ShowCursor(SDL_ENABLE);
         return;

@@ -53,13 +53,18 @@
 #define MAP_COLS 72  // backing storage includes the new eastern district
 #define MAP_ROWS 54  // upper floor is a sealed virtual region
 #define TILE_SIZE 20
-static char MAPS[4][MAP_ROWS][MAP_COLS+1];
+#define MAIN_LEVELS 4
+#define HIGHWAY_MAP 4
+#define TOTAL_MAPS 5
+#define HIGHWAY_COLS 72
+#define HIGHWAY_ROWS 22
+static char MAPS[TOTAL_MAPS][MAP_ROWS][MAP_COLS+1];
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
 #define MAIN_MENU_COUNT 8
 static bool safeBarricaded=false;
 static float barricadeHp=0;
-static int mapCols(void){return currentMap==0?MAP_COLS:BASE_MAP_COLS;}
-static int mapRows(void){return currentMap==0?MAP_ROWS:BASE_MAP_ROWS;}
+static int mapCols(void){return currentMap==0?MAP_COLS:currentMap==HIGHWAY_MAP?HIGHWAY_COLS:BASE_MAP_COLS;}
+static int mapRows(void){return currentMap==0?MAP_ROWS:currentMap==HIGHWAY_MAP?HIGHWAY_ROWS:BASE_MAP_ROWS;}
 #define SAFE_COL 8
 #define SAFE_ROW 24
 static int safeCol(void){return currentMap==1?49:SAFE_COL;}
@@ -183,15 +188,17 @@ static void buildYard(void){
 #include "ground_zero_map.h"
 #include "cathedral_map.h"
 #include "outskirts_map.h"
+#include "route_map.h"
 static void buildMaps(void) {
-    for(int m=0;m<4;m++) {
-        int cols=m==0?TOWN_COLS:BASE_MAP_COLS,rows=m==0?TOWN_ROWS:BASE_MAP_ROWS;
+    for(int m=0;m<TOTAL_MAPS;m++) {
+        int cols=m==0?TOWN_COLS:m==HIGHWAY_MAP?HIGHWAY_COLS:BASE_MAP_COLS,rows=m==0?TOWN_ROWS:m==HIGHWAY_MAP?HIGHWAY_ROWS:BASE_MAP_ROWS;
         for(int y=0;y<MAP_ROWS;y++) {
             for(int x=0;x<MAP_COLS;x++) MAPS[m][y][x]=m==0&&y>=TOWN_ROWS?'~':(x==0||y==0||x>=cols-1||y>=rows-1)?'#':'.';
             MAPS[m][y][MAP_COLS]=0;
         }
-        if(m==0){buildOutskirts();buildHospital();}else if(m==1)buildYard();else if(m==2)buildGroundZero();else buildCathedral();
+        if(m==0){buildOutskirts();buildHospital();}else if(m==1)buildYard();else if(m==2)buildGroundZero();else if(m==3)buildCathedral();else buildHighway();
     }
+    buildRouteGates();
 }
 static bool soundEnabled=true;
 // Keep the boot ident silent on future launches if sound was toggled off.
@@ -209,10 +216,11 @@ static void toggleSound(void){
 }
 static bool secretRoomOpen=false;
 static bool survivalMode=false;
-static const char *LEVEL_NAMES[4]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO","HOLLOW CATHEDRAL"};
+static const char *LEVEL_NAMES[TOTAL_MAPS]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO","HOLLOW CATHEDRAL","THE HIGHWAY"};
 static bool mapTileBlocked(int col,int row) {
     if (col < 0 || col >= mapCols() || row < 0 || row >= mapRows()) return true;
     char tile = MAPS[currentMap][row][col];
+    if(tile==EXIT_TILE)return !routeGateOpen;
     return (currentMap==0&&(tile=='~'||tile=='b'||tile=='f'||tile=='d'))||tile=='#'||tile=='W'||tile=='C'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='V'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'||tile=='N'||tile=='O'||(tile=='E'&&safeBarricaded)||(tile=='A'&&!secretRoomOpen);
 }
 static bool mapBlocked(float x,float y){
@@ -365,7 +373,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
@@ -530,6 +538,7 @@ static float dist2(float ax, float ay, float bx, float by) {
     float dx = ax - bx, dy = ay - by;
     return dx * dx + dy * dy;
 }
+#include "route_guide.h"
 static float angDiff(float a, float b) { // absolute difference between two angles
     float d = a - b;
     while (d > PI_F) d -= 2 * PI_F;
@@ -638,7 +647,8 @@ static void searchContainer(void) {
     int reward=g.crateReward[row][col];
     if(!reward){reward=2+rand()%8;
     // District-specific caches distinguish the police station, market and gas.
-    if(currentMap==0&&hospitalInside(col,row))reward=rand()%2?LOOT_MEDKIT:LOOT_BANDAGE;
+    if(currentMap==HIGHWAY_MAP)reward=(col>=46?LOOT_AMMO:(rand()%2?LOOT_MEDKIT:LOOT_BANDAGE));
+    else if(currentMap==0&&hospitalInside(col,row))reward=rand()%2?LOOT_MEDKIT:LOOT_BANDAGE;
     else if(currentMap==0&&row<13&&col>=33&&col<=53){
         if(!g.owned[G_SHOTGUN]) reward=LOOT_SHOTGUN;
         else if(!g.owned[G_SMG]) reward=LOOT_SMG;
@@ -681,35 +691,67 @@ static void searchContainer(void) {
     notice(reward);bottomTab=1;audioPlaySfx(SFX_LEVEL);
 }
 
-static void resetGame(void) {
-    memset(&g, 0, sizeof g);
-    g.fusionSeedPool=-1;
-    for(int i=0;i<FUSION_RECIPE_COUNT;i++)g.fusionKills[i]=fusionRecord[i];
+/* Stage-local state is discarded when traveling, but the current run stays
+ * intact: no second starter kit, no loss of health, buffs, score or inventory. */
+static void enterStage(int map,bool traveling){
+    currentMap=map;g.level=map==HIGHWAY_MAP?1:map;
+    routeGateOpen=false;secretRoomOpen=false;safeBarricaded=false;barricadeHp=0;
+    pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
+    g.state=ST_PLAY;g.wave=0;g.toSpawn=0;g.spawnT=0;g.waveDelay=1.f;
+    g.secretClaimed=false;g.safeRest=0;g.safeRestWave=-1;g.cultRankSeeded=false;
+    g.weatherClock=0;g.flowTimer=0;g.exposure=0;g.confuse=0;g.lootNotice=0;
+    g.reloadT=0;g.fireCd=0;g.gunKick=0;g.muzzleT=0;g.swingT=0;g.swingCd=0;g.damageFlash=0;
+    g.fusionPairRemaining=0;g.fusionSeedPool=-1;g.fusionSeedRecipe=0;g.fusionNotice=0;g.fusionBossNotice=false;
+    memset(g.bullets,0,sizeof g.bullets);memset(g.zombies,0,sizeof g.zombies);memset(g.pickups,0,sizeof g.pickups);
+    memset(g.openedCrates,0,sizeof g.openedCrates);memset(g.crateReward,0,sizeof g.crateReward);
+    memset(g.fusionPools,0,sizeof g.fusionPools);
     for(int p=0;p<GZ_POOL_COUNT;p++)g.fusionPools[p].a=g.fusionPools[p].b=-1;
-    g.state = ST_PLAY;
-    g.level = selectedLevel;
-    g.survival = survivalMode;
-    secretRoomOpen = false;
-    safeBarricaded=false;barricadeHp=0;pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
-    currentMap = selectedLevel;
-    g.px = (currentMap==0?27.5f:currentMap==1?27.5f:27.5f) * TILE_SIZE;
-    g.py = (currentMap==0?18.5f:currentMap==1?31.5f:31.5f) * TILE_SIZE;
-    if (mapBlocked(g.px, g.py)) {
-        for (int row=1; row<mapRows()-1; row++) for (int col=1; col<mapCols()-1; col++) {
-            if ((MAPS[currentMap][row][col] == '.' || MAPS[currentMap][row][col] == 's' || MAPS[currentMap][row][col] == '=')) { g.px=col*TILE_SIZE+10; g.py=row*TILE_SIZE+10; row=mapRows(); break; }
-        }
+    if(map==HIGHWAY_MAP){g.px=3.5f*TILE_SIZE;g.py=11.5f*TILE_SIZE;g.face=0;}
+    else if(traveling){g.px=2.5f*TILE_SIZE;g.py=18.5f*TILE_SIZE;g.face=0;}
+    else{g.px=27.5f*TILE_SIZE;g.py=(map==0?18.5f:31.5f)*TILE_SIZE;g.face=map>=2?-PI_F*.5f:0;}
+    if(mapBlockedBody(g.px,g.py,7)){
+        bool found=false;
+        for(int row=1;row<mapRows()-1&&!found;row++)for(int col=1;col<mapCols()-1;col++)
+            if(!mapBlockedBody(col*TILE_SIZE+10,row*TILE_SIZE+10,7)){
+                g.px=col*TILE_SIZE+10;g.py=row*TILE_SIZE+10;found=true;break;
+            }
     }
-    updateCamera();
-    g.lives = g.survival ? 1 : 3;
-    g.newRank = -1;
-    g.waveDelay = 1.0f;
-    g.medkits=1;g.bandages=1;g.owned[G_PISTOL]=true;g.mag[G_PISTOL]=12;g.ammo[G_PISTOL]=120;
-    g.weapon=W_KNIFE;g.weaponT=99999;g.flashlight=true;g.safeRestWave=-1;
-    if(currentMap>=2){g.face=-PI_F*.5f;g.lightClock=86;g.medkits=2;}
-
-    bottomTab=0;indexBasePage=indexFusionPage=indexCultPage=0;indexCategory=0;
+    g.invuln=traveling?.85f:0;playerMoving=false;updateCamera();
+    bottomTab=0;
 }
-
+static void resetRunAt(int map){
+    memset(&g,0,sizeof g);
+    for(int i=0;i<FUSION_RECIPE_COUNT;i++)g.fusionKills[i]=fusionRecord[i];
+    g.survival=survivalMode;g.lives=g.survival?1:3;g.newRank=-1;
+    g.medkits=1;g.bandages=1;g.owned[G_PISTOL]=true;g.mag[G_PISTOL]=12;g.ammo[G_PISTOL]=120;
+    g.weapon=W_KNIFE;g.weaponT=99999;g.flashlight=true;
+    if(map==2||map==3){g.lightClock=86;g.medkits=2;}
+    enterStage(map,false);
+    indexBasePage=indexFusionPage=indexCultPage=0;indexCategory=0;
+}
+static void resetGame(void){resetRunAt(selectedLevel);}
+#define TRAVEL_SECONDS 2.6f
+static int travelDestination=-1,travelOrigin=-1,travelTip=-1;
+static bool travelPrepared=false;
+static float travelElapsed=0;
+static void beginTravel(int dest){
+    if(g.state!=ST_PLAY||dest!=routeNext(currentMap))return;
+    travelOrigin=currentMap;travelDestination=dest;travelElapsed=0;travelPrepared=false;
+    travelTip=(travelTip+1)%5;g.state=ST_LOADING;audioPlaySfx(SFX_LEVEL);
+}
+static void advanceTravel(float dt){
+    if(g.state!=ST_LOADING)return;
+    travelElapsed+=dt;
+    // Let a visible loading frame appear before clearing the old stage.
+    if(!travelPrepared&&travelElapsed>=.60f){
+        enterStage(travelDestination,true);travelPrepared=true;g.state=ST_LOADING;
+    }
+    if(travelPrepared&&travelElapsed>=TRAVEL_SECONDS){g.state=ST_PLAY;travelDestination=-1;}
+}
+static void syncRouteGate(void){
+    bool open=routeShouldOpen(currentMap,g.wave);
+    if(routeGateOpen!=open){routeGateOpen=open;pathDirty=true;if(open)audioPlaySfx(SFX_LEVEL);}
+}
 static int multiplier(void) { return 1 + (g.combo / 10 > 9 ? 9 : g.combo / 10); }
 
 static void shoot(float angle,int damage) {
@@ -833,6 +875,7 @@ static bool spawnZombie(void) {
             if(currentMap==2&&roll>=80)kind=Z_LEECH;
             else if(currentMap==2&&roll>=65&&g.wave>=2)kind=Z_HUSK;
             else if(currentMap==1&&roll>=85)kind=Z_ARMORED;
+            else if(currentMap==HIGHWAY_MAP&&roll>=68)kind=Z_RUNNER;
             else if(roll<12)kind=Z_RUNNER;else if(roll<21)kind=Z_TANK;else if(roll<32)kind=Z_SPITTER;
             else if(roll<44)kind=Z_CRAWLER;else if(roll<52&&g.wave>=2)kind=Z_SCREAMER;else if(roll<59&&g.wave>=3)kind=Z_ARMORED;
         }
@@ -946,6 +989,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     float nextY = clampf(g.py + my * speed * dt, 10, mapRows()*TILE_SIZE - 10);
     if (!mapBlockedBody(nextX, g.py, 7.0f)) g.px = nextX;
     if (!mapBlockedBody(g.px, nextY, 7.0f)) g.py = nextY;
+    if(routeAtExit(currentMap,g.px,g.py,mx)){beginTravel(routeNext(currentMap));return;}
     // Fictional contamination is an optional, visibly marked hazard. Exposure
     // accumulates slowly, gives warning, and drains quickly on safe ground.
     if(currentMap==2){
@@ -1233,9 +1277,9 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         if(g.safeRest>=4){g.safeRest=0;g.safeRestWave=g.wave;if(g.lives<5)g.lives++;addAmmo(G_PISTOL,24);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,6);if(g.owned[G_SMG])addAmmo(G_SMG,24);notice(LOOT_REST);}
     }
     // The wave-three police armory has a real door in the collision grid.
-    if(g.wave>=3&&!secretRoomOpen){secretRoomOpen=true;pathDirty=true;audioPlaySfx(SFX_LEVEL);}
+    if(currentMap!=HIGHWAY_MAP&&g.wave>=3&&!secretRoomOpen){secretRoomOpen=true;pathDirty=true;audioPlaySfx(SFX_LEVEL);}
     float armX=1010.0f,armY=110.0f;
-    if (secretRoomOpen && !g.secretClaimed && dist2(g.px,g.py,armX,armY) < 15.0f*15.0f) {
+    if (currentMap!=HIGHWAY_MAP && secretRoomOpen && !g.secretClaimed && dist2(g.px,g.py,armX,armY) < 15.0f*15.0f) {
         g.secretClaimed=true; g.weapon=(Weapon)(1+rand()%(W_COUNT-1)); g.weaponT=WEAPON_SECONDS*2.0f;
         g.score+=1500; audioPlaySfx(SFX_LEVEL);
     }
@@ -1275,10 +1319,10 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         } else if (alive == 0) {
             g.waveDelay -= dt;
             if (g.waveDelay <= 0) {
-                g.wave++;g.cultRankSeeded=false;
+                g.wave++;g.cultRankSeeded=false;syncRouteGate();
                 if(currentMap==2&&g.wave>=3){g.fusionPairRemaining=2;g.fusionSeedPool=-1;g.fusionSeedRecipe=g.wave==3?FUSION_TITAN_ID:pickFusionRecipe();}
                 g.toSpawn = 6 + g.wave * 3 + g.level * 2 + (g.survival ? 4 : 0);
-                // Stay on the selected map for the entire run, including boss waves.
+                // Gate unlocks at the start of the required wave; continuing to fight is optional.
                 addAmmo(G_PISTOL,36);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,12);if(g.owned[G_SMG])addAmmo(G_SMG,42);
                 g.waveDelay = 2.0f;
             }
@@ -1480,9 +1524,14 @@ static inline bool onScreen(float x,float y,float margin) {
 #include "ground_zero_render.h"
 #include "hospital_render.h"
 #include "fusion_render.h"
+#include "route_render.h"
 static int artTile(int row,int col,char t) {
     unsigned hash=(unsigned)(row*73+col*151+row*col*11+currentMap*19);
     int house=((row>=14?2:0)+(col>=24?1:0))%3;
+    if(currentMap==HIGHWAY_MAP){
+        if(t=='='||t=='V')return ART_ROAD0;
+        if(t=='#'||t=='H'||t=='F')return ART_BARRICADE;
+    }
     switch(t) {
     case 'k':case 'q':case 'r':case 'v':return ART_ROAD0;case 'j':case 'M':return ART_FLOOR1;
     case 'U':case 'J':case 'K':case 'H':case 'L':return ART_BARRICADE;
@@ -1520,6 +1569,7 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
     // The road wreck is exactly the pre-existing 4x2 blocked rectangle.
     for(int row=minRow;row<maxRow;row++) for(int col=minCol;col<maxCol;col++) {
         char t=MAPS[currentMap][row][col];
+        if(t==EXIT_TILE){drawGateTile(col,row);continue;}
         if(currentMap==0&&t=='~'){C2D_DrawRectSolid(col*20,row*20,.10f,20,20,C2D_Color32(12,17,24,255));continue;}
         // Raise solid props above the stereo floor, filling the foundation
         // first so subpixel eye offsets cannot expose cracks in the map.
@@ -1536,6 +1586,7 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         else if(gi>=0)gzDraw(gi,col*20,row*20,.10f,20,NULL);
         else if(yi>=0)yardDraw(yi,col*20,row*20);
         else artDraw(artTile(row,col,t),col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
+        if(currentMap==HIGHWAY_MAP)drawHighwayMark(col,row,t);
         if(currentMap==1&&(t=='U'||t=='J'||t=='K')){
             // Continuous cargo-container edge caps; every panel is a solid tile.
             float x=col*20,y=row*20;u32 rim=C2D_Color32(52,52,48,215);
@@ -1558,7 +1609,11 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         fxRaisedTile=false;
     }
     const int wrecks[3][3]={{33,17,0},{18,17,0},{16,17,1}};
-    for(int i=0;i<3;i++){if(currentMap==3||currentMap==1||(currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
+    for(int i=0;i<3;i++){if(currentMap==HIGHWAY_MAP||currentMap==3||currentMap==1||(currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
+        if(onScreen(x+40,y+20,58)){artDraw(ART_CARL,x,y,.18f,40,40,NULL);artDraw(ART_CARR,x+40,y,.18f,40,40,NULL);}
+    }
+    if(currentMap==HIGHWAY_MAP)for(unsigned i=0;i<HIGHWAY_WRECK_COUNT;i++){
+        float x=highwayWrecks[i][0]*20.f,y=highwayWrecks[i][1]*20.f;
         if(onScreen(x+40,y+20,58)){artDraw(ART_CARL,x,y,.18f,40,40,NULL);artDraw(ART_CARR,x+40,y,.18f,40,40,NULL);}
     }
     if(currentMap==1&&onScreen(580,220,58)){
@@ -1593,7 +1648,7 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
     const int yardLamps[8][2]={{2,13},{20,13},{34,12},{53,12},{2,25},{21,25},{31,25},{53,25}};
     int lampsN=8;
     for(int i=0;i<lampsN;i++) {
-        if(currentMap==3)continue;
+        if(currentMap==3||currentMap==HIGHWAY_MAP)continue;
         int col=currentMap==0?townLamps[i][0]:currentMap==1?yardLamps[i][0]:reactorLamps[i][0];
         int row=currentMap==0?townLamps[i][1]:currentMap==1?yardLamps[i][1]:reactorLamps[i][1];
         if(MAPS[currentMap][row][col]!='#'||!onScreen(col*20+10,row*20+10,45)) continue;
@@ -1611,7 +1666,7 @@ static int zombieArt(int kind,bool boss){
     default:return ART_NORMAL0;}
 }
 static void drawWorldLabels(void){
-    if(currentMap==2){gzDrawLabels();return;}if(currentMap==3)return; // Cathedral sections remain in the HUD, not on the ground.
+    if(currentMap==2){gzDrawLabels();return;}if(currentMap==3||currentMap==HIGHWAY_MAP)return; // Cathedral sections remain in the HUD, not on the ground.
     if(currentMap==1){
         const struct{int x,y;const char *label;int width;} signs[]={
             {3,2,"RECEIVING / 01",109},{35,2,"DISPATCH / 02",107},{3,33,"FABRICATION",100},
@@ -1769,6 +1824,7 @@ static void drawArena(void) {
     else for (int row = minRow; row < maxRow; row++) for (int col = minCol; col < maxCol; col++) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
+        if(tile==EXIT_TILE){drawGateTile(col,row);continue;}
         if(currentMap==0&&tile=='~'){C2D_DrawRectSolid(x,y,.1f,20,20,C2D_Color32(12,17,24,255));}
         else if(currentMap==0&&(tile=='h'||tile=='p'||tile=='u'||tile=='w'||tile=='b'||tile=='f'||tile=='d')){
             C2D_DrawRectSolid(x,y,.1f,20,20,C2D_Color32(124,150,142,255));
@@ -2028,6 +2084,7 @@ static void drawArena(void) {
         drawText("CONTAMINATION - MOVE!",127,10,.43f,C2D_Color32(248,209,97,255));
     }
     gzDrawBossHud();
+    drawRouteGuide();
 }
 
 #include "story_screens.h"
@@ -2124,6 +2181,7 @@ static void drawMenus(void){
     }
 }
 static u32 mapColor(char t,int row,int col){
+    if(t==EXIT_TILE)return routeGateOpen?hudCol(255,225,70):hudCol(154,98,61);
     if(currentMap==0){
         if(t=='~')return hudCol(13,21,29);
         if(t=='p')return hudCol(245,217,134);
@@ -2181,6 +2239,11 @@ static void drawMapPanel(void){
         int sr=HOSP_STAIR_R+(upper?HOSP_OFFSET:0);
         C2D_DrawRectSolid(x0+(HOSP_STAIR_C-c0+.5f)*cell-2,y0+(sr-r0+.5f)*cell-2,.25f,4,4,hudCol(101,213,206));
     }
+    if(routeGateOpen&&routeNext(currentMap)>=0){
+        int ec=upper?HOSP_STAIR_C:routeExitCol(currentMap),er=upper?HOSP_STAIR_R+HOSP_OFFSET:routeExitRow(currentMap);
+        float ex=x0+(ec-c0+.5f)*cell,ey=y0+(er-r0+.5f)*cell;
+        routeArrow(ex,ey,upper?0:1,upper?1:0,7,hudCol(255,225,65),.29f);
+    }
     int alive=0,otherFloor=0;
     for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active){
         alive++;if(currentMap==0&&hospitalUpperRow((int)(g.zombies[i].y/20))!=upper)otherFloor++;
@@ -2191,7 +2254,7 @@ static void drawMapPanel(void){
     }
     C2D_DrawCircleSolid(x0+(g.px/20-c0)*cell,y0+(g.py/20-r0)*cell,.27f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
-    drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):"GROUND ZERO",lx,77,.50f,gold);
+    drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":"GROUND ZERO",lx,77,.50f,gold);
     drawText("WHITE: YOU",lx,96,.38f,c);
     if(currentMap==0){
         drawText(upper?"TEAL: STAIRS DOWN":"EAST: HOSPITAL",lx,112,.36f,hudCol(151,214,206));
@@ -2206,7 +2269,9 @@ static void drawMapPanel(void){
     }else if(currentMap==2){
         drawText("GREEN: FALLOUT",lx,112,.34f,hudCol(160,213,121));drawText("YELLOW: LOGS",lx,128,.34f,gold);drawText(secretRoomOpen?"ARCHIVE OPEN":"WAVE 3: ARCHIVE",lx,144,.33f,c);
     }else if(currentMap==3){drawText("PURPLE: NAVE",lx,112,.34f,hudCol(181,129,213));drawText("YELLOW: LOGS",lx,128,.34f,gold);drawText("WAVE 5: PRIEST",lx,144,.34f,c);}
-    if(currentMap!=0)drawText("GOLD  LOOT",lx,164,.39f,gold);
+    if(currentMap==HIGHWAY_MAP){drawText("EAST: YARD",lx,112,.36f,c);drawText("WAVE 5: EXIT",lx,128,.36f,gold);}
+    if(routeNext(currentMap)>=0)drawText(routeGateOpen?"YELLOW: EXIT":currentMap==HIGHWAY_MAP?"EXIT: WAVE 5":"EXIT: WAVE 10",lx,164,.34f,gold);
+    else if(currentMap!=0)drawText("GOLD  LOOT",lx,164,.39f,gold);
     drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":"GRAY  WALLS",lx,178,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
 }
 static void drawInventory(void){
@@ -2461,7 +2526,8 @@ static void drawStatusPanel(void){
     snprintf(buf,sizeof buf,"%s  /  %s",weatherName(),LIGHT_GRADES[lightMix<.5f?lightA:lightB]);
     drawText(buf,108,124,.43f,gold);
     drawText(g.flashlight?"LIGHT ON":"LIGHT OFF",108,141,.35f,g.flashlight?green:hudCol(242,116,91));
-    if(powerOut())drawText("BLACKOUT",242,141,.35f,hudCol(241,123,92));
+    if(routeGateOpen)drawText("EXIT OPEN",242,141,.35f,hudCol(255,224,58));
+    else if(powerOut())drawText("BLACKOUT",242,141,.35f,hudCol(241,123,92));
     hudPanel(101,159,213,33,false);
     if(hasShelter()&&safeBarricaded){
         snprintf(buf,sizeof buf,"BARRICADE %d%%",(int)barricadeHp);drawText(buf,108,161,.39f,green);
@@ -2472,15 +2538,18 @@ static void drawStatusPanel(void){
         for(int i=0;i<PU_COUNT&&shown<2;i++)if(isTimed(i)&&g.timer[i]>0){snprintf(buf,sizeof buf,"%s %ds",PU_NAME[i],(int)ceilf(g.timer[i]));drawText(buf,108,162+shown*13,.37f,puColor(i,255));shown++;}
         if(!shown) {
             if(currentMap==1){drawText(secretRoomOpen?"LOCKUP OPEN: DISPATCH":"LOCKUP OPENS WAVE 3",108,162,.36f,gold);drawText("RAILS: LOUD WITHOUT SHOES",108,178,.34f,muted);}
+            else if(currentMap==HIGHWAY_MAP){drawText("HIGHWAY TO THE YARD",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
             else if(currentMap>=2){snprintf(buf,sizeof buf,"LOGS: %d/5",archivedLevelCount(currentMap));drawText(buf,108,162,.39f,gold);drawText(currentMap==3?"PURPLE ORDER":secretRoomOpen?"ARCHIVE UNSEALED":"ARCHIVE OPENS WAVE 3",108,178,.34f,muted);}
             else{snprintf(buf,sizeof buf,"TOWN NOTES: %d/5",archivedLevelCount(0));drawText(buf,108,162,.39f,gold);drawText(playerUpper()?"HOSPITAL / FLOOR 2":hospitalInside((int)(g.px/20),(int)(g.py/20))?"HOSPITAL / FLOOR 1":"HOSPITAL: EAST DISTRICT",108,178,.34f,muted);}
         }
     }
 }
 #include "boot_render.h"
+#include "travel_render.h"
 static int measuredFps=0;
 static void drawBottom(void){
     if(g.state==ST_BOOT){drawBootBottom();return;}
+    if(g.state==ST_LOADING){drawTravelBottom();return;}
     if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
     terminalBg();
     if(g.state==ST_INDEX){drawIndexMenuBottom();return;}
@@ -2520,6 +2589,7 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     C2D_TargetClear(target,C2D_Color32(25,25,35,255));
     C2D_SceneBegin(target);
     if(g.state==ST_BOOT)drawBootTop();
+    else if(g.state==ST_LOADING)drawTravelTop();
     else if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
     else if(g.state==ST_DEATH)drawDeathScreen();
     else if(g.state==ST_LOG)drawLoreScreen();
@@ -2608,6 +2678,47 @@ int main(void) {
                     C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);bottomTab=(map+j)%4;drawBottom();C3D_FrameEnd(0);}
             }
         }
+        selectedLevel=0;resetGame();
+        // Travel must not reset the run, leak projectiles, auto-unlock early,
+        // or alter Level Select. Drive the real edge check and loader.
+        g.lives=2;g.score=12345;g.medkits=3;g.bandages=2;g.silencer=true;g.quietShoes=true;
+        g.damageUpgrade=3;g.owned[G_SHOTGUN]=true;g.gun=G_SHOTGUN;g.mag[G_SHOTGUN]=4;g.ammo[G_SHOTGUN]=19;
+        g.shield=true;g.fireAmmo=12;g.timer[PU_SPEED]=5;g.bullets[0].active=true;g.zombies[0].active=true;
+        g.openedCrates[5][6]=true;
+        const int trip[]={0,HIGHWAY_MAP,1,2};
+        for(unsigned leg=0;leg<sizeof trip/sizeof trip[0];leg++){
+            int map=trip[leg],dest=routeNext(map),ec=routeExitCol(map),er=routeExitRow(map);
+            if(currentMap!=map){fprintf(stderr,"Unexpected travel stage\n");return 10;}
+            g.wave=routeUnlockWave(map)-1;syncRouteGate();
+            if(!mapBlockedBody(ec*20+10,er*20+10,7)||routeAtExit(map,(ec+1)*20-11,er*20+10,1)){fprintf(stderr,"Gate unlocked too early\n");return 11;}
+            g.wave++;syncRouteGate();
+            if(mapBlockedBody(ec*20+10,er*20+10,7)){fprintf(stderr,"Gate stayed blocked\n");return 12;}
+            refreshRouteGuide();
+            if(routeDist[(int)(g.py/20)][(int)(g.px/20)]==65535){fprintf(stderr,"Exit guide unreachable on map %d\n",map);return 13;}
+            // Render the arrow/map, then push right at the edge.
+            g.px=(ec+1)*20-14;g.py=er*20+10;updateCamera();bottomTab=2;lightingMode=LIGHT_DAY;
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+            update(1.f/60,0,(circlePosition){156,0},(circlePosition){0,0});
+            if(g.state!=ST_LOADING||travelDestination!=dest){fprintf(stderr,"Edge failed to start travel\n");return 14;}
+            for(int i=0;i<3;i++){advanceTravel(.8f);pcSetSceneLabel("TRAVEL");
+                C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);}
+            advanceTravel(.3f);
+            if(g.state!=ST_PLAY||currentMap!=dest||g.wave!=0||routeGateOpen||selectedLevel!=0||
+                g.lives!=2||g.score!=12345||g.medkits!=3||g.bandages!=2||!g.silencer||!g.quietShoes||g.damageUpgrade!=3||
+                g.gun!=G_SHOTGUN||g.mag[G_SHOTGUN]!=4||g.ammo[G_SHOTGUN]!=19||!g.shield||g.fireAmmo!=12||
+                g.bullets[0].active||g.zombies[0].active||g.openedCrates[5][6]||mapBlockedBody(g.px,g.py,7)){
+                fprintf(stderr,"Travel lost run state or retained old stage state\n");return 15;
+            }
+            if(dest==HIGHWAY_MAP){
+                if(g.px>80||g.py!=230||mapCols()!=72||mapRows()!=22){fprintf(stderr,"Highway entry failed\n");return 16;}
+                for(int mode=LIGHT_DAY;mode<=LIGHT_NIGHT;mode+=2){
+                    lightingMode=(LightingMode)mode;bottomTab=2;
+                    C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+                }
+            }
+        }
+        if(currentMap!=3||routeShouldOpen(3,100)||routeNext(3)!=-1){fprintf(stderr,"Unexpected new sublevel\n");return 17;}
+        pcSetSceneLabel("ZOMBIE ARCADE");
         selectedLevel=0;resetGame();lightingMode=LIGHT_NIGHT;
         g.px=HOSP_STAIR_C*20+10;g.py=HOSP_STAIR_R*20+10;updateCamera();
         if(!hospitalStairAction()||!playerUpper()||g.camY<HOSP_UPPER_ROW*20){fprintf(stderr,"Hospital stairs failed to ascend\n");return 5;}
@@ -2627,7 +2738,7 @@ int main(void) {
             g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
-        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards and skip/timing, 4 maps, two hospital floors, all five Outskirts notes, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
+        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 5 maps, all 4 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
 #endif
@@ -2683,6 +2794,8 @@ int main(void) {
         } else if (g.state == ST_PLAY) {
             if(down & KEY_START){g.state=ST_PAUSE;pauseSelection=0;audioPlaySfx(SFX_MENU_CONFIRM);}
             else update(1.0f/60.0f,held,cp,cs);
+        } else if(g.state==ST_LOADING){
+            advanceTravel(1.f/60.f);
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
             if(down&KEY_DUP){menuSelection=(menuSelection+MAIN_MENU_COUNT-1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
@@ -2693,7 +2806,7 @@ int main(void) {
                 if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==1){g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==2){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==3){selectedLevel=(selectedLevel+1)%4;audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==3){selectedLevel=(selectedLevel+1)%MAIN_LEVELS;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==4){toggleSound();}
                 else if(menuSelection==5){lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==6){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
@@ -2774,7 +2887,7 @@ int main(void) {
             if(down&KEY_A){
 #endif
                 if(pauseSelection==0)g.state=ST_PLAY;
-                else if(pauseSelection==1)resetGame();
+                else if(pauseSelection==1)resetRunAt(currentMap);
                 else if(pauseSelection==2){toggleSound();}
                 else if(pauseSelection==3)lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);
                 else if(pauseSelection==4){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();}
@@ -2801,7 +2914,7 @@ int main(void) {
         if(before==ST_PLAY&&g.state!=ST_PLAY){writeBaseRecord();writeCultRecord();}
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG)?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING)?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         // The physical slider controls depth; 2DS and slider-zero use only
@@ -2822,7 +2935,7 @@ int main(void) {
         drawBottom();
 #ifdef ZA_PC
         pcSetPlaying(g.state==ST_PLAY);
-        pcSetSceneLabel(g.state==ST_BOOT?"STARTUP":g.state==ST_PLAY||g.state==ST_PAUSE?LEVEL_NAMES[currentMap]:"ZOMBIE ARCADE");
+        pcSetSceneLabel(g.state==ST_BOOT?"STARTUP":g.state==ST_LOADING?"TRAVEL":g.state==ST_PLAY||g.state==ST_PAUSE?LEVEL_NAMES[currentMap]:"ZOMBIE ARCADE");
 #endif
         C3D_FrameEnd(0);
         fpsFrames++;

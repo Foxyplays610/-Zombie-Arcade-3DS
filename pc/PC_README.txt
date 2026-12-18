@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v69.0. Standalone local single-player game.
+Based on the original 3DS v70.0. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
@@ -7,6 +7,10 @@ Keep the assets folder and DLLs next to the executable.
 No emulator, Nintendo hardware or ROM is needed.
 
 Startup: Enter / Escape / click the terminal to skip the introduction.
+
+Campaign: follow the yellow arrow to the open eastern exit at wave 10.
+The Highway connects Outskirts to Abandoned Yard and opens at wave 5.
+The next two chapters connect directly; Level Select remains unchanged.
 
 Controls:
 WASD - movement

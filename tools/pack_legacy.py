@@ -117,6 +117,28 @@ def preview(e,maps,art,special):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==75:
+        # A reconstruction of the real Highway grid, with road markings and
+        # actual four-by-two wreck footprints and a visible exit indicator.
+        a=canvas((26,45,39));grid=maps["75"];ox,oy=50,4
+        for rr in range(12):
+            for cc in range(22):
+                r,c=oy+rr,ox+cc;t=grid[r][c];x,y=cc*6,rr*5
+                if t in "=V>":
+                    blit(a,art[4],x,y,6,5,1)
+                    if t=='=' and r in (8,13) and c%3!=2:rect(a,x,y+2,6,1,(205,203,173))
+                    if t=='=' and r==10:rect(a,x,y+4,6,1,(217,172,73))
+                    if t=='>':rect(a,x,y,6,5,(236,188,71))
+                else:
+                    blit(a,art[{"T":63,"F":62,"#":62,"H":62,"C":22,"s":8}.get(t,0)],x,y,6,5,1)
+        for c,r in [(13,7),(26,12),(42,7),(54,12),(63,8)]:
+            x,y=(c-ox)*6,(r-oy)*5
+            blit(a,art[24],x,y,12,10,1);blit(a,art[25],x+12,y,12,10,1)
+        blit(a,art[29],53,29,9,9,1,"PLAYER")
+        blit(a,art[44],23,35,8,8,1,"RUNNER")
+        rect(a,4,3,63,10,(20,29,34));tiny(a,8,5,"EXIT OPEN",(255,224,58))
+        rect(a,51,7,10,2,(255,224,58));p(a,61,6,(255,224,58));p(a,61,8,(255,224,58))
+        return a
     if era==74:
         # Original ident's title card miniature, not a claimed hardware screenshot.
         a=canvas((10,17,27))

@@ -27,9 +27,11 @@ An eight-second original pixel-art introduction credits Foxyplays610 (creator an
 
 ## Outskirts survival
 
-Crates can yield run-only upgrades, guns, ammunition or healing supplies. The backpack holds six healing items and each weapon has its own bounded reserve. The police armory opens at wave three. Barricade the safehouse from inside, stand still for four seconds with the room clear, and rest/resupply once per wave. The barricade can be broken by infected. Weather rotates through clear, rain, storm and fog; storms can temporarily cut street lighting. Lighting modes are selectable in the title/pause menus. The selected level stays active through successive waves, including bosses.
+Crates can yield run-only upgrades, guns, ammunition or healing supplies. The backpack holds six healing items and each weapon has its own bounded reserve. The police armory opens at wave three. Barricade the safehouse from inside, stand still for four seconds with the room clear, and rest/resupply once per wave. The barricade can be broken by infected. Weather rotates through clear, rain, storm and fog; storms can temporarily cut street lighting. Lighting modes are selectable in the title/pause menus. Level Select still offers the four main chapters. At the start of wave 10, an east exit opens in Outskirts, Abandoned Yard and Ground Zero. The yellow route arrow and minimap guide you to the gate. Outskirts leads to the Highway, which opens its own east exit at wave 5 and leads to Abandoned Yard. Yard and Ground Zero currently connect directly to the next chapters; Hollow Cathedral remains endless until another chapter is added. Leaving is optional. Health, guns, ammo, inventory, run-only upgrades and score carry over while waves and map-local enemies reset. The Highway is not a selectable chapter.
 
 The eastern general hospital has a ground-floor treatment wing and upstairs patient rooms. Use D-pad Up (PC: E) on its staircase. Five Outskirts notes recount the first outbreak; collected records appear in Context.
+
+Travel shows a short loading screen with rotating field tips, an animated runner zombie and a progress bar. Walk through the open eastern boundary to travel.
 
 ## Build
 
