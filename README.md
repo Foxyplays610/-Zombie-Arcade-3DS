@@ -11,9 +11,9 @@ An original top-down zombie survival arcade game for Nintendo 3DS homebrew and W
 
 | Platform | Direct download | How to play |
 | --- | --- | --- |
-| **Nintendo 3DS — HOME Menu** | **[Download CIA — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.cia)** | Install on a compatible, already-modded 3DS. |
-| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.3dsx)** | Use the Homebrew Launcher. |
-| **Windows PC (64-bit)** | **[Download Windows ZIP — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
+| **Nintendo 3DS — HOME Menu** | **[Download CIA — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v70.0.cia)** | Install on a compatible, already-modded 3DS. |
+| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v70.0.3dsx)** | Use the Homebrew Launcher. |
+| **Windows PC (64-bit)** | **[Download Windows ZIP — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v70.0-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
 <!-- END LATEST DOWNLOADS -->
 
 The latest release page is the permanent bookmark. Each playable download shows its version in the link and filename; older versioned files are removed when a new tested release is published. Both editions are built from the same commit and published together. If a new build fails, the last working release remains available.
