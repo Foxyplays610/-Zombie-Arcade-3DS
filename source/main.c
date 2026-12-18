@@ -360,7 +360,7 @@ typedef struct {const char *name;int mag,maxReserve,damage,pellets;float cool,re
 static const GunDef GUNS[G_COUNT]={{"PISTOL",12,180,1,1,.18f,.70f},{"SHOTGUN",6,60,1,5,.65f,1.10f},{"SMG",24,240,1,1,.085f,.85f}};
 #define BAG_CAP 6
 typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int damage,hit[2]; } Bullet;
-typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle,regenCd; int fusionId,cultRank; } Zombie;
+typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle,regenCd,hitT; int fusionId,cultRank; } Zombie;
 typedef struct {int a,b;float elapsed,flash;} FusionPool;
 typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
 
@@ -854,6 +854,7 @@ static void swingMelee(void) {
             if (!mapBlockedBody(kx,ky,7.0f)) { z->x=kx; z->y=ky; }
         }
         z->hp -= (w->damage + 1);
+        z->hitT=.12f;
         if (z->hp <= 0) killZombie(z, true);
     }
 }
@@ -961,6 +962,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 b->active = false;
             }
             if(z->armor>0)z->armor--;else z->hp-=b->damage>0?b->damage:1;
+            z->hitT=.12f;
             if (z->hp <= 0) {
                 killZombie(z, true);
             } else if (b->fire) {            // fire rounds set the target burning
@@ -977,6 +979,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
         if (!z->active) continue;
+        z->hitT=fmaxf(0,z->hitT-dt);
         if (stopped) continue; // time stopped: frozen in place and harmless (but still damageable)
 
         if (z->burn > 0) {
@@ -1495,7 +1498,7 @@ static int zombieArt(int kind,bool boss){
     default:return ART_NORMAL0;}
 }
 static void drawWorldLabels(void){
-    if(currentMap==2){gzDrawLabels();return;}if(currentMap==3){catDrawLabels();return;}
+    if(currentMap==2){gzDrawLabels();return;}if(currentMap==3)return; // Cathedral sections remain in the HUD, not on the ground.
     if(currentMap==1){
         const struct{int x,y;const char *label;int width;} signs[]={
             {3,2,"RECEIVING / 01",109},{35,2,"DISPATCH / 02",107},{3,33,"FABRICATION",100},
@@ -1761,7 +1764,10 @@ static void drawArena(void) {
     bool frozen = g.timer[PU_FREEZE] > 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
-        if (!z->active || !onScreen(z->x,z->y,40)||!fxZombieVisible(z->x,z->y)) continue;
+        // Always draw an alive on-screen body. The night mask shades it;
+        // a binary sight ray must not make the sprite pop in and out at corners.
+        // Eye glow, boss HUD and health indicators still use visibility tests.
+        if (!z->active || !onScreen(z->x,z->y,40)) continue;
         u32 col = z->boss ? C2D_Color32(165, 65, 45, 255) : z->kind == Z_RUNNER ? C2D_Color32(80, 220, 100, 255) : z->kind == Z_TANK ? C2D_Color32(135, 95, 65, 255) : z->kind == Z_SPITTER ? C2D_Color32(170, 90, 205, 255) : C2D_Color32(70, 170, 70, 255);
         if (g.confuse > 0) col = C2D_Color32(150, 170, 70, 255);       // lost: sickly yellow-green
         if (frozen) col = C2D_Color32(140, 200, 255, 255);
@@ -1800,6 +1806,13 @@ static void drawArena(void) {
         }
         // Do not expose bright health indicators outside the player's beam.
         if(!fxActorVisible(z->x,z->y))continue;
+        // Brief visible impact spark; never replace or fade the body texture.
+        if(z->hitT>0){
+            float t=clampf(z->hitT/.12f,0,1),d=9+(1-t)*4;
+            u32 spark=C2D_Color32(255,220,154,(int)(220*t));
+            C2D_DrawRectSolid(z->x-d,z->y-3,.44f,2,2,spark);
+            C2D_DrawRectSolid(z->x+d-2,z->y-5,.44f,2,2,spark);
+        }
         if(z->screamFx>0){
             float rr=(1-z->screamFx)*34+10;
             for(int k=0;k<12;k++){float a=k*PI_F/6.0f;C2D_DrawCircleSolid(z->x+cosf(a)*rr,z->y+sinf(a)*rr,.44f,1.5f,C2D_Color32(238,194,120,(int)(z->screamFx*180)));}
@@ -2579,7 +2592,7 @@ int main(void) {
     if (gzArtReady) C3D_TexDelete(&gzTexture);
     if(catArtReady) C3D_TexDelete(&catTexture);
     if (divineArtReady) C3D_TexDelete(&divineTexture);
-    if(legacyArtReady)C3D_TexDelete(&legacyTexture);
+    freeLegacyArt();
     if (fusionArtReady) C3D_TexDelete(&fusionTexture);
     if (artReady) C3D_TexDelete(&artTexture);
     gfxSet3D(false);

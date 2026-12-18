@@ -445,8 +445,15 @@
       "version": 63,
       "title": "THE LEGACY ARCHIVE",
       "desc": "Added a chronological archive of the game's complete development, with illustrated historical previews.",
-      "commit": "LEGACY",
+      "commit": "8e55ff47",
       "sourceIndex": 68
+    },
+    {
+      "version": 64,
+      "title": "CATHEDRAL POLISH",
+      "desc": "Removed floating cathedral section labels and kept living infected visible during combat. Added a short, non-blinking impact effect.",
+      "commit": "POLISH",
+      "sourceIndex": 69
     }
   ],
   "maps": {

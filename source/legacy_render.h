@@ -1,21 +1,31 @@
-/* Legacy uses one compact preview atlas. Only the archive draws it. */
-static C3D_Tex legacyTexture;
+/* One compact preview texture per 64 versions. */
+static C3D_Tex legacyTexture[LEGACY_ATLAS_COUNT];
 static Tex3DS_SubTexture legacySub[LEGACY_COUNT];
-static bool legacyArtReady=false;
+static bool legacyPageReady[LEGACY_ATLAS_COUNT],legacyArtReady=false;
 static bool initLegacyArt(void){
-    Tex3DS_Texture sheet=Tex3DS_TextureImport(legacyTextureData,sizeof(legacyTextureData),&legacyTexture,NULL,false);
-    if(!sheet)return false;
-    const Tex3DS_SubTexture *whole=Tex3DS_GetSubTexture(sheet,0);
-    if(!whole||whole->width!=1024||whole->height!=512){
-        Tex3DS_TextureFree(sheet);C3D_TexDelete(&legacyTexture);return false;
+    bool any=false;
+    for(int page=0;page<LEGACY_ATLAS_COUNT;page++){
+        const int width=legacyAtlasData[page].width,height=legacyAtlasData[page].height;
+        Tex3DS_Texture sheet=Tex3DS_TextureImport(legacyAtlasData[page].data,legacyAtlasData[page].size,&legacyTexture[page],NULL,false);
+        if(!sheet)continue;
+        const Tex3DS_SubTexture *whole=Tex3DS_GetSubTexture(sheet,0);
+        if(!whole||whole->width!=width||whole->height!=height){
+            Tex3DS_TextureFree(sheet);C3D_TexDelete(&legacyTexture[page]);continue;
+        }
+        int cols=width/128,rows=height/64;
+        float du=whole->right-whole->left,dv=whole->bottom-whole->top,stepX=1.f/cols,stepY=1.f/rows;
+        for(int i=0;i<legacyAtlasData[page].count&&page*64+i<LEGACY_COUNT;i++){
+            float x=(i%cols)*stepX,y=(i/cols)*stepY;
+            legacySub[page*64+i]=(Tex3DS_SubTexture){.width=128,.height=64,.left=whole->left+du*x,.right=whole->left+du*(x+stepX),.top=whole->top+dv*y,.bottom=whole->top+dv*(y+stepY)};
+        }
+        Tex3DS_TextureFree(sheet);C3D_TexSetFilter(&legacyTexture[page],GPU_NEAREST,GPU_NEAREST);
+        C3D_TexSetWrap(&legacyTexture[page],GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);
+        legacyPageReady[page]=true;any=true;
     }
-    float du=whole->right-whole->left,dv=whole->bottom-whole->top;
-    for(int i=0;i<LEGACY_COUNT;i++){
-        float x=(i%8)*.125f,y=(i/8)*.125f;
-        legacySub[i]=(Tex3DS_SubTexture){.width=128,.height=64,.left=whole->left+du*x,.right=whole->left+du*(x+.125f),.top=whole->top+dv*y,.bottom=whole->top+dv*(y+.125f)};
-    }
-    Tex3DS_TextureFree(sheet);C3D_TexSetFilter(&legacyTexture,GPU_NEAREST,GPU_NEAREST);
-    C3D_TexSetWrap(&legacyTexture,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);return true;
+    return any;
+}
+static void freeLegacyArt(void){
+    for(int i=0;i<LEGACY_ATLAS_COUNT;i++)if(legacyPageReady[i])C3D_TexDelete(&legacyTexture[i]);
 }
 static void drawLegacyTop(void){
     const LegacyEntry *e=&legacyEntries[legacySelection];
@@ -25,8 +35,9 @@ static void drawLegacyTop(void){
     indexCenter(buf,5,390,7,.79f,gold);
     indexCenter(e->title,5,390,26,.46f,white);
     hudPanel(7,42,386,178,false);
-    if(legacyArtReady){
-        C2D_Image im={.tex=&legacyTexture,.subtex=&legacySub[legacySelection]};
+    int page=legacySelection/64;
+    if(legacyArtReady&&page<LEGACY_ATLAS_COUNT&&legacyPageReady[page]){
+        C2D_Image im={.tex=&legacyTexture[page],.subtex=&legacySub[legacySelection]};
         C2D_DrawImageAt(im,24,43,.35f,NULL,2.75f,2.75f);
     }else indexCenter("PREVIEW UNAVAILABLE",7,386,119,.58f,muted);
     indexCenter("HISTORICAL RECONSTRUCTION",5,390,224,.36f,muted);

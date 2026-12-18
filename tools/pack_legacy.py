@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reconstruct historical scenes from archived map grids and original art.
 Images are NOT hardware screenshots. Keep one fixed preview per version.
-A single RGB565 1024x512 atlas uses 1 MiB of texture memory and one draw call.
+Paged RGB565 atlases grow only when new versions are appended; one draw call per preview.
 """
 import argparse,json,math,pathlib,random,struct,subprocess,zlib
 from pack_art32 import chunk,read_array,grade_pixel
@@ -188,7 +188,7 @@ def preview(e,maps,art,special):
 def build(root,out):
     history=json.loads((root/"assets/legacy_history.json").read_text())
     entries=history["entries"];maps=history["maps"]
-    assert len(entries)==64 and all(e["version"]==i for i,e in enumerate(entries))
+    assert len(entries)>0 and all(e["version"]==i for i,e in enumerate(entries))
     art=load_art(root)
     reactor=[gz.ground(30,(81,87,81)),yard.concrete(31,True),gz.lab(),yard.asphalt(),gz.wall(),gz.wall(True),gz.stripe(),gz.contamination(),gz.vessel(),gz.console(),gz.apparatus(),yard.barrels(),yard.fence(),gz.stripe(True)]
     cathedral=[cat.stone(),cat.carpet(),cat.paving(),cat.wall(),cat.wall(True),cat.pew(),cat.box(),cat.door(),cat.altar(),cat.candle(),cat.lectern()]+[cat.rank(i) for i in range(5)]
@@ -196,25 +196,43 @@ def build(root,out):
     special={50:({"k":0,"j":1,"q":2,"F":3,"L":4,"r":5,"v":5},[a.bytes() for a in ym]),
              57:({"k":0,"j":1,"l":2,"q":3,"#":4,"W":5,"M":6,"n":7,"N":8,"O":9,"H":10,"L":11,"F":12,"D":13},[a.bytes() for a in reactor]),
              67:({"e":0,"a":1,"q":2,"#":3,"W":4,"B":5,"C":6,"D":7,"N":8,"H":9,"O":10},[a.bytes() for a in cathedral])}
-    width,height=1024,512;rows=[bytearray(width*3) for _ in range(height)]
-    seen=set()
-    for i,e in enumerate(entries):
-        pixels=preview(e,maps,art,special)
-        raw=bytes(v for rgb in pixels for v in rgb)
-        assert len(raw)==W*H*3 and raw not in seen, ("duplicate preview",i)
-        seen.add(raw)
-        x=(i%8)*W;y=(i//8)*H
-        for r in range(H):rows[y+r][x*3:(x+W)*3]=raw[r*W*3:(r+1)*W*3]
-    raw=b"".join(b"\0"+r for r in rows)
-    out.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(raw,9))+chunk(b"IEND",b""))
-    print("Validated 64 distinct historical illustrations.")
+    seen=set();pages=[]
+    for page in range((len(entries)+63)//64):
+        group=entries[page*64:(page+1)*64]
+        cols=min(8,1<<(len(group)-1).bit_length())
+        nrows=(len(group)+cols-1)//cols
+        rows_count=1<<(nrows-1).bit_length()
+        width,height=cols*W,rows_count*H
+        rows=[bytearray(width*3) for _ in range(height)]
+        for i,e in enumerate(group):
+            pixels=preview(e,maps,art,special)
+            raw=bytes(v for rgb in pixels for v in rgb)
+            assert len(raw)==W*H*3 and raw not in seen, ("duplicate preview",e["version"])
+            seen.add(raw)
+            x=(i%cols)*W;y=(i//cols)*H
+            for r in range(H):rows[y+r][x*3:(x+W)*3]=raw[r*W*3:(r+1)*W*3]
+        raw=b"".join(b"\0"+r for r in rows)
+        path=out if page==0 else out.with_name(out.stem+f"_{page}"+out.suffix)
+        path.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(raw,9))+chunk(b"IEND",b""))
+        pages.append((path,width,height,len(group)))
+    print(f"Validated {len(entries)} distinct historical illustrations in {len(pages)} atlas pages.")
+    return pages
 def main():
     p=argparse.ArgumentParser();p.add_argument("--tex3ds",required=True);p.add_argument("--output",type=pathlib.Path,required=True);p.add_argument("--build-dir",type=pathlib.Path,required=True);a=p.parse_args()
     root=pathlib.Path(__file__).resolve().parent.parent
     a.build_dir.mkdir(parents=True,exist_ok=True)
-    png=a.build_dir/"legacy.png";packed=a.build_dir/"legacy.t3x";build(root,png)
-    subprocess.run([a.tex3ds,"-f","rgb565","-z","none","-o",str(packed),str(png)],check=True)
-    data=packed.read_bytes();assert len(data)>=1024*512*2
-    lines=["    "+",".join(f"0x{b:02x}" for b in data[i:i+24])+"," for i in range(0,len(data),24)]
-    a.output.write_text("// Generated historical preview atlas.\n#pragma once\nstatic const unsigned char legacyTextureData[] __attribute__((aligned(16)))={\n"+"\n".join(lines)+"\n};\n")
+    pages=build(root,a.build_dir/"legacy.png")
+    chunks=["// Generated paged historical preview atlas.\n#pragma once\n"]
+    meta=[]
+    for n,(png,width,height,count) in enumerate(pages):
+        packed=a.build_dir/f"legacy_{n}.t3x"
+        subprocess.run([a.tex3ds,"-f","rgb565","-z","none","-o",str(packed),str(png)],check=True)
+        data=packed.read_bytes();assert len(data)>=width*height*2
+        lines=["    "+",".join(f"0x{b:02x}" for b in data[i:i+24])+"," for i in range(0,len(data),24)]
+        name=f"legacyTextureData{n}"
+        chunks.append("static const unsigned char "+name+"[] __attribute__((aligned(16)))={\n"+"\n".join(lines)+"\n};\n")
+        meta.append("{"+name+",sizeof("+name+"),"+str(width)+","+str(height)+","+str(count)+"}")
+    chunks.append("#define LEGACY_ATLAS_COUNT "+str(len(pages))+"\n")
+    chunks.append("static const struct {const unsigned char *data;size_t size;int width,height,count;} legacyAtlasData[LEGACY_ATLAS_COUNT]={\n"+",\n".join(meta)+"\n};\n")
+    a.output.write_text("".join(chunks))
 if __name__=="__main__":main()

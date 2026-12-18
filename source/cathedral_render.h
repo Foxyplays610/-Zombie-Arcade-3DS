@@ -36,7 +36,3 @@ static void catDrawAltar(void){
     if(!onScreen(560,130,120))return;
     if(divineArtReady){divineDraw(1,490,92,.23f,55,NULL);divineDraw(0,575,92,.23f,55,NULL);}
 }
-static void catDrawLabels(void){
-    const struct {int x,y;const char *name;} signs[]={{24,4,"TWIN ALTAR"},{23,30,"HOLLOW CATHEDRAL"},{2,3,"WEST CLOISTER"},{48,3,"EAST CLOISTER"}};
-    for(int i=0;i<4;i++)if(onScreen(signs[i].x*20+20,signs[i].y*20,75))drawText(signs[i].name,signs[i].x*20,signs[i].y*20+1,.40f,C2D_Color32(233,194,159,255));
-}

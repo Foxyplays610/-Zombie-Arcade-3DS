@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 64
+#define LEGACY_COUNT 65
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -68,7 +68,8 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"CONTEXT ARCHIVE","Added the Context hub and persistent recovered lore records.","7bdaf121"},
     {"THE CELESTIALS","Added Drake Berry and Tung Tung portraits, profiles and the Tung Tung apparition.","afc34b6b"},
     {"THE HOLLOW CATHEDRAL","Added the cult's cathedral, twin altar, new notes and five Purple Order ranks.","9858c46f"},
-    {"THE LEGACY ARCHIVE","Added a chronological archive of the game's complete development, with illustrated historical previews.","LEGACY"},
+    {"THE LEGACY ARCHIVE","Added a chronological archive of the game's complete development, with illustrated historical previews.","8e55ff47"},
+    {"CATHEDRAL POLISH","Removed floating cathedral section labels and kept living infected visible during combat. Added a short, non-blinking impact effect.","POLISH"},
 };
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;
