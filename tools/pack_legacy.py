@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Reconstruct historical scenes from archived map grids and original art.
+Images are NOT hardware screenshots. Keep one fixed preview per version.
+A single RGB565 1024x512 atlas uses 1 MiB of texture memory and one draw call.
+"""
+import argparse,json,math,pathlib,random,struct,subprocess,zlib
+from pack_art32 import chunk,read_array,grade_pixel
+import pack_yard as yard
+import pack_ground_zero as gz
+import pack_cathedral as cat
+
+W,H=128,64
+def canvas(color=(25,25,35)):
+    return [list(color) for _ in range(W*H)]
+def p(a,x,y,c):
+    if 0<=x<W and 0<=y<H:a[y*W+x]=list(c[:3])
+def rect(a,x,y,w,h,c):
+    for yy in range(y,y+h):
+        for xx in range(x,x+w):p(a,xx,yy,c)
+def circle(a,x,y,r,c):
+    for yy in range(y-r,y+r+1):
+        for xx in range(x-r,x+r+1):
+            if (xx-x)**2+(yy-y)**2<=r*r:p(a,xx,yy,c)
+def blit(a,s,x,y,w,h,grade=0,name="FLOOR"):
+    for yy in range(h):
+        for xx in range(w):
+            i=((yy*32//h)*32+xx*32//w)*4
+            v=s[i:i+4]
+            if v[3]>127:
+                p(a,x+xx,y+yy,grade_pixel(v,grade,name,xx*32//w,yy*32//h))
+def load_art(root):
+    txt=(root/"source/art32.h").read_text()
+    colors=read_array(txt,"artColors");offset=read_array(txt,"artOffsets");runs=read_array(txt,"artRuns")
+    art=[]
+    for i in range(len(offset)-1):
+        buf=b"".join(colors[r&1023].to_bytes(4,"big")*(r>>10) for r in runs[offset[i]:offset[i+1]])
+        assert len(buf)==4096
+        art.append(buf)
+    return art
+def legacy_tile(a,x,y,t,r,c,era):
+    base=(37,42,44) if (r+c)%2 else (43,48,50)
+    if era>=24:base=(43,49,52) if (r+c)%2 else (49,55,58)
+    if era>=43:base=(79,66,62) if t in "i." else (48,48,55)
+    rect(a,x,y,6,5,base)
+    if t in "#W":
+        rect(a,x,y,6,5,(52,58,67) if era<43 else (49,39,37))
+        rect(a,x,y,6,1,(91,101,112) if era<43 else (139,91,66))
+        if t=="W":rect(a,x+1,y+1,4,2,(185,143,81))
+    elif t=="C":
+        rect(a,x,y,6,5,(112,75,43));rect(a,x+1,y+1,4,1,(184,132,73));p(a,x+3,y+3,(65,47,40))
+    elif t=="=":
+        rect(a,x,y,6,5,(49,52,59))
+        if c%3==1 and r%2==0:rect(a,x+1,y+2,3,1,(132,125,100))
+    elif t=="s":rect(a,x,y,6,5,(93,91,85))
+    elif t=="i":rect(a,x,y,6,5,(100,79,64))
+    if era>=24 and (r*7+c*3)%5==0:p(a,x+4,y+3,(76,81,76) if era<43 else (126,97,72))
+def early_actor(a,x,y,player,era,boss=False):
+    if era>=24:
+        player_px=["....DDDD....","...DCCCCD...","..DCCWWCCD..","..DCCVVCCD..","..DBBBBBBD..",".DBBBBBBBBD.",".DBBKKBBBKD.",".DBBKKBBBKD.","..DBBBBBBD..","...DK..KD...","...DK..KD...","....DDDD...."]
+        zombie_px=["....DDDD....","...DGGGGD...","..DGGGGGGD..","..DGRGGRGD..","..DGGOGGGD..","..DGGGGGGD..",".DBGGGGGGBD.",".DBBGGGBBBD.","..DDBBBBDD..","...DK..KD...","...DK..KD...","....DDDD...."]
+        pal={"D":(22,29,31),"K":(39,43,48),"B":(43,76,91) if player else (83,57,48),"C":(45,114,157),"W":(143,220,239),"V":(80,226,255),"G":(77,151,89),"R":(255,72,57),"O":(48,31,29)}
+        bits=player_px if player else zombie_px
+        for yy in range(8):
+            for xx in range(8):
+                ch=bits[yy*12//8][xx*12//8]
+                if ch in pal:p(a,x-4+xx,y-4+yy,pal[ch])
+        return
+    edge=(28,33,41);skin=(208,175,126) if player else (95,148,80)
+    cloth=(74,135,224) if player else (57,105,57)
+    if boss:cloth=(121,65,54)
+    rect(a,x-2,y+2,5,2,edge)
+    rect(a,x-2,y-3,5,4,skin)
+    rect(a,x-2,y+1,5,3,cloth)
+    rect(a,x-2,y+4,2,1,edge);rect(a,x+1,y+4,2,1,edge)
+    if not player:
+        p(a,x-1,y-2,(255,85,70));p(a,x+1,y-2,(255,85,70))
+    else:rect(a,x+2,y+1,4,1,(172,191,195))
+FONT={"0":[7,5,5,5,7],"1":[2,6,2,2,7],"2":[6,1,2,4,7],"3":[6,1,2,1,6],"4":[5,5,7,1,1],"5":[7,4,6,1,6],"6":[3,4,6,5,2],"7":[7,1,2,2,2],"8":[2,5,2,5,2],"9":[2,5,3,1,6],"A":[2,5,7,5,5],"B":[6,5,6,5,6],"C":[3,4,4,4,3],"D":[6,5,5,5,6],"E":[7,4,6,4,7],"F":[7,4,6,4,4],"G":[3,4,5,5,3],"H":[5,5,7,5,5],"I":[7,2,2,2,7],"J":[1,1,1,5,2],"K":[5,5,6,5,5],"L":[4,4,4,4,7],"M":[5,7,7,5,5],"N":[5,7,7,7,5],"O":[2,5,5,5,2],"P":[6,5,6,4,4],"Q":[2,5,5,7,3],"R":[6,5,6,5,5],"S":[3,4,2,1,6],"T":[7,2,2,2,2],"U":[5,5,5,5,7],"V":[5,5,5,5,2],"W":[5,5,7,7,5],"X":[5,5,2,5,5],"Y":[5,5,2,2,2],"Z":[7,1,2,4,7],"-":[0,0,7,0,0],"/":[1,1,2,4,4],".":[0,0,0,0,2]}
+def tiny(a,x,y,word,color=(219,225,202)):
+    for ch in word.upper():
+        for r,bits in enumerate(FONT.get(ch,[0]*5)):
+            for col in range(3):
+                if bits&(4>>col):p(a,x+col,y+r,color)
+        x+=4
+def panel(a,x,y,w,h):
+    rect(a,x,y,w,h,(54,76,79));rect(a,x+1,y+1,w-2,h-2,(21,40,43))
+def menu_preview(era,art):
+    a=canvas((13,24,31));gold=(244,194,109)
+    if era in (63,64):
+        tiny(a,8,4,"ZOMBIE INDEX",gold);tiny(a,90,4,"1/5" if era==63 else "MENU")
+        for i,kind in enumerate(["WALKER","RUNNER"]):
+            y=13+i*24;panel(a,7,y,114,22);blit(a,art[41 if i==0 else 44],12,y+2,18,18)
+            tiny(a,35,y+3,kind,gold);tiny(a,35,y+11,"FIELD REPORT");rect(a,35,y+18,55,1,(120,159,140))
+    elif era==65:
+        tiny(a,8,5,"CONTEXT ARCHIVE",gold)
+        for i,name in enumerate(["RECOVERED NOTES","ZOMBIE INDEX","CELESTIALS"]):
+            y=15+i*15;panel(a,5,y,118,13);tiny(a,10,y+4,name,gold)
+            rect(a,100,y+6,14,2,(109,157,122))
+    else:
+        tiny(a,8,5,"CELESTIALS",gold)
+        for i,name in enumerate(["TUNG TUNG","DRAKE BERRY"]):
+            x=8+i*62;panel(a,x,15,52,38)
+            # Representative hood and angel artwork; not a historical photo.
+            if i==0:
+                rect(a,x+15,24,22,18,(210,201,174));rect(a,x+20,20,12,4,(213,179,99));rect(a,x+8,27,8,12,(216,217,194));rect(a,x+35,27,8,12,(216,217,194))
+            else:
+                rect(a,x+15,31,22,14,(99,51,130));rect(a,x+20,20,12,13,(198,153,130));rect(a,x+19,19,14,4,(52,39,43));rect(a,x+20,32,2,10,(179,144,91));rect(a,x+30,32,2,10,(179,144,91))
+            tiny(a,x,55,name,gold)
+    return a
+def preview(e,maps,art,special):
+    era=e["sourceIndex"];v=e["version"];rng=random.Random(301+v)
+    a=canvas()
+    # Faithful first-era color/radius from original code. No map.
+    if v==0:
+        circle(a,64,32,2,(80,140,255))
+        for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
+        rect(a,69,31,3,1,(235,224,141))
+        return a
+    if era in (63,64,65,66):return menu_preview(era,art)
+    # Real map grids extracted from historical C snapshots.
+    idx=max(int(i) for i in maps if int(i)<=era)
+    grid=maps[str(idx)]
+    rr,cc=len(grid),len(grid[0])
+    grade=2 if era==46 else 3 if era>=53 else 0
+    if idx==50:grade=0 if era==50 else grade
+    if idx==57:grade=3
+    if idx==67:grade=2
+    # Frame camera around thematic locations, varying each fixed preview.
+    if cc<=20:ox=oy=0
+    elif idx==67:ox,oy=18,5
+    elif idx==57:ox,oy=(0,1) if era<66 else (34,2)
+    elif idx==50:ox,oy=18,12
+    elif idx>=47:ox,oy=18+(v%3)*3,12+(v%2)*3
+    else:ox,oy=10+(v%3)*3,5+(v%2)*2
+    walk=[]
+    for r in range(12):
+        for col in range(20):
+            tr,tc=oy+r,ox+col
+            if tr>=rr or tc>=cc:continue
+            t=grid[tr][tc];x,y=4+col*6,2+r*5
+            if era<44:legacy_tile(a,x,y,t,tr,tc,era)
+            else:
+                tm,assets=special.get(idx,({},[]))
+                if t in tm:blit(a,assets[tm[t]],x,y,6,5,grade)
+                else:
+                    artid={"#":10,"W":13,"=":4,"s":8,"i":16,"R":19,"C":22,"D":21,"B":59,"S":60,"P":61,"F":62,"T":63,"V":24,"E":21,"A":10}.get(t,(tr+tc)%4)
+                    if t=="=":artid=4+(tc%4)
+                    blit(a,art[artid],x,y,6,5,grade,"WINDOW" if t=="W" else "FLOOR")
+            if t not in "#WCBS PTFVUJKHLNOA":walk.append((x+3,y+2))
+    if not walk:return a
+    # Actors placed only on open ground in each recreated view.
+    hero=min(walk,key=lambda pos:(pos[0]-64)**2+(pos[1]-32)**2)
+    enemies=[q for q in walk if (q[0]-hero[0])**2+(q[1]-hero[1])**2>220]
+    rng.shuffle(enemies)
+    for k,(x,y) in enumerate(enemies[:5]):
+        if era<44:early_actor(a,x,y,False,era,era>=21 and k==0)
+        else:
+            if idx==67:blit(a,special[67][1][11+k],x-4,y-4,9,9 if k<4 else 11,grade,"NORMAL")
+            elif idx==57 and era>=61 and k==0:blit(a,art[53],x-5,y-5,12,12,grade,"BOSS")
+            else:blit(a,art[41 if k<2 else [44,50,47][k-2]],x-4,y-4,8,9,grade,"NORMAL")
+    x,y=hero
+    if era<44:early_actor(a,x,y,True,era)
+    else:blit(a,art[29+(v%3)],x-4,y-4,9,9,grade,"PLAYER")
+    if era>=51:rect(a,x+2,y,4,2,(161,170,175));p(a,x+6,y,(214,197,144))
+    if 53<=era<=56:
+        # Reconstructed beam appearance; grades progress from hard to soft edge.
+        angle=-math.pi/2+.35
+        for yy in range(H):
+            for xx in range(W):
+                dx,dy=xx-x,yy-y;d=math.hypot(dx,dy)
+                diff=abs(math.atan2(math.sin(math.atan2(dy,dx)-angle),math.cos(math.atan2(dy,dx)-angle)))
+                cone=max(0,min(1,(.57-diff)*8))*max(0,1-d/44)
+                if era==53:cone=1.0 if diff<.52 and d<40 else 0.0
+                gain=(.39 if era==53 else .62)+cone*.72
+                old=a[yy*W+xx];p(a,xx,yy,[min(255,int(v*gain)) for v in old])
+        if era>=55:
+            for xx,yy in enemies[:5]:p(a,xx-1,yy-1,(239,73,71));p(a,xx+1,yy-1,(239,73,71))
+    if era>=61 and idx==57:
+        # The fusion update's distinct boss bar.
+        rect(a,12,56,104,6,(20,25,30));rect(a,15,58,98,2,(57,61,59));rect(a,15,58,79,2,(168,215,87))
+    if era==68:
+        # Legacy view miniature: original dot image inset in the archive frame.
+        a=canvas((15,25,31));rect(a,8,5,112,54,(43,58,61));rect(a,12,9,104,44,(25,25,35))
+        circle(a,64,31,2,(80,140,255))
+        for xx,yy in [(25,18),(42,41),(84,18),(102,40)]:circle(a,xx,yy,2,(70,170,70))
+        rect(a,10,55,108,1,(171,132,78))
+    return a
+def build(root,out):
+    history=json.loads((root/"assets/legacy_history.json").read_text())
+    entries=history["entries"];maps=history["maps"]
+    assert len(entries)==64 and all(e["version"]==i for i,e in enumerate(entries))
+    art=load_art(root)
+    reactor=[gz.ground(30,(81,87,81)),yard.concrete(31,True),gz.lab(),yard.asphalt(),gz.wall(),gz.wall(True),gz.stripe(),gz.contamination(),gz.vessel(),gz.console(),gz.apparatus(),yard.barrels(),yard.fence(),gz.stripe(True)]
+    cathedral=[cat.stone(),cat.carpet(),cat.paving(),cat.wall(),cat.wall(True),cat.pew(),cat.box(),cat.door(),cat.altar(),cat.candle(),cat.lectern()]+[cat.rank(i) for i in range(5)]
+    ym=[yard.concrete(2),yard.concrete(3,True),yard.asphalt(),yard.fence(),yard.barrels(),yard.rails()]
+    special={50:({"k":0,"j":1,"q":2,"F":3,"L":4,"r":5,"v":5},[a.bytes() for a in ym]),
+             57:({"k":0,"j":1,"l":2,"q":3,"#":4,"W":5,"M":6,"n":7,"N":8,"O":9,"H":10,"L":11,"F":12,"D":13},[a.bytes() for a in reactor]),
+             67:({"e":0,"a":1,"q":2,"#":3,"W":4,"B":5,"C":6,"D":7,"N":8,"H":9,"O":10},[a.bytes() for a in cathedral])}
+    width,height=1024,512;rows=[bytearray(width*3) for _ in range(height)]
+    seen=set()
+    for i,e in enumerate(entries):
+        pixels=preview(e,maps,art,special)
+        raw=bytes(v for rgb in pixels for v in rgb)
+        assert len(raw)==W*H*3 and raw not in seen, ("duplicate preview",i)
+        seen.add(raw)
+        x=(i%8)*W;y=(i//8)*H
+        for r in range(H):rows[y+r][x*3:(x+W)*3]=raw[r*W*3:(r+1)*W*3]
+    raw=b"".join(b"\0"+r for r in rows)
+    out.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(raw,9))+chunk(b"IEND",b""))
+    print("Validated 64 distinct historical illustrations.")
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--tex3ds",required=True);p.add_argument("--output",type=pathlib.Path,required=True);p.add_argument("--build-dir",type=pathlib.Path,required=True);a=p.parse_args()
+    root=pathlib.Path(__file__).resolve().parent.parent
+    a.build_dir.mkdir(parents=True,exist_ok=True)
+    png=a.build_dir/"legacy.png";packed=a.build_dir/"legacy.t3x";build(root,png)
+    subprocess.run([a.tex3ds,"-f","rgb565","-z","none","-o",str(packed),str(png)],check=True)
+    data=packed.read_bytes();assert len(data)>=1024*512*2
+    lines=["    "+",".join(f"0x{b:02x}" for b in data[i:i+24])+"," for i in range(0,len(data),24)]
+    a.output.write_text("// Generated historical preview atlas.\n#pragma once\nstatic const unsigned char legacyTextureData[] __attribute__((aligned(16)))={\n"+"\n".join(lines)+"\n};\n")
+if __name__=="__main__":main()

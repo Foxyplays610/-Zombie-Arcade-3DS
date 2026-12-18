@@ -22,6 +22,8 @@
 #include "weapon_texture.h"
 #include "divine_texture.h"
 #include "cathedral_texture.h"
+#include "legacy_texture.h"
+#include "legacy_history.h"
 
 #define TOP_W 400
 #define TOP_H 240
@@ -338,7 +340,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
@@ -472,9 +474,9 @@ static float animClock = 0.0f;
 static bool playerMoving = false;
 static int bottomTab=0,indexBasePage=0,indexFusionPage=0;
 static int indexCategory=0,indexCultPage=0;
-static int contextSelection=0,contextNoteSelection=0,divineSelection=0;
+static int contextSelection=0,contextNoteSelection=0,divineSelection=0,legacySelection=0;
 #define CONTEXT_NOTE_PER_PAGE 5
-#define CONTEXT_SECTION_COUNT 3
+#define CONTEXT_SECTION_COUNT 4
 static void indexStep(int direction){
     int *page=indexCategory==2?&indexCultPage:indexCategory==1?&indexFusionPage:&indexBasePage;
     int count=indexCategory==2?CULT_PAGES:indexCategory==1?BESTIARY_FUSION_PAGES:BESTIARY_BASE_PAGES;
@@ -2167,27 +2169,22 @@ static void contextBackButton(const char *label){
 }
 static void drawContextBottom(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169);
-    char buf[64];
-    hudPanel(5,7,310,31,false);
-    drawText("CONTEXT",13,14,.79f,gold);
-    const char *names[CONTEXT_SECTION_COUNT]={"RECOVERED NOTES","ZOMBIE INDEX","CELESTIALS"};
-    const char *hints[CONTEXT_SECTION_COUNT]={"Read recovered lore.","Browse infected and fusions.","Discover figures of the story."};
+    char buf[64];hudPanel(5,7,310,31,false);drawText("CONTEXT",13,14,.79f,gold);
+    const char *names[CONTEXT_SECTION_COUNT]={"RECOVERED NOTES","ZOMBIE INDEX","CELESTIALS","LEGACY"};
     for(int i=0;i<CONTEXT_SECTION_COUNT;i++){
-        int y=45+i*50;bool selected=contextSelection==i;
-        hudPanel(5,y,310,45,selected);hudPanel(12,y+5,36,35,false);
-        if(i==0){
-            C2D_DrawRectSolid(20,y+9,.3f,20,27,muted);
-            C2D_DrawRectSolid(22,y+11,.31f,16,23,hudCol(32,47,50));
-            for(int j=0;j<3;j++)C2D_DrawRectSolid(25,y+15+j*5,.32f,10,2,gold);
-        }else if(i==1)hudArt(ART_NORMAL0,14,y+6,32);
-        else if(divineArtReady&&divineFound(&loreArchive)>0)divineDraw(divineUnlocked(&loreArchive,0)?0:1,13,y+5,.3f,34,NULL);
-        else indexCenter("?",12,36,y+12,.79f,muted);
-        drawText(names[i],55,y+4,.58f,selected?gold:white);
+        int y=43+i*38;bool selected=contextSelection==i;
+        hudPanel(5,y,310,35,selected);hudPanel(12,y+3,32,29,false);
+        if(i==0){C2D_DrawRectSolid(20,y+5,.3f,16,24,muted);C2D_DrawRectSolid(22,y+7,.31f,12,20,hudCol(32,47,50));for(int k=0;k<3;k++)C2D_DrawRectSolid(24,y+10+k*4,.32f,8,1,gold);}
+        else if(i==1)hudArt(ART_NORMAL0,14,y+3,27);
+        else if(i==2){if(divineArtReady&&divineFound(&loreArchive)>0)divineDraw(divineUnlocked(&loreArchive,0)?0:1,13,y+3,.3f,27,NULL);else indexCenter("?",12,32,y+8,.75f,muted);}
+        else{C2D_DrawRectSolid(17,y+6,.3f,22,21,muted);C2D_DrawRectSolid(19,y+8,.31f,18,17,hudCol(30,40,54));C2D_DrawRectSolid(21,y+11,.32f,14,1,gold);C2D_DrawRectSolid(21,y+15,.32f,14,1,gold);C2D_DrawRectSolid(21,y+19,.32f,9,1,gold);}
+        drawText(names[i],52,y+3,.58f,selected?gold:white);
         if(i==0)snprintf(buf,sizeof buf,"%d / %d RECORDS",archivedLogCount(),LORE_LOG_COUNT);
         else if(i==1)snprintf(buf,sizeof buf,"%d / %d PROFILES",bestiaryFound(baseRecord,BESTIARY_BASE_COUNT)+bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT)+bestiaryFound(cultRecord,CULT_COUNT),BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT+CULT_COUNT);
-        else snprintf(buf,sizeof buf,"%d / %d PROFILES",divineFound(&loreArchive),DIVINE_COUNT);
-        drawText(buf,55,y+20,.36f,white);drawText(hints[i],55,y+30,.36f,muted);
-        if(selected)drawText(">",293,y+11,.58f,gold);
+        else if(i==2)snprintf(buf,sizeof buf,"%d / %d PROFILES",divineFound(&loreArchive),DIVINE_COUNT);
+        else snprintf(buf,sizeof buf,"V0.0 - V%d.0  |  %d ENTRIES",LEGACY_COUNT-1,LEGACY_COUNT);
+        drawText(buf,52,y+19,.36f,white);
+        if(selected)drawText(">",294,y+10,.58f,gold);
     }
     contextBackButton("B: BACK TO MAIN MENU");
 }
@@ -2196,20 +2193,17 @@ static void drawContextTop(void){
     int counts[3]={archivedLogCount(),bestiaryFound(baseRecord,BESTIARY_BASE_COUNT)+bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT)+bestiaryFound(cultRecord,CULT_COUNT),divineFound(&loreArchive)};
     int totals[3]={LORE_LOG_COUNT,BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT+CULT_COUNT,DIVINE_COUNT};
     const char *names[3]={"RECOVERED NOTES","ZOMBIE INDEX","CELESTIALS"};
-    char buf[64];
-    C2D_DrawRectSolid(0,0,.01f,400,240,hudCol(13,24,31));
-    hudPanel(14,14,372,212,false);
-    indexCenter("ZOMBIE ARCADE",14,372,25,.79f,gold);
-    indexCenter("CONTEXT ARCHIVE",14,372,47,.79f,white);
+    char buf[64];C2D_DrawRectSolid(0,0,.01f,400,240,hudCol(13,24,31));hudPanel(14,14,372,212,false);
+    indexCenter("ZOMBIE ARCADE",14,372,23,.79f,gold);indexCenter("CONTEXT ARCHIVE",14,372,44,.58f,white);
     for(int i=0;i<3;i++){
-        int y=77+i*40;
-        snprintf(buf,sizeof buf,"%s: %d / %d",names[i],counts[i],totals[i]);
-        drawText(buf,32,y,.58f,white);
-        hudRect(32,y+18,336,9,hudCol(49,62,64));
-        if(counts[i])C2D_DrawRectSolid(32,y+18,.23f,336.f*counts[i]/totals[i],9,i==0?gold:green);
+        int y=69+i*34;snprintf(buf,sizeof buf,"%s: %d / %d",names[i],counts[i],totals[i]);drawText(buf,32,y,.49f,white);
+        hudRect(32,y+15,336,7,hudCol(49,62,64));
+        if(counts[i])C2D_DrawRectSolid(32,y+15,.23f,336.f*counts[i]/totals[i],7,i==0?gold:green);
     }
-    indexCenter("READ TERMINALS / DEFEAT INFECTED TO UNLOCK",14,372,206,.36f,muted);
+    snprintf(buf,sizeof buf,"LEGACY: %d HISTORICAL ENTRIES",LEGACY_COUNT);drawText(buf,32,174,.49f,gold);
+    drawText("EVERY UPDATE FROM VERSION 0.0",32,192,.38f,muted);
 }
+#include "legacy_render.h"
 static void drawNotesBottom(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
     char buf[64];
@@ -2323,6 +2317,7 @@ static void drawBottom(void){
     if(g.state==ST_CONTEXT){drawContextBottom();return;}
     if(g.state==ST_NOTES){drawNotesBottom();return;}
     if(g.state==ST_DIVINE){drawDivineBottom();return;}
+    if(g.state==ST_LEGACY){drawLegacyBottom();return;}
     if(g.state!=ST_PLAY){drawMenus();return;}
     char buf[64];u32 white=hudCol(235,233,211),gold=hudCol(245,195,105),muted=hudCol(151,176,177);
     hudPanel(5,5,310,30,false);
@@ -2362,6 +2357,7 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     else if(g.state==ST_CONTEXT)drawContextTop();
     else if(g.state==ST_NOTES)drawNotesTop();
     else if(g.state==ST_DIVINE)drawDivineTop();
+    else if(g.state==ST_LEGACY)drawLegacyTop();
     else {
         C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
         C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
@@ -2386,6 +2382,7 @@ int main(void) {
     yardArtReady=artReady&&initYardArt();
     gzArtReady=initGroundZeroArt();catArtReady=initCathedralArt();
     divineArtReady=initDivineArt();
+    legacyArtReady=initLegacyArt();
     fusionArtReady=initFusionArt();
     weaponArtReady=initWeaponArt();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
@@ -2465,9 +2462,24 @@ int main(void) {
             }else{
                 if(down&KEY_DUP){contextSelection=(contextSelection+CONTEXT_SECTION_COUNT-1)%CONTEXT_SECTION_COUNT;audioPlaySfx(SFX_MENU);}
                 if(down&KEY_DDOWN){contextSelection=(contextSelection+1)%CONTEXT_SECTION_COUNT;audioPlaySfx(SFX_MENU);}
-                bool tapped=(down&KEY_TOUCH)&&touch.px>=5&&touch.px<315&&touch.py>=45&&touch.py<190&&(touch.py-45)%50<45;
-                if(tapped)contextSelection=(touch.py-45)/50;
-                if((down&KEY_A)||tapped){g.state=contextSelection==0?ST_NOTES:contextSelection==1?ST_INDEX:ST_DIVINE;audioPlaySfx(SFX_MENU_CONFIRM);}
+                bool tapped=(down&KEY_TOUCH)&&touch.px>=5&&touch.px<315&&touch.py>=43&&touch.py<43+38*CONTEXT_SECTION_COUNT&&(touch.py-43)%38<35;
+                if(tapped)contextSelection=(touch.py-43)/38;
+                if((down&KEY_A)||tapped){g.state=contextSelection==0?ST_NOTES:contextSelection==1?ST_INDEX:contextSelection==2?ST_DIVINE:ST_LEGACY;audioPlaySfx(SFX_MENU_CONFIRM);}
+            }
+        } else if(g.state==ST_LEGACY){
+            if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);}
+            else {int old=legacySelection;
+                if(down&(KEY_DLEFT|KEY_DUP))legacySelection=legacyStep(legacySelection,-1);
+                if(down&(KEY_DRIGHT|KEY_DDOWN))legacySelection=legacyStep(legacySelection,1);
+                if(down&KEY_L)legacySelection=legacyStep(legacySelection,-10);
+                if(down&KEY_R)legacySelection=legacyStep(legacySelection,10);
+                if(down&KEY_X)legacySelection=0;
+                if(down&KEY_Y)legacySelection=LEGACY_COUNT-1;
+                if(down&KEY_TOUCH){int x=touch.px,y=touch.py;
+                    if(y>=126&&y<158)legacySelection=legacyStep(legacySelection,x<160?-1:1);
+                    if(y>=162&&y<191){if(x<80)legacySelection=0;else if(x<160)legacySelection=legacyStep(legacySelection,-10);else if(x<240)legacySelection=legacyStep(legacySelection,10);else legacySelection=LEGACY_COUNT-1;}
+                }
+                if(old!=legacySelection)audioPlaySfx(SFX_MENU);
             }
         } else if(g.state==ST_DIVINE){
             if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
@@ -2567,6 +2579,7 @@ int main(void) {
     if (gzArtReady) C3D_TexDelete(&gzTexture);
     if(catArtReady) C3D_TexDelete(&catTexture);
     if (divineArtReady) C3D_TexDelete(&divineTexture);
+    if(legacyArtReady)C3D_TexDelete(&legacyTexture);
     if (fusionArtReady) C3D_TexDelete(&fusionTexture);
     if (artReady) C3D_TexDelete(&artTexture);
     gfxSet3D(false);
