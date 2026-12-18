@@ -1,10 +1,8 @@
-name: Build Windows PC game
+name: Build Windows PC game (reusable)
 on:
-  push:
-    branches: [main, master]
-  workflow_dispatch:
+  workflow_call:
 permissions:
-  contents: write
+  contents: read
 jobs:
   windows:
     runs-on: windows-latest
@@ -61,16 +59,11 @@ jobs:
           $p = Start-Process -FilePath (Join-Path $stage "ZombieArcade.exe") -WorkingDirectory $stage -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 0) { throw "Packaged game smoke test failed (exit $($p.ExitCode))" }
           Write-Host "Standalone Windows ZIP passed with no MSYS2 runtime on PATH."
-      - name: Publish Windows ZIP
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          files: zombiearcade-windows.zip
-          overwrite_files: true
-      - name: Keep optional Windows build backup
-        continue-on-error: true
-        timeout-minutes: 2
+      - name: Stage tested Windows download
         uses: actions/upload-artifact@v4
         with:
-          name: zombiearcade-windows
+          name: release-staging-windows
           path: zombiearcade-windows.zip
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0

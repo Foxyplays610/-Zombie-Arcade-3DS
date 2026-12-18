@@ -1,15 +1,26 @@
 # Zombie Arcade
 
-An original top-down zombie survival arcade game for Nintendo 3DS homebrew. Outskirts is a complete, explorable 72×36-tile town with housing, a police station, a market, a gas station, and a barricadable safehouse, and a two-floor general hospital.
+An original top-down zombie survival arcade game for Nintendo 3DS homebrew and Windows PC.
 
-## Downloads
+## Download the latest version
 
-Each successful Actions build publishes `zombiearcade.3dsx` (Homebrew Launcher) and `zombiearcade.cia` (installable HOME Menu title). CIA installation requires a compatible, already-modded console and installer; it does not install on stock hardware.
+**[Latest official release — version and downloads](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/latest)**
 
-### Windows PC edition (64-bit)
-Download [zombiearcade-windows.zip](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-windows.zip), extract it completely, then launch ZombieArcade.exe. The same original gameplay runs natively with WASD, mouse aiming and firing, keyboard shortcuts, and a clickable side panel. It is single-player, with standalone PC saves and fullscreen support. See `pc/PC_README.txt` for all controls.
+| Platform | Direct download | How to play |
+| --- | --- | --- |
+| **Nintendo 3DS — HOME Menu** | **[Download CIA](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.cia)** | Install on a compatible, already-modded 3DS. |
+| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.3dsx)** | Use the Homebrew Launcher. |
+| **Windows PC (64-bit)** | **[Download Windows ZIP](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
 
-The desktop build uses SDL2 and the shared game source, preserving the original 3DS asset pipelines. Build from a clean checkout with SDL2 development libraries, GCC, make, Python 3 and Pillow: `make -f pc/Makefile` (Windows: add `EXE=pc/dist/ZombieArcade.exe`). Run `make -f pc/Makefile smoke` to test all maps, lighting, and menus with SDL's dummy video/audio drivers.
+These permanent links always point to the most recent successfully tested release. Both editions are built from the same commit and published together; the three files are replaced in place with each successful update. If a new build fails, the last working release remains available.
+
+Only the **latest** release is distributed for play. GitHub's automatic source archives and the repository history are for development, not playable downloads. The in-game Legacy archive remains intact.
+
+### About the game
+
+Outskirts is a complete, explorable 72×36-tile town with housing, a police station, a market, a gas station, a barricadable safehouse and a two-floor general hospital.
+
+The same original gameplay runs natively on Windows with WASD, mouse aiming and firing, keyboard shortcuts, and a clickable side panel. It is single-player, with standalone PC saves and fullscreen support. See [PC controls](pc/PC_README.txt).
 
 ## Startup
 
@@ -35,5 +46,5 @@ Travel shows a short loading screen with rotating field tips, an animated runner
 
 ## Build
 
-GitHub Actions uses the devkitPro devkitARM container and creates both formats; asset conversion uses official tex3ds, and CIA packaging uses bannertool and makerom. Existing high scores remain in the same save file.
+GitHub Actions builds both platforms from the same commit and runs the existing regression and Windows smoke tests before publishing one release. The 3DS job uses devkitPro devkitARM, tex3ds, bannertool and makerom. The desktop build uses SDL2 and the shared game source. Build locally with SDL2 development libraries, GCC, make, Python 3 and Pillow: `make -f pc/Makefile` (Windows: add `EXE=pc/dist/ZombieArcade.exe`). Use `make -f pc/Makefile smoke` for a local smoke test. Existing high scores remain in the same save file.
 

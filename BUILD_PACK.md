@@ -5,20 +5,24 @@ This file is the handoff document for any AI assistant or developer continuing t
 ## Project
 
 - Name: Zombie Arcade
-- Platform: Nintendo 3DS homebrew
+- Platforms: Nintendo 3DS homebrew and Windows PC
 - Language: C (GNU C11)
 - Renderer: citro2d / citro3d
 - Platform SDK: devkitPro devkitARM + libctru
 - Repository: https://github.com/Foxyplays610/-Zombie-Arcade-3DS
 - Main branch: main
 
-An original top-down zombie survival shooter. The game currently has three selectable maps, pixel-art assets, player movement, directional shooting, melee weapons, zombies, pickups/powerups, waves, score saving, and HOME Menu icon/banner packaging.
+An original top-down zombie survival shooter. The game currently has four selectable main chapters and one Highway transit map, pixel-art assets, player movement, directional shooting, melee weapons, zombies, pickups/powerups, waves, score saving, and HOME Menu icon/banner packaging.
 
 ## Current build downloads
 
 - CIA: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.cia
 - 3DSX: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.3dsx
-- Latest build workflow: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/actions/runs/49950787356
+- Windows: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-windows.zip
+- Official release and version: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/latest
+- Build workflow: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/actions/workflows/build.yml
+
+Release policy: keep exactly one rolling public game release, tagged `latest`. All three filenames remain stable. Both platforms must build and pass their respective automated tests from the same main-branch commit before replacing the three release assets. The release title/version is generated from the last Legacy archive entry. Do not publish separate old versions or long-lived Actions build downloads. Release staging artifacts are cleaned up after the pipeline finishes. Preserve the Legacy archive and Git commit history; do not add more transit sub-levels unless the creator supplies their design.
 
 The CIA is unsigned homebrew. Installing it requires a 3DS with custom firmware (for example Luma3DS) and an installer such as FBI. It will not install on a stock, unmodified console.
 
@@ -39,7 +43,7 @@ Required tools/libraries:
 - bannertool
 - makerom
 
-The GitHub Actions workflow at `.github/workflows/build.yml` installs build utilities, builds bannertool and makerom, then runs `make clean && make --jobs=2`.
+The GitHub Actions workflow at `.github/workflows/build.yml` installs build utilities, builds bannertool and makerom, then runs `make clean && make --jobs=2`. It also calls `.github/workflows/pc.yml` to build and smoke-test the Windows ZIP. A single publish job depends on both build jobs.
 
 ## Build locally
 
@@ -69,7 +73,8 @@ Do not replace the reproducible, bundled audio pipeline with network downloads d
 - `assets/icon.png`, `assets/banner.png` — HOME Menu artwork.
 - `packaging/zombiearcade.rsf` — CIA packaging metadata.
 - `Makefile` — local build rules.
-- `.github/workflows/build.yml` — CI build and release publishing.
+- `.github/workflows/build.yml` — combined 3DS/PC CI and release publishing.
+- `.github/workflows/pc.yml` — reusable Windows build and packaged smoke test.
 - `assets/AUDIO_SOURCES.md` — audio source and license notes.
 
 ## Controls
@@ -114,15 +119,15 @@ These are requested improvements, not claims that all are already implemented:
 3. Treat current code and build logs as authoritative. This guide may become stale.
 4. Make small, focused changes. Preserve existing controls, save compatibility, title ID, asset licenses, and working audio.
 5. For gameplay changes, reason about tile coordinates, entity radii, frame delta time, and all collision paths—not only the visible center point.
-6. Build with `make clean && make -j2` or trigger the GitHub Actions workflow. Do not say a build passed until the workflow/build output confirms it.
-7. After a successful build, verify both output files exist and link to the actual release assets.
+6. Build and test both platforms, preferably through the combined GitHub Actions workflow. Do not say a build passed until the workflow/build output confirms it.
+7. After a successful build, verify all three current release assets exist, confirm the rolling `latest` tag points at the built commit, and give users the direct release URLs above. Never link old Actions artifacts for game downloads.
 8. Clearly distinguish code committed, build completed, and behavior physically tested on a 3DS. Do not claim hardware verification without a user's test.
 9. Do not overwrite or remove user data, secrets, repository settings, or unrelated files.
 10. When introducing third-party assets, verify the license and document the source in `assets/AUDIO_SOURCES.md`.
 
 ## Reproducible CI
 
-The canonical CI workflow is `.github/workflows/build.yml`. Pushes to main/master and manual workflow dispatches run the build. Successful builds publish `zombiearcade.3dsx` and `zombiearcade.cia` to the GitHub release tag `latest`.
+The canonical CI workflow is `.github/workflows/build.yml`. Pushes to main and manual workflow dispatches run both builds. After both platforms pass, one publish job replaces `zombiearcade.3dsx`, `zombiearcade.cia` and `zombiearcade-windows.zip` in the single rolling release, updates the rolling tag, verifies the released assets, and cleans obsolete Actions package artifacts. The previous working release stays available while builds are running or if a build fails.
 
 ## Safety and honesty
 

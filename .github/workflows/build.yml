@@ -1,12 +1,17 @@
-name: Build 3DS game
+name: Build and publish latest Zombie Arcade
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# Never let an older run race a newer release or interrupt publication.
+concurrency:
+  group: zombiearcade-latest-release
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -62,21 +67,150 @@ jobs:
           test -s zombiearcade.3dsx
           test -s zombiearcade.cia
 
-      - name: Keep build downloads
+      - name: Stage tested 3DS downloads
         uses: actions/upload-artifact@v4
         with:
-          name: zombiearcade-homebrew-and-cia
+          name: release-staging-3ds
           path: |
             zombiearcade.3dsx
             zombiearcade.cia
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
-      - name: Publish downloads
+  windows:
+    uses: ./.github/workflows/pc.yml
+
+  publish:
+    name: Publish both platforms together
+    needs: [build, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check this run is still the current main commit
+        id: head
+        run: |
+          set -euo pipefail
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head_sha" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "A newer main commit exists. Leaving the last working release intact."
+          fi
+
+      - name: Retrieve verified 3DS packages
+        if: steps.head.outputs.current == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: release-staging-3ds
+          path: dist
+      - name: Retrieve verified Windows ZIP
+        if: steps.head.outputs.current == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: release-staging-windows
+          path: dist
+
+      - name: Verify release files and read the current game version
+        if: steps.head.outputs.current == 'true'
+        id: metadata
+        run: |
+          set -euo pipefail
+          test -s dist/zombiearcade.cia
+          test -s dist/zombiearcade.3dsx
+          test -s dist/zombiearcade-windows.zip
+          unzip -tq dist/zombiearcade-windows.zip
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          entries = json.loads(Path("assets/legacy_history.json").read_text())["entries"]
+          current = entries[-1]
+          version = f"{float(current['version']):.1f}"
+          title = f"Zombie Arcade v{version} — {current['title'].title()}"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print(f"title={title}", file=out)
+          Path("release-notes.md").write_text(
+              f"## {title}\n\n"
+              f"{current['desc']}\n\n"
+              "### Choose your platform\n"
+              "- **Nintendo 3DS (HOME Menu):** `zombiearcade.cia`\n"
+              "- **Nintendo 3DS (Homebrew Launcher):** `zombiearcade.3dsx`\n"
+              "- **Windows PC (64-bit):** `zombiearcade-windows.zip` — extract the entire ZIP and launch ZombieArcade.exe.\n\n"
+              "Both platforms are built and tested from the same source commit. "
+              "The stable download links are replaced with every successful update.\n\n"
+              f"Source commit: `{os.environ['GITHUB_SHA']}`\n",
+              encoding="utf-8")
+          PY
+
+      - name: Publish the single latest release
+        if: steps.head.outputs.current == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Zombie Arcade (latest build)
-          files: |
-            zombiearcade.3dsx
-            zombiearcade.cia
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.metadata.outputs.title }}
+          body_path: release-notes.md
+          make_latest: true
+          draft: false
+          prerelease: false
           overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/zombiearcade.cia
+            dist/zombiearcade.3dsx
+            dist/zombiearcade-windows.zip
 
+      - name: Verify public assets and point the latest tag to this build
+        if: steps.head.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/latest" > release.json
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          expected = {"zombiearcade.cia", "zombiearcade.3dsx", "zombiearcade-windows.zip"}
+          assets = {a["name"]: a for a in json.loads(Path("release.json").read_text())["assets"]}
+          assert set(assets) == expected, f"Unexpected public release assets: {list(assets)}"
+          for name in expected:
+              data = Path("dist", name).read_bytes()
+              asset = assets[name]
+              assert asset["state"] == "uploaded" and asset["size"] == len(data), name
+              if asset.get("digest"):
+                  assert asset["digest"] == "sha256:" + hashlib.sha256(data).hexdigest(), name
+          print("All three public assets match the tested build.")
+          PY
+          # A rolling tag must move with the binaries, including GitHub's
+          # automatically generated source ZIP/tarball.
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" \
+            -f sha="$GITHUB_SHA" -F force=true --silent
+
+  cleanup:
+    name: Remove obsolete build artifacts
+    needs: [build, windows, publish]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Remove old game packages from Actions
+        run: |
+          set -euo pipefail
+          # Snapshot the IDs before deleting so pagination cannot skip items.
+          # Only remove game-package artifacts; keep unrelated CI artifacts.
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name == "zombiearcade" or .name == "zombiearcade-homebrew-and-cia" or .name == "zombiearcade-windows" or .name == "release-staging-3ds" or .name == "release-staging-windows") | .id')
+          for id in $ids; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent
+          done
+          echo "Old game-package artifacts removed. The latest release is the public download location."
