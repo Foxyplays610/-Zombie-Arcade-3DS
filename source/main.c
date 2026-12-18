@@ -18,6 +18,7 @@
 #include "art32_texture.h"
 #include "yard_texture.h"
 #include "ground_zero_texture.h"
+#include "fusion_texture.h"
 #include "weapon_texture.h"
 
 #define TOP_W 400
@@ -339,14 +340,15 @@ static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
 static const char *LIGHT_GRADES[4]={"NORMAL","DAY","DUSK","NIGHT"};
 
-typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_COUNT } ZombieKind;
-static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","BRUTE"};
+typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_CONFLUX,Z_TITAN,Z_COUNT } ZombieKind;
+static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","CONFLUX","TITAN","BRUTE"};
 typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
 typedef struct {const char *name;int mag,maxReserve,damage,pellets;float cool,reload;} GunDef;
 static const GunDef GUNS[G_COUNT]={{"PISTOL",12,180,1,1,.18f,.70f},{"SHOTGUN",6,60,1,5,.65f,1.10f},{"SMG",24,240,1,1,.085f,.85f}};
 #define BAG_CAP 6
 typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int damage,hit[2]; } Bullet;
-typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; } Zombie;
+typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle; } Zombie;
+typedef struct {int a,b;float elapsed,flash;} FusionPool;
 typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
 
 typedef struct {
@@ -378,6 +380,10 @@ typedef struct {
     bool silencer, quietShoes;
     int damageUpgrade, medkits;
     int zombieKills[Z_COUNT+1];
+    FusionPool fusionPools[GZ_POOL_COUNT];
+    int fusionSeedPool,fusionTanksRemaining;
+    float fusionNotice;
+    bool fusionBossNotice;
     bool openedCrates[MAP_ROWS][MAP_COLS];
     u8 crateReward[MAP_ROWS][MAP_COLS];
 } Game;
@@ -530,6 +536,8 @@ static void searchContainer(void) {
 
 static void resetGame(void) {
     memset(&g, 0, sizeof g);
+    g.fusionSeedPool=-1;
+    for(int p=0;p<GZ_POOL_COUNT;p++)g.fusionPools[p].a=g.fusionPools[p].b=-1;
     g.state = ST_PLAY;
     g.level = selectedLevel;
     g.survival = survivalMode;
@@ -643,14 +651,18 @@ static bool findSpawnPoint(float *x,float *y){
         if(validSpawnTile(col,row)){*x=col*20+10;*y=row*20+10;return true;}
     return false;
 }
+static void endGame(void);
+#include "fusion_logic.h"
 static bool spawnZombie(void) {
     for(int i=0;i<MAX_ZOMBIES;i++){
         if(g.zombies[i].active)continue;
         float x,y;
-        if(!findSpawnPoint(&x,&y))return false;
+        bool seededTank=currentMap==2&&g.fusionTanksRemaining>0&&gzFindTankSpawn(&x,&y);
+        if(!seededTank&&!findSpawnPoint(&x,&y))return false;
         bool boss = (g.wave > 0 && g.wave % 5 == 0 && g.toSpawn == 1);
         ZombieKind kind = Z_NORMAL;
-        if (!boss) {int roll=rand()%100;
+        if(seededTank&&!boss){kind=Z_TANK;g.fusionTanksRemaining--;}
+        else if (!boss) {int roll=rand()%100;
             if(currentMap==2&&roll>=80)kind=Z_LEECH;
             else if(currentMap==2&&roll>=65&&g.wave>=2)kind=Z_HUSK;
             else if(currentMap==1&&roll>=85)kind=Z_ARMORED;
@@ -697,10 +709,10 @@ static void dropRareWeapon(float x, float y) {
 
 static void killZombie(Zombie *z, bool canDrop) {
     z->active = false;
-    if(z->boss)g.zombieKills[Z_COUNT]++;else if((unsigned)z->kind<Z_COUNT)g.zombieKills[z->kind]++;
+    if(z->kind==Z_TITAN)g.zombieKills[Z_TITAN]++;else if(z->boss)g.zombieKills[Z_COUNT]++;else if((unsigned)z->kind<Z_COUNT)g.zombieKills[z->kind]++;
     if(canDrop&&frand()<.18f){addAmmo(g.gun,g.gun==G_SHOTGUN?2:g.gun==G_SMG?9:5);}
     g.combo++;
-    g.score += (z->boss ? (1000 + g.wave * 100) : 100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1) * (g.survival ? 2 : 1);
+    g.score += (z->kind==Z_TITAN?(1800+g.wave*150):z->kind==Z_CONFLUX?250:z->boss?(1000+g.wave*100):100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1) * (g.survival ? 2 : 1);
     audioPlaySfx(SFX_KILL);
     if (z->boss && canDrop) { dropPickup(z->x, z->y); dropRareWeapon(z->x + 12, z->y); }
     else if (canDrop && frand() < 0.025f) dropRareWeapon(z->x, z->y);
@@ -834,7 +846,9 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         }
         for (int j = 0; j < MAX_ZOMBIES; j++) {
             Zombie *z = &g.zombies[j];
-            if (!z->active || dist2(b->x, b->y, z->x, z->y) > 9.0f * 9.0f) continue;
+            float hitRadius=z->kind==Z_TITAN?16.0f:z->kind==Z_CONFLUX?11.0f:9.0f;
+            if (!z->active || dist2(b->x,b->y,z->x,z->y)>hitRadius*hitRadius||
+                ((z->kind==Z_TITAN||z->kind==Z_CONFLUX)&&!lineOfSight(b->x,b->y,z->x,z->y))) continue;
             if (b->pierce) {
                 if (b->hit[0] == j || b->hit[1] == j) continue; // don't re-hit the same zombie
                 b->hit[1] = b->hit[0];
@@ -872,7 +886,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
 
         float soundRange=g.quietShoes?23.0f:48.0f;
         if(playerMoving&&dist2(z->x,z->y,g.px,g.py)<soundRange*soundRange){z->alerted=true;z->alertTimer=4.0f;}
-        float sightRange=z->kind==Z_SCREAMER?145.0f:z->kind==Z_LEECH?132.0f:112.0f;
+        float sightRange=z->kind==Z_TITAN?165.0f:z->kind==Z_SCREAMER?145.0f:z->kind==Z_LEECH?132.0f:112.0f;
         if(currentMap==0&&g.weatherClock>=102&&g.weatherClock<130)sightRange*=.76f;
         if(currentMap==1&&g.weatherClock>=84&&g.weatherClock<122)sightRange*=.88f;
         if(currentMap==1&&playerMoving&&!g.quietShoes){
@@ -891,6 +905,11 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 for(int k=0;k<MAX_ZOMBIES;k++)if(g.zombies[k].active&&dist2(z->x,z->y,g.zombies[k].x,g.zombies[k].y)<185*185){g.zombies[k].alerted=true;g.zombies[k].alertTimer=8;}
             }
         }
+        if(z->kind==Z_TITAN&&gzTitanStep(z,dt,chase)){
+            if(g.state!=ST_PLAY)return;
+            continue;
+        }
+        if(currentMap==2&&chase>0&&g.confuse<=0&&!z->alerted&&gzAttract(z,chase,dt))continue;
         if (g.confuse > 0 || !z->alerted) {
             z->wt -= dt;
             if (z->wt <= 0) { z->wa = frand() * 2.0f * PI_F; z->wt = 0.8f + frand() * 1.8f; }
@@ -914,6 +933,8 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 if(z->kind==Z_ARMORED)zombieSpeed*=.72f;
                 if(z->kind==Z_LEECH)zombieSpeed*=1.48f;
                 if(z->kind==Z_HUSK)zombieSpeed*=.68f;
+                if(z->kind==Z_CONFLUX)zombieSpeed*=.92f;
+                if(z->kind==Z_TITAN)zombieSpeed*=.90f;
                 float step=zombieSpeed*dt;
                 float desired=atan2f(cy,cx);
                 // Try direct movement first, then progressively wider steering angles.
@@ -973,6 +994,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         }
     }
 
+    if(currentMap==2&&!stopped&&g.timer[PU_FREEZE]<=0)gzUpdateFusions(dt);
     // pickups
     for (int i = 0; i < MAX_PICKUPS; i++) {
         Pickup *p = &g.pickups[i];
@@ -988,8 +1010,11 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             }
             switch (p->type) {
                 case PU_BOMB:
-                    for (int j = 0; j < MAX_ZOMBIES; j++)
-                        if (g.zombies[j].active) killZombie(&g.zombies[j], false);
+                    for (int j = 0; j < MAX_ZOMBIES; j++){
+                        Zombie *z=&g.zombies[j];if(!z->active)continue;
+                        if(z->kind==Z_TITAN){z->hp-=z->maxHp/3;z->armor=0;if(z->hp<=0)killZombie(z,false);}
+                        else killZombie(z,false);
+                    }
                     break;
                 case PU_SHIELD: g.shield = true; break;
                 case PU_LIFE:
@@ -1059,6 +1084,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             g.waveDelay -= dt;
             if (g.waveDelay <= 0) {
                 g.wave++;
+                if(currentMap==2&&g.wave==3){g.fusionTanksRemaining=2;g.fusionSeedPool=-1;}
                 g.toSpawn = 6 + g.wave * 3 + g.level * 2 + (g.survival ? 4 : 0);
                 // Stay on the selected map for the entire run, including boss waves.
                 addAmmo(G_PISTOL,36);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,12);if(g.owned[G_SMG])addAmmo(G_SMG,42);
@@ -1231,6 +1257,7 @@ static inline bool onScreen(float x,float y,float margin) {
            y>=g.camY-margin && y<=g.camY+TOP_H+margin;
 }
 #include "ground_zero_render.h"
+#include "fusion_render.h"
 static int artTile(int row,int col,char t) {
     unsigned hash=(unsigned)(row*73+col*151+row*col*11+currentMap*19);
     int house=((row>=14?2:0)+(col>=24?1:0))%3;
@@ -1347,6 +1374,7 @@ static int zombieArt(int kind,bool boss){
     case Z_RUNNER:return ART_RUNNER0;case Z_TANK:return ART_TANK0;case Z_SPITTER:return ART_SPITTER0;
     case Z_CRAWLER:return ART_CRAWLER;case Z_SCREAMER:return ART_SCREAMER;case Z_ARMORED:return ART_ARMORED;
     case Z_LEECH:return ART_RUNNER0;case Z_HUSK:return ART_TANK0;
+    case Z_CONFLUX:return ART_ARMORED;case Z_TITAN:return ART_BOSS0;
     default:return ART_NORMAL0;}
 }
 static void drawWorldLabels(void){
@@ -1611,6 +1639,7 @@ static void drawArena(void) {
             C2D_DrawRectSolid(p->x-4,p->y-8,0.35f,8,2,C2D_Color32(255,240,160,255));
         }
     }
+    if(currentMap==2)gzDrawFusionWorld();
     bool frozen = g.timer[PU_FREEZE] > 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
@@ -1622,7 +1651,7 @@ static void drawArena(void) {
         if (z->burn > 0) col = ((int)(z->burn * 10)) % 2 ? C2D_Color32(255, 140, 30, 255)
                                                          : C2D_Color32(200, 50, 20, 255);
         // 12x12 pixel sprite; silhouettes and palette distinguish each infected class.
-        float body=z->boss?1.65f:z->kind==Z_TANK?1.30f:z->kind==Z_RUNNER?.88f:z->kind==Z_ARMORED?1.12f:z->kind==Z_HUSK?1.3f:z->kind==Z_LEECH?.95f:1.0f;
+        float body=z->kind==Z_TITAN?1.92f:z->kind==Z_CONFLUX?1.22f:z->boss?1.65f:z->kind==Z_TANK?1.30f:z->kind==Z_RUNNER?.88f:z->kind==Z_ARMORED?1.12f:z->kind==Z_HUSK?1.3f:z->kind==Z_LEECH?.95f:1.0f;
         int palette = z->boss ? 1 : z->kind == Z_TANK ? 2 : z->kind == Z_SPITTER ? 3 : 0;
         fxActorShadow(z->x,z->y,body,.36f);
         if(z->burn>0){fxHeatShimmer(z->x,z->y);fxBloom(z->x,z->y,23*body,.43f,255,115,38,95);}
@@ -1636,7 +1665,8 @@ static void drawArena(void) {
             bool effect=frozen||stopped||g.confuse>0||z->burn>0;
             if(effect) C2D_PlainImageTint(&tint,col,0.40f);
             int frame=(frozen||stopped||base>=ART_CRAWLER)?0:artFrame(step);
-            if(gzArtReady&&!z->boss&&gzIsMutant(z->kind))gzDrawMutant(z->kind,z->x,z->y-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
+            if(fusionArtReady&&(z->kind==Z_CONFLUX||z->kind==Z_TITAN))fusionDraw(z->kind,z->x-25*body*.5f,z->y-25*body*.5f-2-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
+            else if(gzArtReady&&!z->boss&&gzIsMutant(z->kind))gzDrawMutant(z->kind,z->x,z->y-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
             else drawArtActor(base+frame,z->x,z->y-((frozen||stopped)?0:bob*0.5f),0.39f,25.0f*body,effect?&tint:NULL);
         } else {
         drawPixelSprite(z->x,z->y-1.0f*body-bob,0.39f,1.42f*body,ZOMBIE_PIXELS,12,palette);
@@ -1655,11 +1685,12 @@ static void drawArena(void) {
             float rr=(1-z->screamFx)*34+10;
             for(int k=0;k<12;k++){float a=k*PI_F/6.0f;C2D_DrawCircleSolid(z->x+cosf(a)*rr,z->y+sinf(a)*rr,.44f,1.5f,C2D_Color32(238,194,120,(int)(z->screamFx*180)));}
         }
-        if(z->armor>0)C2D_DrawRectSolid(z->x-6,z->y-16,.45f,z->armor*4,2,C2D_Color32(133,195,216,255));
+        if(z->kind==Z_TITAN)drawText("TITAN",z->x-16,z->y-32,.40f,C2D_Color32(226,226,149,255));
+        if(z->armor>0)C2D_DrawRectSolid(z->x-6,z->y-(z->kind==Z_TITAN?24:16),.45f,z->armor*4,2,C2D_Color32(133,195,216,255));
         if (!z->boss) {
             for (int hp = 0; hp < z->hp && hp < 8; hp++)
                 C2D_DrawRectSolid(z->x - 6 + hp * 2, z->y - 13, 0.45f, 1.5f, 2, C2D_Color32(255, 90, 80, 230));
-        } else {
+        } else if(z->kind!=Z_TITAN) {
             C2D_DrawRectSolid(z->x - 12, z->y - 20, 0.45f, 24, 3, C2D_Color32(35, 15, 15, 255));
             C2D_DrawRectSolid(z->x - 12, z->y - 20, 0.46f, 24.0f * z->hp / z->maxHp, 3, C2D_Color32(255, 65, 45, 255));
         }
@@ -1739,11 +1770,7 @@ static void drawArena(void) {
         C2D_DrawRectSolid(118,22,.73f,164*clampf(g.exposure/3,0,1),2,C2D_Color32(215,182,71,255));
         drawText("CONTAMINATION - MOVE!",127,10,.43f,C2D_Color32(248,209,97,255));
     }
-    for (int i = 0; i < MAX_ZOMBIES; i++) {
-        if (g.zombies[i].active && g.zombies[i].boss && fxActorVisible(g.zombies[i].x,g.zombies[i].y)) {
-            drawText("BRUTE BOSS", 155, 7, 0.55f, C2D_Color32(255, 90, 65, 255)); break;
-        }
-    }
+    gzDrawBossHud();
 }
 
 #include "story_screens.h"
@@ -1919,13 +1946,14 @@ static void drawInventory(void){
 static void drawIndex(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(129,150,152);char buf[32];
     for(int k=0;k<Z_COUNT+1;k++){
-        int x=6+(k%5)*62,y=73+(k/5)*60;hudPanel(x,y,58,56,g.zombieKills[k]>0);
+        int x=5+(k%6)*52,y=73+(k/6)*60;hudPanel(x,y,50,56,g.zombieKills[k]>0);
         if(g.zombieKills[k]>0){
-            if(gzArtReady&&(k==Z_LEECH||k==Z_HUSK))gzGradeDraw(0,k==Z_LEECH?14:15,x+17,y+2,.3f,28,NULL);
-            else hudArt(zombieArt(k==Z_COUNT?Z_NORMAL:k,k==Z_COUNT),x+17,y+2,28);
+            if(fusionArtReady&&(k==Z_CONFLUX||k==Z_TITAN))fusionGradeDraw(0,k==Z_TITAN?1:0,x+11,y+2,.3f,28,NULL);
+            else if(gzArtReady&&(k==Z_LEECH||k==Z_HUSK))gzGradeDraw(0,k==Z_LEECH?14:15,x+11,y+2,.3f,28,NULL);
+            else hudArt(zombieArt(k==Z_COUNT?Z_NORMAL:k,k==Z_COUNT||k==Z_TITAN),x+11,y+2,28);
             snprintf(buf,sizeof buf,"x%d",g.zombieKills[k]);drawText(buf,x+3,y+4,.34f,gold);
             drawText(Z_NAMES[k],x+3,y+35,.31f,white);
-        }else{drawText("?",x+20,y+4,.88f,muted);drawText("UNKNOWN",x+3,y+35,.30f,muted);}
+        }else{drawText("?",x+18,y+4,.88f,muted);drawText("UNKNOWN",x+3,y+35,.30f,muted);}
     }
 }
 static void drawStatusPanel(void){
@@ -2020,6 +2048,7 @@ int main(void) {
     artReady=initArt();
     yardArtReady=artReady&&initYardArt();
     gzArtReady=initGroundZeroArt();
+    fusionArtReady=initFusionArt();
     weaponArtReady=initWeaponArt();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *right = NULL; // allocated only when actual stereoscopic output is needed
@@ -2143,6 +2172,7 @@ int main(void) {
     if (weaponArtReady) C3D_TexDelete(&weaponTexture);
     if (yardArtReady) C3D_TexDelete(&yardTexture);
     if (gzArtReady) C3D_TexDelete(&gzTexture);
+    if (fusionArtReady) C3D_TexDelete(&fusionTexture);
     if (artReady) C3D_TexDelete(&artTexture);
     gfxSet3D(false);
     C3D_Fini();

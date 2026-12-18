@@ -9,6 +9,24 @@ static const GzLog gzLogs[GZ_LOG_COUNT]={
  {14,27,"04 / THE FERRYMAN",{"The last nurse wrote of a figure","standing beside the dying.","His name was Tung Tung.","He gathers the souls of those","worthy of entering heaven.",NULL}},
  {49,4,"05 / THE DIVINE ARCHIVE",{"This was never an accident.","Drake Berry, god of our universe,","grew bored of humanity.","He caused the reactor disaster","to make things interesting.","Tung Tung remembers every soul."}}
 };
+typedef struct {int c0,r0,c1,r1;} GzPoolRegion;
+#define GZ_POOL_COUNT 4
+static const GzPoolRegion gzPools[GZ_POOL_COUNT]={
+    {8,5,8,6},{14,10,15,11},{5,17,7,18},{46,17,48,18}
+};
+static int gzPoolAt(float x,float y){
+    int c=(int)floorf(x/TILE_SIZE),r=(int)floorf(y/TILE_SIZE);
+    if(c<0||c>=MAP_COLS||r<0||r>=MAP_ROWS||MAPS[2][r][c]!='n')return -1;
+    for(int p=0;p<GZ_POOL_COUNT;p++){
+        const GzPoolRegion *a=&gzPools[p];
+        if(c>=a->c0&&c<=a->c1&&r>=a->r0&&r<=a->r1)return p;
+    }
+    return -1;
+}
+static void gzPoolCenter(int p,float *x,float *y){
+    const GzPoolRegion *a=&gzPools[p];
+    *x=(a->c0+a->c1+1)*TILE_SIZE*.5f;*y=(a->r0+a->r1+1)*TILE_SIZE*.5f;
+}
 static void gzBuilding(int x0,int y0,int x1,int y1,char floor){
     mapRect(2,x0,y0,x1,y1,'#');
     mapRect(2,x0+1,y0+1,x1-1,y1-1,floor);
@@ -25,7 +43,7 @@ static void buildGroundZero(void){
     gzBuilding(2,2,21,14,'j');
     mapRect(2,9,14,12,14,'D');mapRect(2,21,7,21,10,'D');
     mapRect(2,8,4,15,11,'M');mapRect(2,10,6,13,9,'N');
-    mapRect(2,8,5,8,6,'n');mapRect(2,14,10,15,11,'n');
+
     mapRect(2,3,4,5,4,'H');mapRect(2,17,5,19,5,'H');
     mapRect(2,17,11,19,11,'L');MAPS[2][12][4]='C';MAPS[2][12][18]='C';
     // Northeast research and control building. Archive has one real locked
@@ -49,7 +67,9 @@ static void buildGroundZero(void){
     mapRect(2,37,30,39,31,'L');mapRect(2,48,30,49,31,'L');
     MAPS[2][28][37]='C';MAPS[2][31][44]='C';MAPS[2][27][51]='C';
     // Outdoor contamination pools, barriers and visible cover; all have bypass lanes.
-    mapRect(2,5,17,7,18,'n');mapRect(2,46,17,48,18,'n');
+    for(int p=0;p<GZ_POOL_COUNT;p++){
+        const GzPoolRegion *a=&gzPools[p];mapRect(2,a->c0,a->r0,a->c1,a->r1,'n');
+    }
     mapRect(2,22,5,22,9,'F');mapRect(2,33,5,33,9,'F');
     MAPS[2][19][12]='L';MAPS[2][17][40]='L';MAPS[2][22][25]='C';MAPS[2][22][30]='C';
     mapRect(2,16,17,19,18,'V'); // visible wreck, exact 4x2 footprint
