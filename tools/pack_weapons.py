@@ -7,10 +7,11 @@ import subprocess
 import zlib
 from pack_art32 import grade_pixel, chunk
 
-def make_png(source, dest):
+def make_png(source, dest, rgba=None):
     ihdr = source.read_bytes()[:24]
     assert ihdr[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", ihdr[16:24]) == (128,128), "weapons.png must be 128x128"
-    rgba = subprocess.check_output(["ffmpeg","-v","error","-i",str(source),"-frames:v","1","-f","rawvideo","-pix_fmt","rgba","-"])
+    if rgba is None:
+        rgba = subprocess.check_output(["ffmpeg","-v","error","-i",str(source),"-frames:v","1","-f","rawvideo","-pix_fmt","rgba","-"])
     assert len(rgba)==128*128*4
     rows = [bytearray(512*4) for _ in range(256)]
     for i in range(16):

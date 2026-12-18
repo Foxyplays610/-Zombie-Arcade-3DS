@@ -28,7 +28,7 @@ make('yard', pack_yard.make_png, 'yardTextureData')
 make('ground_zero', pack_ground_zero.build_png, 'groundZeroTextureData')
 make('fusion', pack_fusion.build_png, 'fusionTextureData')
 make('cathedral', pack_cathedral.build_png, 'cathedralTextureData')
-make('weapon', lambda p: pack_weapons.make_png(ROOT/'assets/weapons.png',p), 'weaponTextureData')
+make('weapon', lambda p: pack_weapons.make_png(ROOT/'assets/weapons.png',p,Image.open(ROOT/'assets/weapons.png').convert('RGBA').tobytes()), 'weaponTextureData')
 make('divine', lambda p: Image.open(ROOT/'assets/divine_atlas.png').save(p), 'divineTextureData')
 png=gen/'pixel_font.png'
 metrics=pack_pixel_font.build_png(png)
