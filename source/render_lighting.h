@@ -1,13 +1,13 @@
 /* Collision-aware flashlight plus moonlit ambient fog. No gameplay mutation.
  * Rays end on the first solid tile; only its front surface receives reflected
- * light. The same visibility test hides actors and eye glows behind obstacles. */
+ * light. Actor highlights remain occlusion-aware; bodies stay visible in ambient night. */
 #define BEAM_MAX_RAYS 57
 #define BEAM_HALF .72f
 #define BEAM_RANGE 158.0f
 #define NIGHT_SIGHT 185.0f
 typedef struct {
     int n;
-    float dx,dy,ray[BEAM_MAX_RAYS];
+    float dx,dy,ray[BEAM_MAX_RAYS],incident[BEAM_MAX_RAYS];
     int col[BEAM_MAX_RAYS],row[BEAM_MAX_RAYS];
     int face[BEAM_MAX_RAYS]; // 0 left, 1 right, 2 top, 3 bottom
     bool on;
@@ -50,6 +50,7 @@ static bool fxRayBlocked(float x0,float y0,float x1,float y1){
 static float fxSmooth(float lo,float hi,float v){
     float p=clampf((v-lo)/(hi-lo),0,1);return p*p*(3-2*p);
 }
+static float fxBeamRange(float d);
 static void fxPrepareBeam(void){
     beam.on=g.flashlight;beam.n=enhancedGraphics?57:33;
     if(!beam.on||fxNightAmount<=.001f)return;
@@ -85,6 +86,8 @@ static void fxPrepareBeam(void){
                 break;
             }
         }
+        const float reach=beam.ray[i];
+        beam.incident[i]=fmaxf(fxBeamRange(reach)*.94f,.18f*(1-fxSmooth(98,BEAM_RANGE,reach)));
     }
 }
 static float fxBeamEdge(float a){
@@ -99,7 +102,7 @@ static float fxRayLight(int i,float d,float range,int c,int r){
     if(beam.face[i]<0)return d<=reach?range:0;
     // Seamless illumination at the wall's first-hit surface, with a gradual
     // diffuse falloff into that tile. No bright rectangular edge decals.
-    float incident=fmaxf(fxBeamRange(reach)*.94f,.18f*(1-fxSmooth(98,BEAM_RANGE,reach)));
+    float incident=beam.incident[i];
     if(d<=reach){
         float bounce=incident*.18f*fxSmooth(fmaxf(0,reach-18),reach+.01f,d);
         return fminf(1,range+bounce);
@@ -148,28 +151,63 @@ static float fxNightZombieSight(float x,float y){
 static bool fxZombieVisible(float x,float y){
     return fxNightAmount<.97f||fxNightZombieSight(x,y)>.01f;
 }
-/* The entire night treatment uses one small, linearly filtered texture.
- * Four-pixel overscan lets both eyes share it at their own ground offset.
- * Cache it while the player, camera and collision geometry are unchanged. */
-#define FX_MASK_W 128
+/* Player-centred lighting rather than a camera-sized raytrace.
+ * A 384-world-pixel square contains the entire beam, including edge falloff.
+ * 64x64, bilinearly filtered, plus cheap ambient rects beyond that square.
+ * Polar samples are computed ONCE; no per-texel atan2/sqrt per frame. */
+#define FX_MASK_W 64
 #define FX_MASK_H 64
-#define FX_MASK_PAD 4
-#define FX_MASK_SCREEN_W (TOP_W+2*FX_MASK_PAD)
-#define FX_MASK_SCREEN_H (TOP_H+2*FX_MASK_PAD)
+#define FX_MASK_SPAN 384.f
+#define FX_MASK_HALF (FX_MASK_SPAN*.5f)
+#define FX_ANGLE_STEPS 4096
+#define FX_ANGLE_HALF (FX_ANGLE_STEPS/2)
+#define FX_ANGLE_EDGE 470
+typedef struct {short dx,dy; unsigned short angle; float dist,range,spill;} FxPolarSample;
+typedef struct {float blend,edge;unsigned char ray;} FxPolarAngle;
+static FxPolarSample fxPolar[FX_MASK_W*FX_MASK_H];
+static FxPolarAngle fxAngles[2][FX_ANGLE_EDGE*2+1];
+static u32 fxMaskLut[256];
+static int fxLutNight=-1;
+static bool fxLutHigh=false;
+static int fxAngleIndex(float a){
+    return ((int)roundf(a*(FX_ANGLE_STEPS/(2.f*PI_F))))&(FX_ANGLE_STEPS-1);
+}
+static int fxAngleDifference(int a,int b){
+    return ((a-b+FX_ANGLE_HALF)&(FX_ANGLE_STEPS-1))-FX_ANGLE_HALF;
+}
 static C3D_Tex fxMaskTex,fxSoftTex;
 static bool fxMaskReady=false,fxSoftReady=false;
 static Tex3DS_SubTexture fxMaskSub={.width=FX_MASK_W,.height=FX_MASK_H,.left=0,.right=1,.top=1,.bottom=0};
 static Tex3DS_SubTexture fxSoftSub={.width=32,.height=32,.left=0,.right=1,.top=1,.bottom=0};
-static struct {bool valid,high;unsigned revision;int night;float camX,camY;} maskKey;
+static struct {bool valid,high;unsigned revision;int night;} maskKey;
 /* PICA200 row-major 8x8 blocks, Morton order within blocks, native RGBA8. */
 static unsigned fxTexelIndex(unsigned x,unsigned y,unsigned w){
     unsigned block=((y>>3)*(w>>3)+(x>>3))*64;
     unsigned z=(x&1)|((y&1)<<1)|((x&2)<<1)|((y&2)<<2)|((x&4)<<2)|((y&4)<<3);
     return block+z;
 }
+static void fxInitPolar(void){
+    for(unsigned y=0;y<FX_MASK_H;y++)for(unsigned x=0;x<FX_MASK_W;x++){
+        FxPolarSample *p=&fxPolar[fxTexelIndex(x,y,FX_MASK_W)];
+        p->dx=(short)((x+.5f)*(FX_MASK_SPAN/FX_MASK_W)-FX_MASK_HALF);
+        p->dy=(short)((y+.5f)*(FX_MASK_SPAN/FX_MASK_H)-FX_MASK_HALF);
+        p->dist=sqrtf((float)p->dx*p->dx+(float)p->dy*p->dy);
+        p->angle=(unsigned short)fxAngleIndex(atan2f(p->dy,p->dx));
+        p->range=fxBeamRange(p->dist);
+        p->spill=p->dist<22?.76f*(1-fxSmooth(2,22,p->dist)):0;
+    }
+    for(int quality=0;quality<2;quality++)for(int a=-FX_ANGLE_EDGE;a<=FX_ANGLE_EDGE;a++){
+        FxPolarAngle *p=&fxAngles[quality][a+FX_ANGLE_EDGE];
+        float angle=a*(2.f*PI_F/FX_ANGLE_STEPS);
+        int n=quality?57:33;
+        float f=(angle+BEAM_HALF)*(n-1)/(2*BEAM_HALF);
+        int k=(int)clampf(f,0,n-2);p->ray=(unsigned char)k;
+        p->blend=clampf(f-k,0,1);p->edge=fxBeamEdge(angle);
+    }
+}
 static void fxInitLightMasks(void){
     fxMaskReady=C3D_TexInit(&fxMaskTex,FX_MASK_W,FX_MASK_H,GPU_RGBA8);
-    if(fxMaskReady){C3D_TexSetFilter(&fxMaskTex,GPU_LINEAR,GPU_LINEAR);C3D_TexSetWrap(&fxMaskTex,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);}
+    if(fxMaskReady){C3D_TexSetFilter(&fxMaskTex,GPU_LINEAR,GPU_LINEAR);C3D_TexSetWrap(&fxMaskTex,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);fxInitPolar();}
     fxSoftReady=C3D_TexInit(&fxSoftTex,32,32,GPU_RGBA8);
     if(fxSoftReady){
         u32 *dst=(u32 *)fxSoftTex.data;
@@ -254,6 +292,27 @@ static void fxDrawNightMesh(void){
     }
 }
 
+/* Same collision and wall-bounce rules as fxBeamLight, but the polar
+ * coordinates, radial falloff and per-angle ray interpolation are cached. */
+static float fxPolarLight(const FxPolarSample *p,int facing){
+    if(p->dist>BEAM_RANGE+22)return 0;
+    int a=fxAngleDifference(p->angle,facing);
+    float spill=p->spill;
+    float x=g.px+p->dx,y=g.py+p->dy;
+    if(spill>0&&fxRayBlocked(g.px,g.py,x,y))spill=0;
+    if(a < -FX_ANGLE_EDGE || a > FX_ANGLE_EDGE)return spill;
+    const FxPolarAngle *ang=&fxAngles[enhancedGraphics?1:0][a+FX_ANGLE_EDGE];
+    if(ang->edge<=0)return spill;
+    int k=ang->ray,c=-2,r=-2;
+    float d=p->dist,first=fminf(beam.ray[k],beam.ray[k+1]);
+    if(d>=first-1){c=(int)floorf(x/TILE_SIZE);r=(int)floorf(y/TILE_SIZE);}
+    float l0=fxRayLight(k,d,p->range,c,r),l1=fxRayLight(k+1,d,p->range,c,r);
+    float lit=ang->edge*(l0+(l1-l0)*ang->blend);
+    if(lit>0&&d>first+.5f&&
+       !((beam.col[k]==c&&beam.row[k]==r)||(beam.col[k+1]==c&&beam.row[k+1]==r))&&
+       fxRayBlocked(g.px,g.py,x,y))lit=0;
+    return fmaxf(spill,lit);
+}
 static void fxDrawNightMask(void){
     if(fxNightAmount<=.001f)return;
     if(!beam.on){
@@ -262,40 +321,40 @@ static void fxDrawNightMask(void){
     }
     if(!fxMaskReady){fxDrawNightMesh();return;}
     int night=(int)(clampf(fxNightAmount,0,1)*255+.5f);
-    if(!maskKey.valid||maskKey.revision!=beamRevision||maskKey.night!=night||
-       maskKey.camX!=g.camX||maskKey.camY!=g.camY||maskKey.high!=enhancedGraphics){
-        maskKey.valid=true;maskKey.revision=beamRevision;maskKey.night=night;
-        maskKey.camX=g.camX;maskKey.camY=g.camY;maskKey.high=enhancedGraphics;
-        const unsigned w=FX_MASK_W,h=FX_MASK_H;
+    if(fxLutNight!=night||fxLutHigh!=enhancedGraphics){
+        fxLutNight=night;fxLutHigh=enhancedGraphics;
+        for(int i=0;i<256;i++)fxMaskLut[i]=fxMaskColor(i/255.0f,night/255.0f,enhancedGraphics);
+    }
+    if(!maskKey.valid||maskKey.revision!=beamRevision||maskKey.night!=night||maskKey.high!=enhancedGraphics){
+        maskKey.valid=true;maskKey.revision=beamRevision;maskKey.night=night;maskKey.high=enhancedGraphics;
         u32 *dst=(u32 *)fxMaskTex.data;
-        u32 lut[256];
-        for(int i=0;i<256;i++)lut[i]=fxMaskColor(i/255.0f,night/255.0f,enhancedGraphics);
-        const float sx=(float)FX_MASK_SCREEN_W/w,sy=(float)FX_MASK_SCREEN_H/h;
-        const float px=g.px-g.camX+FX_MASK_PAD,py=g.py-g.camY+FX_MASK_PAD;
-        const float extent=BEAM_RANGE+22;
-        for(unsigned by=0;by<h;by+=8)for(unsigned bx=0;bx<w;bx+=8){
-            unsigned off=fxTexelIndex(bx,by,w);
-            // Skip entire blocks outside the cone's conservative bounds.
-            float cx=(bx+4)*sx-px,cy=(by+4)*sy-py;
-            float radius=4*(sx+sy);
-            float along=cx*beam.dx+cy*beam.dy,side=-cx*beam.dy+cy*beam.dx;
-            bool spill=fabsf(cx)<=22+radius&&fabsf(cy)<=22+radius;
-            if((fabsf(cx)>extent+radius||fabsf(cy)>extent+radius)||
-               (!spill&&(along+radius<=0||fabsf(side)-radius>(along+radius)*.89f))){
-                for(unsigned k=0;k<64;k++)dst[off+k]=lut[0];
-                continue;
+        int facing=fxAngleIndex(g.face);
+        // Sequential native-tiled writes; angular tests reject most of the
+        // square before invoking the collision-aware lighting calculation.
+        for(unsigned i=0;i<FX_MASK_W*FX_MASK_H;i++){
+            const FxPolarSample *p=&fxPolar[i];
+            int a=fxAngleDifference(p->angle,facing);
+            if(p->dist>BEAM_RANGE+22||(p->spill<=0&&(a < -FX_ANGLE_EDGE || a > FX_ANGLE_EDGE))){
+                dst[i]=fxMaskLut[0];continue;
             }
-            for(unsigned y=by;y<by+8;y++)for(unsigned x=bx;x<bx+8;x++){
-                float wx=g.camX+(x+.5f)*sx-FX_MASK_PAD,wy=g.camY+(y+.5f)*sy-FX_MASK_PAD;
-                float lit=fxBeamLight(wx,wy);
-                dst[fxTexelIndex(x,y,w)]=lut[(int)(clampf(lit,0,1)*255+.5f)];
-            }
+            float lit=fxPolarLight(p,facing);
+            dst[i]=fxMaskLut[(int)(clampf(lit,0,1)*255+.5f)];
         }
         C3D_TexFlush(&fxMaskTex);
     }
+    // Player-relative texture follows the camera and both stereo eyes without
+    // regenerating lighting. Cover only the four non-overlapping outside strips.
     const float groundShift=-1.25f*fxEye;
+    const float left=g.px-g.camX-FX_MASK_HALF+groundShift,top=g.py-g.camY-FX_MASK_HALF;
+    const float x0=clampf(left,0,TOP_W),x1=clampf(left+FX_MASK_SPAN,0,TOP_W);
+    const float y0=clampf(top,0,TOP_H),y1=clampf(top+FX_MASK_SPAN,0,TOP_H);
+    const u32 ambient=C2D_Color32(8,13,23,(int)(220*(night/255.0f)+.5f));
+    if(y0>0)C2D_DrawRectSolid(0,0,.69f,TOP_W,y0,ambient);
+    if(y1<TOP_H)C2D_DrawRectSolid(0,y1,.69f,TOP_W,TOP_H-y1,ambient);
+    if(x0>0&&y1>y0)C2D_DrawRectSolid(0,y0,.69f,x0,y1-y0,ambient);
+    if(x1<TOP_W&&y1>y0)C2D_DrawRectSolid(x1,y0,.69f,TOP_W-x1,y1-y0,ambient);
     C2D_Image im={.tex=&fxMaskTex,.subtex=&fxMaskSub};
-    C2D_DrawImageAt(im,-FX_MASK_PAD+groundShift,-FX_MASK_PAD,.69f,NULL,(float)FX_MASK_SCREEN_W/FX_MASK_W,(float)FX_MASK_SCREEN_H/FX_MASK_H);
+    C2D_DrawImageAt(im,left,top,.69f,NULL,FX_MASK_SPAN/FX_MASK_W,FX_MASK_SPAN/FX_MASK_H);
 }
 static void fxGroundShadows(int c0,int c1,int r0,int r1){
     if(!enhancedGraphics)return;
@@ -314,7 +373,8 @@ static void fxActorShadow(float x,float y,float body,float z){
         C2D_DrawRectSolid(x-8*body,y+7*body,z,16*body,3*body,C2D_Color32(10,14,13,135));return;
     }
     float size=body*(18+6*sunShadow);
-    fxRadial(x+sunShadow*3,y+8*body,size*.54f,5.5f*body,z,8,13,20,82);
+    // At full night the secondary penumbra is hidden by the darkness pass.
+    if(fxNightAmount<.85f)fxRadial(x+sunShadow*3,y+8*body,size*.54f,5.5f*body,z,8,13,20,82);
     fxRadial(x,y+8*body,8*body,3.2f*body,z+.0001f,4,8,12,150);
 }
 // Spatial hash: fixed irregular placements, no dependence on game RNG or a

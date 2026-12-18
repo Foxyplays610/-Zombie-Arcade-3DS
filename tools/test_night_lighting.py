@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Host regression for exact vs precomputed nighttime lighting, no 3DS SDK."""
+import pathlib,subprocess,tempfile
+root=pathlib.Path(__file__).resolve().parent.parent
+s=(root/"source/render_lighting.h").read_text()
+part=s[:s.index("static C3D_Tex fxMaskTex")]
+texel=s[s.index("static unsigned fxTexelIndex"):s.index("static void fxInitLightMasks")]
+polar=s[s.index("static float fxPolarLight"):s.index("static void fxDrawNightMask",s.index("static float fxPolarLight"))]
+stub="#include <math.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\n#include <assert.h>\n#include <time.h>\ntypedef uint32_t u32;\n#define PI_F 3.14159265f\n#define TILE_SIZE 20\n#define MAP_COLS 56\n#define MAP_ROWS 36\nstatic struct {float px,py,face;bool flashlight;} g;\nstatic bool enhancedGraphics=true,safeBarricaded=false,secretRoomOpen=false;\nstatic float fxNightAmount=1;\nstatic int currentMap=0;\nstatic int mapCols(void){return MAP_COLS;}\nstatic int mapRows(void){return MAP_ROWS;}\nstatic float clampf(float x,float lo,float hi){return x<lo?lo:x>hi?hi:x;}\nstatic bool mapTileBlocked(int c,int r){return c<1||c>=MAP_COLS-1||r<1||r>=MAP_ROWS-1||(c==24&&r>=9&&r<=22&&r!=15&&r!=16)||(r==13&&c>=25&&c<=36&&c!=29);}\n"
+body="static double benchmark(bool fast){\n    clock_t start=clock();volatile float sink=0;\n    for(int frame=0;frame<600;frame++){\n        g.px=430+(frame%80)*.3f;g.py=285+(frame%60)*.45f;g.face=(frame%128)*PI_F/64;fxPrepareBeam();int facing=fxAngleIndex(g.face);\n        for(int i=0;i<FX_MASK_W*FX_MASK_H;i++){\n            FxPolarSample *p=&fxPolar[i];sink+=fast?fxPolarLight(p,facing):fxBeamLight(g.px+p->dx,g.py+p->dy);\n        }\n    }\n    printf(\"checksum %.1f\\n\",(double)sink);return (double)(clock()-start)/CLOCKS_PER_SEC;\n}\nint main(){\n    fxInitPolar();g.flashlight=true;g.px=430;g.py=295;\n    double error=0;int samples=0,large=0;float max=0;\n    for(int mode=0;mode<2;mode++)for(int face=0;face<48;face++){\n        enhancedGraphics=mode;g.face=face*2.f*PI_F/48;fxPrepareBeam();\n        for(int i=0;i<FX_MASK_W*FX_MASK_H;i++){\n            FxPolarSample *p=&fxPolar[i];float ref=fxBeamLight(g.px+p->dx,g.py+p->dy),fast=fxPolarLight(p,fxAngleIndex(g.face));\n            assert(fast>=0&&fast<=1.001f);\n            float err=fabsf(ref-fast);error+=err; if(err>max)max=err;if(err>.15f)large++;samples++;\n        }\n    }\n    printf(\"Comparison: %d samples, mean absolute error %.6f; max %.5f, large deviations %d\\n\",samples,error/samples,max,large);\n    assert(error/samples<.005);\n    enhancedGraphics=true;double old=benchmark(false),now=benchmark(true);\n    printf(\"Host timing same-size sample loop %.4fs vs %.4fs (%.2fx faster).\\n\",old,now,old/now);\n    return 0;\n}"
+with tempfile.TemporaryDirectory() as tmp:
+    src=pathlib.Path(tmp)/"night_sample_test.c";exe=pathlib.Path(tmp)/"night_sample_test"
+    src.write_text(stub+part+texel+polar+body)
+    subprocess.run(["cc","-O2","-std=c11",str(src),"-lm","-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)

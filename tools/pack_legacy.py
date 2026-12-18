@@ -124,7 +124,7 @@ def preview(e,maps,art,special):
     grade=2 if era==46 else 3 if era>=53 else 0
     if idx==50:grade=0 if era==50 else grade
     if idx==57:grade=3
-    if idx==67:grade=2
+    if idx==67:grade=3 if era==70 else 2
     # Frame camera around thematic locations, varying each fixed preview.
     if cc<=20:ox=oy=0
     elif idx==67:ox,oy=18,5
@@ -162,7 +162,7 @@ def preview(e,maps,art,special):
     if era<44:early_actor(a,x,y,True,era)
     else:blit(a,art[29+(v%3)],x-4,y-4,9,9,grade,"PLAYER")
     if era>=51:rect(a,x+2,y,4,2,(161,170,175));p(a,x+6,y,(214,197,144))
-    if 53<=era<=56:
+    if 53<=era<=56 or era==70:
         # Reconstructed beam appearance; grades progress from hard to soft edge.
         angle=-math.pi/2+.35
         for yy in range(H):

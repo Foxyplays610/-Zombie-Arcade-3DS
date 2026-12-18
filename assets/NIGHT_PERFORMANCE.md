@@ -1,0 +1,6 @@
+# Night performance — v65.0
+The old night pass rebuilt a camera-sized 128×64 RGBA mask when movement changed the player or camera. It evaluated radial distance, angle and edge/incident falloff in the per-texel loop. The new player-centered 64×64 mask uses precomputed polar samples in native GPU tiled order, precomputed ray interpolation for both quality modes, cached incident falloff and a persistent color LUT. Four nonoverlapping ambient strips cover the screen outside the mask. The camera and stereo view do not invalidate the lighting texture. Exact tile-ray checks remain for near-source spill and corner leakage, and the texture remains bilinearly filtered.
+
+Nighttime contact shadows use one pass at high darkness, and enhanced mist and dust have fewer layers. Flashlight range, wall reflections, moonlight, eye glows, both graphics modes and game simulation remain intact. The mask is sampled every frame when the player's pose or geometry changes. No frame-rate guarantee is made before hardware testing.
+
+Host regression: `python3 tools/test_night_lighting.py`. It compares 393,216 samples in both modes and reports host timings for the same-size loop. Host timings are not 3DS frame-rate measurements.

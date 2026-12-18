@@ -1,5 +1,5 @@
 # Legacy — update archive
-Versions are retrospective: the original playable dot prototype is 0.0; the first arena update is 1.0. All distinct subsequent repository changes are numbered, including build fixes and maintenance entries. Original setup/upload duplicates are grouped with version 0.0. Hollow Cathedral is 62.0, Legacy is 63.0, and Cathedral Polish is 64.0.
+Versions are retrospective: the original playable dot prototype is 0.0; the first arena update is 1.0. All distinct subsequent repository changes are numbered, including build fixes and maintenance entries. Original setup/upload duplicates are grouped with version 0.0. Hollow Cathedral is 62.0, Legacy is 63.0, and Cathedral Polish is 64.0 and Night Performance is 65.0.
 
 The images in Legacy are labeled historical reconstructions, not screenshots captured from a 3DS. The preview renderer uses historical map grids extracted from the original C source, the original dot palette, historical 12-pixel character matrices, and the existing 32-pixel art and level tile generators.
 

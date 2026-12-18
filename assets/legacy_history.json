@@ -452,8 +452,15 @@
       "version": 64,
       "title": "CATHEDRAL POLISH",
       "desc": "Removed floating cathedral section labels and kept living infected visible during combat. Added a short, non-blinking impact effect.",
-      "commit": "POLISH",
+      "commit": "5259de74",
       "sourceIndex": 69
+    },
+    {
+      "version": 65,
+      "title": "NIGHT PERFORMANCE",
+      "desc": "Faster night lighting with cached flashlight samples, a smaller mask and lighter fog. Reflections and glowing eyes remain.",
+      "commit": "NIGHTFX",
+      "sourceIndex": 70
     }
   ],
   "maps": {

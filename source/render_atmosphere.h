@@ -100,7 +100,7 @@ static void fxAtmosphere(void){
     }
     // Floating dust and moisture are drawn before the night mask, and at full
     // night must pass the same collision-clipped beam test as actors.
-    for(int i=0;i<18;i++){
+    for(int i=0;i<(fxNightAmount>.85f?8:18);i++){
         float x=fmodf(i*89.7f+g.runTime*(5+i%4),TOP_W-2)+fxEye*1.3f;
         float y=fmodf(i*53.3f+g.runTime*(3+i%3),TOP_H-2);
         float lit=fxNightAmount>.01f?fxBeamLight(g.camX+x,g.camY+y):1;
@@ -154,11 +154,12 @@ static void fxDrawNightFog(void){
     C2D_DrawRectangle(0,0,.693f,TOP_W,TOP_H,C2D_Color32(42,55,77,0),
         C2D_Color32(42,55,77,base),C2D_Color32(42,55,77,base),C2D_Color32(42,55,77,base));
     if(enhancedGraphics){
-        for(int i=0;i<5;i++){
-            float x=fmodf(i*127.0f+g.runTime*(6+i%3),600)-100+fxEye*.55f;
+        // Three broad, soft layers preserve the mist without five large blends.
+        for(int i=0;i<3;i++){
+            float x=fmodf(i*173.0f+g.runTime*(6+i%3),600)-100+fxEye*.55f;
             float y=15+fmodf(i*61.0f,213)+sinf(g.runTime*.36f+i)*9;
             float lit=fxBeamLight(g.camX+x,g.camY+y);
-            fxRadial(x,y,121,36+(i%3)*12,.694f,71,93,119,(int)((21+lit*18)*fxNightAmount));
+            fxRadial(x,y,132,42+(i%3)*12,.694f,71,93,119,(int)((21+lit*18)*fxNightAmount));
         }
     }else{
         for(int i=0;i<3;i++){
