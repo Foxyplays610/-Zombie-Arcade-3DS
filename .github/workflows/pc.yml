@@ -61,13 +61,16 @@ jobs:
           $p = Start-Process -FilePath (Join-Path $stage "ZombieArcade.exe") -WorkingDirectory $stage -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 0) { throw "Packaged game smoke test failed (exit $($p.ExitCode))" }
           Write-Host "Standalone Windows ZIP passed with no MSYS2 runtime on PATH."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: zombiearcade-windows
-          path: zombiearcade-windows.zip
       - name: Publish Windows ZIP
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           files: zombiearcade-windows.zip
           overwrite_files: true
+      - name: Keep optional Windows build backup
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: zombiearcade-windows
+          path: zombiearcade-windows.zip
