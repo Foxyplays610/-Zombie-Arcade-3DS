@@ -1,7 +1,7 @@
 /* Collision-aware flashlight plus moonlit ambient fog. No gameplay mutation.
  * Rays end on the first solid tile; only its front surface receives reflected
  * light. The same visibility test hides actors and eye glows behind obstacles. */
-#define BEAM_MAX_RAYS 81
+#define BEAM_MAX_RAYS 57
 #define BEAM_HALF .72f
 #define BEAM_RANGE 158.0f
 #define NIGHT_SIGHT 185.0f
@@ -13,13 +13,53 @@ typedef struct {
     bool on;
 } FxBeam;
 static FxBeam beam;
+static unsigned beamRevision;
+static struct {
+    bool valid,door,archive;
+    int map,rays;
+    float x,y,face;
+} beamKey;
+/* Render-only exact tile traversal, avoiding dozens of 3-pixel segment
+ * samples for every light texel. Starts in the player's open tile. */
+static bool fxRayBlocked(float x0,float y0,float x1,float y1){
+    int c=(int)floorf(x0/TILE_SIZE),r=(int)floorf(y0/TILE_SIZE);
+    int ec=(int)floorf(x1/TILE_SIZE),er=(int)floorf(y1/TILE_SIZE);
+    if(mapTileBlocked(ec,er))return true;
+    if(c==ec&&r==er)return false;
+    float dx=x1-x0,dy=y1-y0;
+    int sx=dx>=0?1:-1,sy=dy>=0?1:-1;
+    float tx=fabsf(dx)>.00001f?((sx>0?(c+1)*TILE_SIZE:c*TILE_SIZE)-x0)/dx:1e9f;
+    float ty=fabsf(dy)>.00001f?((sy>0?(r+1)*TILE_SIZE:r*TILE_SIZE)-y0)/dy:1e9f;
+    float ix=fabsf(dx)>.00001f?TILE_SIZE/fabsf(dx):1e9f;
+    float iy=fabsf(dy)>.00001f?TILE_SIZE/fabsf(dy):1e9f;
+    // Only inspect each crossed cell once; the loop bounds cover the map.
+    for(int i=0;i<MAP_COLS+MAP_ROWS+4;i++){
+        if(c==ec&&r==er)return false;
+        // Stop crossing an axis once its destination cell is reached.
+        if(c==ec){r+=sy;ty+=iy;}
+        else if(r==er){c+=sx;tx+=ix;}
+        else if(fabsf(tx-ty)<.000001f){
+            if(mapTileBlocked(c+sx,r)||mapTileBlocked(c,r+sy))return true;
+            c+=sx;r+=sy;tx+=ix;ty+=iy;
+        }else if(tx<ty){c+=sx;tx+=ix;}
+        else{r+=sy;ty+=iy;}
+        if(mapTileBlocked(c,r))return true;
+    }
+    return true;
+}
 static float fxSmooth(float lo,float hi,float v){
     float p=clampf((v-lo)/(hi-lo),0,1);return p*p*(3-2*p);
 }
 static void fxPrepareBeam(void){
-    beam.on=g.flashlight;beam.n=enhancedGraphics?81:41;
-    beam.dx=cosf(g.face);beam.dy=sinf(g.face);
+    beam.on=g.flashlight;beam.n=enhancedGraphics?57:33;
     if(!beam.on||fxNightAmount<=.001f)return;
+    if(beamKey.valid&&beamKey.x==g.px&&beamKey.y==g.py&&beamKey.face==g.face&&
+       beamKey.map==currentMap&&beamKey.rays==beam.n&&beamKey.door==safeBarricaded&&
+       beamKey.archive==secretRoomOpen)return;
+    beamKey.valid=true;beamKey.x=g.px;beamKey.y=g.py;beamKey.face=g.face;
+    beamKey.map=currentMap;beamKey.rays=beam.n;beamKey.door=safeBarricaded;beamKey.archive=secretRoomOpen;
+    beamRevision++;
+    beam.dx=cosf(g.face);beam.dy=sinf(g.face);
     for(int i=0;i<beam.n;i++){
         float a=g.face-BEAM_HALF+2*BEAM_HALF*i/(beam.n-1);
         float dx=cosf(a),dy=sinf(a);
@@ -37,7 +77,7 @@ static void fxPrepareBeam(void){
             if(nx<ny){d=nx;nx+=ix;c+=sx;face=sx>0?0:1;}
             else {d=ny;ny+=iy;r+=sy;face=sy>0?2:3;}
             if(d>BEAM_RANGE)break;
-            if(mapBlocked((c+.5f)*TILE_SIZE,(r+.5f)*TILE_SIZE)){
+            if(mapTileBlocked(c,r)){
                 beam.ray[i]=fmaxf(0,d);
                 if(c>=0&&c<mapCols()&&r>=0&&r<mapRows()){
                     beam.col[i]=c;beam.row[i]=r;beam.face[i]=face;
@@ -76,7 +116,7 @@ static float fxBeamLight(float x,float y){
     if(d2>=22*22&&(along<=0||fabsf(side)>along*.89f))return 0;
     float d=sqrtf(d2);
     float spill=d<22?.76f*(1-fxSmooth(2,22,d)):0;
-    if(spill>0&&bulletHitsWall(g.px,g.py,x,y))spill=0;
+    if(spill>0&&fxRayBlocked(g.px,g.py,x,y))spill=0;
     if(along<=0||fabsf(side)>along*.89f)return spill;
     float a=atan2f(side,along);
     if(fabsf(a)>=BEAM_HALF)return spill;
@@ -93,49 +133,77 @@ static float fxBeamLight(float x,float y){
     // its brightness but never light a free floor THROUGH the intervening wall.
     if(lit>0&&d>first+.5f&&
        !((beam.col[k]==c&&beam.row[k]==r)||(beam.col[k+1]==c&&beam.row[k+1]==r))&&
-       bulletHitsWall(g.px,g.py,x,y))lit=0;
+       fxRayBlocked(g.px,g.py,x,y))lit=0;
     return fmaxf(spill,lit);
 }
 static bool fxActorVisible(float x,float y){
     // Loot and projectiles still require flashlight visibility at full night.
-    return fxNightAmount<.97f||(fxBeamLight(x,y)>.015f&&!bulletHitsWall(g.px,g.py,x,y));
+    return fxNightAmount<.97f||(fxBeamLight(x,y)>.015f&&!fxRayBlocked(g.px,g.py,x,y));
 }
 static float fxNightZombieSight(float x,float y){
     float dx=x-g.px,dy=y-g.py,d2=dx*dx+dy*dy;
-    if(d2>NIGHT_SIGHT*NIGHT_SIGHT||bulletHitsWall(g.px,g.py,x,y))return 0;
+    if(d2>NIGHT_SIGHT*NIGHT_SIGHT||fxRayBlocked(g.px,g.py,x,y))return 0;
     return 1-fxSmooth(103,NIGHT_SIGHT,sqrtf(d2));
 }
 static bool fxZombieVisible(float x,float y){
     return fxNightAmount<.97f||fxNightZombieSight(x,y)>.01f;
 }
-/* A GPU-linearly-filtered light texture takes the place of the old boxy
- * grid. Textures are allocated once, one for each eye and FX quality; draw
- * calls are queued until FrameEnd, so never overwrite one eye with the other.
- * Standard: 128x128. Enhanced: 256x128. Old mesh is an allocation fallback. */
-static C3D_Tex fxMaskTex[2][2];
-static bool fxMaskReady[2][2];
-static Tex3DS_SubTexture fxMaskSub[2]={
-    {.width=128,.height=128,.left=0,.right=1,.top=1,.bottom=0},
-    {.width=256,.height=128,.left=0,.right=1,.top=1,.bottom=0}
-};
-static void fxInitLightMasks(void){
-    for(int q=0;q<2;q++)for(int i=0;i<2;i++){
-        C3D_Tex *t=&fxMaskTex[q][i];
-        fxMaskReady[q][i]=C3D_TexInit(t,q?256:128,128,GPU_RGBA8);
-        if(fxMaskReady[q][i]){C3D_TexSetFilter(t,GPU_LINEAR,GPU_LINEAR);C3D_TexSetWrap(t,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);}
-    }
-}
-static void fxDeleteLightMasks(void){
-    for(int q=0;q<2;q++)for(int i=0;i<2;i++)if(fxMaskReady[q][i]){
-        C3D_TexDelete(&fxMaskTex[q][i]);fxMaskReady[q][i]=false;
-    }
-}
-/* PICA200 arranges texels in row-major 8x8 tiles, with Morton order within
- * each tile. The native RGBA8 word layout is 0xRRGGBBAA. */
+/* The entire night treatment uses one small, linearly filtered texture.
+ * Four-pixel overscan lets both eyes share it at their own ground offset.
+ * Cache it while the player, camera and collision geometry are unchanged. */
+#define FX_MASK_W 128
+#define FX_MASK_H 64
+#define FX_MASK_PAD 4
+#define FX_MASK_SCREEN_W (TOP_W+2*FX_MASK_PAD)
+#define FX_MASK_SCREEN_H (TOP_H+2*FX_MASK_PAD)
+static C3D_Tex fxMaskTex,fxSoftTex;
+static bool fxMaskReady=false,fxSoftReady=false;
+static Tex3DS_SubTexture fxMaskSub={.width=FX_MASK_W,.height=FX_MASK_H,.left=0,.right=1,.top=1,.bottom=0};
+static Tex3DS_SubTexture fxSoftSub={.width=32,.height=32,.left=0,.right=1,.top=1,.bottom=0};
+static struct {bool valid,high;unsigned revision;int night;float camX,camY;} maskKey;
+/* PICA200 row-major 8x8 blocks, Morton order within blocks, native RGBA8. */
 static unsigned fxTexelIndex(unsigned x,unsigned y,unsigned w){
     unsigned block=((y>>3)*(w>>3)+(x>>3))*64;
     unsigned z=(x&1)|((y&1)<<1)|((x&2)<<1)|((y&2)<<2)|((x&4)<<2)|((y&4)<<3);
     return block+z;
+}
+static void fxInitLightMasks(void){
+    fxMaskReady=C3D_TexInit(&fxMaskTex,FX_MASK_W,FX_MASK_H,GPU_RGBA8);
+    if(fxMaskReady){C3D_TexSetFilter(&fxMaskTex,GPU_LINEAR,GPU_LINEAR);C3D_TexSetWrap(&fxMaskTex,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);}
+    fxSoftReady=C3D_TexInit(&fxSoftTex,32,32,GPU_RGBA8);
+    if(fxSoftReady){
+        u32 *dst=(u32 *)fxSoftTex.data;
+        for(unsigned y=0;y<32;y++)for(unsigned x=0;x<32;x++){
+            float dx=(x+0.5f)/16-1,dy=(y+0.5f)/16-1;
+            float radius=sqrtf(dx*dx+dy*dy);
+            float alpha=1-fxSmooth(0,1,radius);
+            dst[fxTexelIndex(x,y,32)]=0xffffff00u|(u32)(alpha*255+.5f);
+        }
+        C3D_TexFlush(&fxSoftTex);
+        C3D_TexSetFilter(&fxSoftTex,GPU_LINEAR,GPU_LINEAR);C3D_TexSetWrap(&fxSoftTex,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);
+    }
+}
+static void fxDeleteLightMasks(void){
+    if(fxMaskReady){C3D_TexDelete(&fxMaskTex);fxMaskReady=false;}
+    if(fxSoftReady){C3D_TexDelete(&fxSoftTex);fxSoftReady=false;}
+}
+/* Glow, fog and contact shadows are one soft textured quad each instead of
+ * a twelve-triangle overlay. Vertex-gradient fallback if allocation fails. */
+static const float fxRing[8][2]={{1,0},{.707f,.707f},{0,1},{-.707f,.707f},{-1,0},{-.707f,-.707f},{0,-1},{.707f,-.707f}};
+static void fxRadial(float x,float y,float rx,float ry,float z,int r,int g0,int b,int a){
+    if(a<=0||rx<=0||ry<=0)return;
+    if(fxSoftReady){
+        C2D_Image im={.tex=&fxSoftTex,.subtex=&fxSoftSub};
+        C2D_ImageTint tint;C2D_PlainImageTint(&tint,C2D_Color32(r,g0,b,a),1.0f);
+        C2D_DrawImageAt(im,x-rx,y-ry,z,&tint,rx/16,ry/16);
+        return;
+    }
+    x+=fxPlane(z);
+    u32 center=C2D_Color32(r,g0,b,a),edge=C2D_Color32(r,g0,b,0);
+    for(int k=0;k<8;k++){
+        int n=(k+1)&7;
+        C2D_DrawTriangle(x,y,center,x+fxRing[k][0]*rx,y+fxRing[k][1]*ry,edge,x+fxRing[n][0]*rx,y+fxRing[n][1]*ry,edge,z);
+    }
 }
 static u32 fxMaskColor(float l,float night,bool high){
     // Combine moonlight occlusion with a very subtle warm optical tint.
@@ -156,7 +224,7 @@ static void fxDrawNightMesh(void){
         C2D_DrawRectSolid(0,0,.69f,TOP_W,TOP_H,C2D_Color32(8,13,23,base));
         return;
     }
-    int step=enhancedGraphics?8:16;
+    int step=16;
     int nx=TOP_W/step,ny=TOP_H/step;
     float groundShift=-1.25f*fxEye;
     for(int y=0;y<=ny;y++)for(int x=0;x<=nx;x++){
@@ -188,39 +256,46 @@ static void fxDrawNightMesh(void){
 
 static void fxDrawNightMask(void){
     if(fxNightAmount<=.001f)return;
-    if(!beam.on){ // no texture update needed in ambient moonlight
+    if(!beam.on){
         C2D_DrawRectSolid(0,0,.69f,TOP_W,TOP_H,C2D_Color32(8,13,23,(int)(220*fxNightAmount+.5f)));
         return;
     }
-    int q=enhancedGraphics?1:0,eye=fxEye<0?1:0;
-    if(!fxMaskReady[q][eye]){fxDrawNightMesh();return;}
-    C3D_Tex *t=&fxMaskTex[q][eye];
-    unsigned w=t->width,h=t->height;
-    u32 *dst=(u32 *)t->data;
-    u32 lut[256];
-    for(int i=0;i<256;i++)lut[i]=fxMaskColor(i/255.0f,fxNightAmount,enhancedGraphics);
-    float sx=(float)TOP_W/w,sy=(float)TOP_H/h;
-    float groundShift=-1.25f*fxEye;
-    // Iterate in aligned GPU tile order. Most tiles are entirely outside the
-    // flashlight, so their 64 pixels need only one repeated ambient color.
-    float px=g.px-g.camX+groundShift,py=g.py-g.camY;
-    const float extent=BEAM_RANGE+22;
-    for(unsigned by=0;by<h;by+=8)for(unsigned bx=0;bx<w;bx+=8){
-        unsigned off=fxTexelIndex(bx,by,w);
-        if((bx+8)*sx<px-extent||bx*sx>px+extent||
-           (by+8)*sy<py-extent||by*sy>py+extent){
-            for(unsigned k=0;k<64;k++)dst[off+k]=lut[0];
-            continue;
+    if(!fxMaskReady){fxDrawNightMesh();return;}
+    int night=(int)(clampf(fxNightAmount,0,1)*255+.5f);
+    if(!maskKey.valid||maskKey.revision!=beamRevision||maskKey.night!=night||
+       maskKey.camX!=g.camX||maskKey.camY!=g.camY||maskKey.high!=enhancedGraphics){
+        maskKey.valid=true;maskKey.revision=beamRevision;maskKey.night=night;
+        maskKey.camX=g.camX;maskKey.camY=g.camY;maskKey.high=enhancedGraphics;
+        const unsigned w=FX_MASK_W,h=FX_MASK_H;
+        u32 *dst=(u32 *)fxMaskTex.data;
+        u32 lut[256];
+        for(int i=0;i<256;i++)lut[i]=fxMaskColor(i/255.0f,night/255.0f,enhancedGraphics);
+        const float sx=(float)FX_MASK_SCREEN_W/w,sy=(float)FX_MASK_SCREEN_H/h;
+        const float px=g.px-g.camX+FX_MASK_PAD,py=g.py-g.camY+FX_MASK_PAD;
+        const float extent=BEAM_RANGE+22;
+        for(unsigned by=0;by<h;by+=8)for(unsigned bx=0;bx<w;bx+=8){
+            unsigned off=fxTexelIndex(bx,by,w);
+            // Skip entire blocks outside the cone's conservative bounds.
+            float cx=(bx+4)*sx-px,cy=(by+4)*sy-py;
+            float radius=4*(sx+sy);
+            float along=cx*beam.dx+cy*beam.dy,side=-cx*beam.dy+cy*beam.dx;
+            bool spill=fabsf(cx)<=22+radius&&fabsf(cy)<=22+radius;
+            if((fabsf(cx)>extent+radius||fabsf(cy)>extent+radius)||
+               (!spill&&(along+radius<=0||fabsf(side)-radius>(along+radius)*.89f))){
+                for(unsigned k=0;k<64;k++)dst[off+k]=lut[0];
+                continue;
+            }
+            for(unsigned y=by;y<by+8;y++)for(unsigned x=bx;x<bx+8;x++){
+                float wx=g.camX+(x+.5f)*sx-FX_MASK_PAD,wy=g.camY+(y+.5f)*sy-FX_MASK_PAD;
+                float lit=fxBeamLight(wx,wy);
+                dst[fxTexelIndex(x,y,w)]=lut[(int)(clampf(lit,0,1)*255+.5f)];
+            }
         }
-        for(unsigned y=by;y<by+8;y++)for(unsigned x=bx;x<bx+8;x++){
-            float wx=g.camX+(x+.5f)*sx-groundShift,wy=g.camY+(y+.5f)*sy;
-            float lit=fxBeamLight(wx,wy);
-            dst[fxTexelIndex(x,y,w)]=lut[(int)(clampf(lit,0,1)*255+.5f)];
-        }
+        C3D_TexFlush(&fxMaskTex);
     }
-    C3D_TexFlush(t); // CPU writes must be visible to the GPU before sampling
-    C2D_Image im={.tex=t,.subtex=&fxMaskSub[q]};
-    C2D_DrawImageAt(im,0,0,.69f,NULL,(float)TOP_W/w,(float)TOP_H/h);
+    const float groundShift=-1.25f*fxEye;
+    C2D_Image im={.tex=&fxMaskTex,.subtex=&fxMaskSub};
+    C2D_DrawImageAt(im,-FX_MASK_PAD+groundShift,-FX_MASK_PAD,.69f,NULL,(float)FX_MASK_SCREEN_W/FX_MASK_W,(float)FX_MASK_SCREEN_H/FX_MASK_H);
 }
 static void fxGroundShadows(int c0,int c1,int r0,int r1){
     if(!enhancedGraphics)return;
@@ -239,9 +314,8 @@ static void fxActorShadow(float x,float y,float body,float z){
         C2D_DrawRectSolid(x-8*body,y+7*body,z,16*body,3*body,C2D_Color32(10,14,13,135));return;
     }
     float size=body*(18+6*sunShadow);
-    C2D_DrawEllipseSolid(x-size*.5f+sunShadow*3,y+4*body,z,size,9*body,C2D_Color32(8,13,20,48));
-    C2D_DrawEllipseSolid(x-8*body,y+5*body,z+.0001f,16*body,6*body,C2D_Color32(6,10,15,100));
-    C2D_DrawEllipseSolid(x-6*body,y+6*body,z+.0002f,12*body,3*body,C2D_Color32(4,8,12,120));
+    fxRadial(x+sunShadow*3,y+8*body,size*.54f,5.5f*body,z,8,13,20,82);
+    fxRadial(x,y+8*body,8*body,3.2f*body,z+.0001f,4,8,12,150);
 }
 // Spatial hash: fixed irregular placements, no dependence on game RNG or a
 // modular row/column pattern (which previously lined puddles up diagonally).

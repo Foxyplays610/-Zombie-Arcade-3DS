@@ -177,11 +177,13 @@ static bool soundEnabled=true;
 static bool secretRoomOpen=false;
 static bool survivalMode=false;
 static const char *LEVEL_NAMES[3]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO"};
-static bool mapBlocked(float x, float y) {
-    int col = (int)floorf(x / TILE_SIZE), row = (int)floorf(y / TILE_SIZE);
+static bool mapTileBlocked(int col,int row) {
     if (col < 0 || col >= mapCols() || row < 0 || row >= mapRows()) return true;
     char tile = MAPS[currentMap][row][col];
     return tile=='#'||tile=='W'||tile=='C'||tile=='B'||tile=='S'||tile=='P'||tile=='T'||tile=='F'||tile=='V'||tile=='U'||tile=='J'||tile=='K'||tile=='H'||tile=='L'||tile=='N'||tile=='O'||(tile=='E'&&safeBarricaded)||(tile=='A'&&!secretRoomOpen);
+}
+static bool mapBlocked(float x,float y){
+    return mapTileBlocked((int)floorf(x/TILE_SIZE),(int)floorf(y/TILE_SIZE));
 }
 
 // All moving bodies use the same tile geometry. No decorative/secret-room
@@ -1217,12 +1219,12 @@ static inline void artDraw(int id,float x,float y,float z,float w,float h,const 
     artGradeDraw(lightB,id,x,y,z+0.0002f,w,h,&transition);
 }
 static void environmentGlow(float x,float y,float w,float h) {
-    if(lightGlow<0.01f) return;
+    if(lightGlow<0.01f||x+w<g.camX-4||x>g.camX+TOP_W+4||y+h<g.camY-4||y>g.camY+TOP_H+4) return;
     fxLightSourceBloom(x+w*.5f,y+h*.5f,w);
     C2D_ImageTint tint;
     C2D_AlphaImageTint(&tint,lightGlow);
     artDraw(ART_GLOW,x,y,0.16f,w,h,&tint);
-    if(enhancedGraphics&&lightGlow>.3f){C2D_AlphaImageTint(&tint,lightGlow*.34f);artDraw(ART_GLOW,x+w*.25f,y+h*.25f,.162f,w*.5f,h*.5f,&tint);}
+    // The balanced bloom already adds a soft centre; omit the redundant glow layer.
 }
 static inline bool onScreen(float x,float y,float margin) {
     return x>=g.camX-margin && x<=g.camX+TOP_W+margin &&
@@ -1797,7 +1799,7 @@ static void terminalBg(void){
 static void drawMenus(void){
     u32 white=hudCol(234,231,211),gold=hudCol(245,196,111),muted=hudCol(156,177,177);
     char lightOption[32];snprintf(lightOption,sizeof(lightOption),"LIGHTING: %s",LIGHT_MODES[lightingMode]);
-    const char *fxOption=enhancedGraphics?"FX: ENHANCED":"FX: STANDARD";
+    const char *fxOption=enhancedGraphics?"FX: BALANCED":"FX: STANDARD";
     const char *stereoOption=stereoEnabled?"3D: SLIDER":"3D: OFF";
     hudPanel(5,7,310,225,false);
     if(g.state==ST_TITLE){
@@ -1956,6 +1958,7 @@ static void drawStatusPanel(void){
         }
     }
 }
+static int measuredFps=0;
 static void drawBottom(void){
     if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
     terminalBg();
@@ -1965,6 +1968,7 @@ static void drawBottom(void){
     drawText(districtName(),10,8,.45f,gold);
     snprintf(buf,sizeof buf,"WAVE %d",g.wave);drawText(buf,241,8,.45f,white);
     snprintf(buf,sizeof buf,"SCORE %d  BEST %d",g.score,save.entries[0].score);drawText(buf,10,21,.39f,white);
+    if(measuredFps>0){snprintf(buf,sizeof buf,"%d FPS",measuredFps);drawText(buf,263,21,.36f,muted);}
     hudPanel(5,38,116,31,false);drawText("LIFE",10,41,.37f,white);
     for(int i=0;i<5;i++){u32 c=i<g.lives?hudCol(213,83,76):hudCol(65,58,63);hudRect(10+21*i,55,18,9,c);if(i<g.lives)C2D_DrawRectSolid(11+21*i,56,.23f,16,2,hudCol(244,135,111));}
     hudPanel(125,38,107,31,g.reloadT>0);
@@ -2035,6 +2039,7 @@ int main(void) {
     resetGame();
     g.state = ST_TITLE;
 
+    u64 fpsStart=osGetTime();unsigned fpsFrames=0;
     while (aptMainLoop()) {
         hidScanInput();
         u32 down = hidKeysDown(), held = hidKeysHeld();
@@ -2124,6 +2129,9 @@ int main(void) {
         C2D_SceneBegin(bot);
         drawBottom();
         C3D_FrameEnd(0);
+        fpsFrames++;
+        u64 now=osGetTime(),elapsed=now-fpsStart;
+        if(elapsed>=1000){measuredFps=(int)((1000ull*fpsFrames+elapsed/2)/elapsed);fpsFrames=0;fpsStart=now;}
     }
 
     audioFini();

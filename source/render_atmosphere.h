@@ -2,28 +2,14 @@
  * interpolated gradients, not a desktop fragment shader. No render targets,
  * texture uploads, random state, or gameplay changes. The night mask is last. */
 static unsigned fxBloomCount,fxEnvBloomCount;
-static const float fxRing[12][2]={
-    {1,0},{.866f,.5f},{.5f,.866f},{0,1},{-.5f,.866f},{-.866f,.5f},
-    {-1,0},{-.866f,-.5f},{-.5f,-.866f},{0,-1},{.5f,-.866f},{.866f,-.5f}
-};
-static void fxRadial(float x,float y,float rx,float ry,float z,int r,int g0,int b,int a){
-    if(a<=0)return;
-    x+=fxPlane(z);
-    u32 center=C2D_Color32(r,g0,b,a),edge=C2D_Color32(r,g0,b,0);
-    for(int k=0;k<12;k++){
-        int n=(k+1)%12;
-        C2D_DrawTriangle(x,y,center,x+fxRing[k][0]*rx,y+fxRing[k][1]*ry,edge,
-            x+fxRing[n][0]*rx,y+fxRing[n][1]*ry,edge,z);
-    }
-}
 static void fxBloom(float x,float y,float radius,float z,int r,int green,int b,int a){
-    if(!enhancedGraphics||fxBloomCount>=18||a<=0)return;
+    if(!enhancedGraphics||fxBloomCount>=12||a<=0)return;
     if(x<g.camX-radius||x>g.camX+TOP_W+radius||y<g.camY-radius||y>g.camY+TOP_H+radius)return;
     fxBloomCount++;
     fxRadial(x,y,radius,radius*.83f,z,r,green,b,a);
 }
 static void fxLightSourceBloom(float x,float y,float size){
-    if(!enhancedGraphics||lightGlow<.10f||fxEnvBloomCount>=9)return;
+    if(!enhancedGraphics||lightGlow<.10f||fxEnvBloomCount>=6)return;
     unsigned before=fxBloomCount;
     float pulse=.92f+.08f*sinf(g.runTime*2.5f+x*.09f+y*.05f);
     fxBloom(x,y,size*.71f,.205f,255,183,91,(int)(110*lightGlow*pulse));
@@ -48,7 +34,7 @@ static void fxProjectileTrail(const Bullet *b){
         if(fxNightAmount>.97f&&fxBeamLight(x,y)<.035f)break;
         len=d;
     }
-    while(len>=2&&bulletHitsWall(b->x,b->y,b->x-dx*len,b->y-dy*len))len-=2;
+    while(len>=2&&fxRayBlocked(b->x,b->y,b->x-dx*len,b->y-dy*len))len-=2;
     if(len<2)return;
     int r=b->hostile?100:255, green=b->hostile?245:b->fire?126:218, bl=b->hostile?98:60;
     float tx=b->x-dx*len,ty=b->y-dy*len;
@@ -114,7 +100,7 @@ static void fxAtmosphere(void){
     }
     // Floating dust and moisture are drawn before the night mask, and at full
     // night must pass the same collision-clipped beam test as actors.
-    for(int i=0;i<28;i++){
+    for(int i=0;i<18;i++){
         float x=fmodf(i*89.7f+g.runTime*(5+i%4),TOP_W-2)+fxEye*1.3f;
         float y=fmodf(i*53.3f+g.runTime*(3+i%3),TOP_H-2);
         float lit=fxNightAmount>.01f?fxBeamLight(g.camX+x,g.camY+y):1;
