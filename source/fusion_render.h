@@ -98,7 +98,7 @@ static void gzDrawBossHud(void){
     }
     if(!target)return;
     const bool titan=target->kind==Z_TITAN;
-    const char *name=titan?"REACTOR TITAN":"BRUTE";
+    const char *name=target->cultRank==5?"HIGH PRIEST":titan?"REACTOR TITAN":"BRUTE";
     const char *move=target->special==TITAN_PULSE_WARN?"PULSE":target->special==TITAN_DASH_WARN?"CHARGE":target->special==TITAN_DASH?"SURGE":NULL;
     float fraction=clampf((float)target->hp/fmaxf(1,target->maxHp),0,1);
     // Distinct industrial bar with containment-stripe terminals, segmented

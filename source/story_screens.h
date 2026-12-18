@@ -53,13 +53,13 @@ static void drawDeathScreen(void){
     deathLine("WITH TUNG TUNG",128,4.0f,reveal);
 }
 static void drawLoreRecord(int i,const char *footer){
-    if(i<0||i>=GZ_LOG_COUNT)return;
-    const GzLog *log=&gzLogs[i];
+    if(i<0||i>=LORE_LOG_COUNT)return;
+    const GzLog *log=loreLog(i);
     C2D_DrawRectSolid(0,0,.1f,TOP_W,TOP_H,C2D_Color32(9,18,20,255));
     C2D_DrawRectSolid(12,14,.15f,376,212,C2D_Color32(22,38,39,255));
     C2D_DrawRectSolid(14,16,.16f,372,26,C2D_Color32(47,67,62,255));
     C2D_DrawRectSolid(14,42,.17f,372,2,C2D_Color32(164,175,105,255));
-    drawText("GROUND ZERO / RECOVERED RECORD",23,21,pixelFontReady?.60f:.53f,C2D_Color32(205,217,168,255));
+    drawText(i>=GZ_LOG_COUNT?"CATHEDRAL / RECOVERED RECORD":"GROUND ZERO / RECOVERED RECORD",23,21,pixelFontReady?.60f:.53f,C2D_Color32(205,217,168,255));
     drawText(log->title,27,54,.60f,C2D_Color32(238,199,113,255));
     if(pixelFontReady){
         // Reflow the original notes at crisp 2x pixel size, without losing
@@ -91,13 +91,14 @@ static void drawStoryBottom(void){
     }
     C2D_DrawRectSolid(10,12,.2f,300,215,C2D_Color32(17,31,34,255));
     drawText("FIELD TERMINAL",24,22,.75f,C2D_Color32(201,220,194,255));
-    int read=archivedLogCount();
+    int start=g.loreSelected>=GZ_LOG_COUNT?GZ_LOG_COUNT:0;
+    int read=archivedLevelCount(start?3:2);
     char status[32];snprintf(status,sizeof status,"RECOVERED %d / %d",read,GZ_LOG_COUNT);
     drawText(status,25,58,.6f,C2D_Color32(237,196,110,255));
-    for(int i=0;i<GZ_LOG_COUNT;i++){
-        bool found=archivedLog(i);
+    for(int i=0;i<5;i++){
+        bool found=archivedLog(start+i);
         C2D_DrawRectSolid(25,88+i*21,.25f,12,12,found?C2D_Color32(115,191,143,255):C2D_Color32(58,74,71,255));
-        drawText(found?gzLogs[i].title:"UNRECOVERED RECORD",43,86+i*21,pixelFontReady?.60f:.41f,C2D_Color32(190,209,182,255));
+        drawText(found?loreLog(start+i)->title:"UNRECOVERED RECORD",43,86+i*21,pixelFontReady?.60f:.41f,C2D_Color32(190,209,182,255));
     }
     drawText("A / B / START: CLOSE",25,206,.44f,C2D_Color32(236,193,109,255));
 }
