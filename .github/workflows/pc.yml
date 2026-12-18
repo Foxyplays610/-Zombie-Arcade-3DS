@@ -28,8 +28,9 @@ jobs:
       - name: Build and smoke test Windows port
         run: |
           make -f pc/Makefile EXE=pc/dist/ZombieArcade.exe SDL_LIBS="-L/ucrt64/lib -lSDL2"
-          make -f pc/Makefile smoke EXE=pc/dist/ZombieArcade.exe
-          cp /ucrt64/bin/SDL2.dll pc/dist/
+          # SDL2 is supplied by sdl2-compat on MSYS2; SDL3 is loaded at runtime
+          # rather than imported by name, so objdump alone misses it.
+          cp /ucrt64/bin/SDL2.dll /ucrt64/bin/SDL3.dll pc/dist/
           # Bundle MinGW dependencies recursively, leaving Windows system DLLs alone.
           for pass in 1 2 3; do
             for name in $(objdump -p pc/dist/*.exe pc/dist/*.dll | awk '/DLL Name:/ {print $3}' | sort -u); do
@@ -39,7 +40,27 @@ jobs:
           license=$(find /ucrt64/share/licenses -ipath '*sdl2*' -iname '*license*' -type f | head -1)
           test -n "$license"
           cp "$license" pc/dist/SDL2-LICENSE.txt
+          license3=$(find /ucrt64/share/licenses -ipath '*sdl3*' -iname '*license*' -type f | head -1)
+          test -n "$license3"
+          cp "$license3" pc/dist/SDL3-LICENSE.txt
           cd pc/dist && zip -qr ../../zombiearcade-windows.zip .
+      - name: Smoke test extracted ZIP without build-tool runtime
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "zombiearcade-clean-test"
+          Expand-Archive -Path "zombiearcade-windows.zip" -DestinationPath $stage -Force
+          foreach ($file in @("ZombieArcade.exe","SDL2.dll","SDL3.dll","assets/art32.rgba")) {
+            if (!(Test-Path (Join-Path $stage $file))) { throw "ZIP missing $file" }
+          }
+          # A normal player has no MSYS2 toolchain in PATH. Test the final ZIP,
+          # not the build directory, with only the standard Windows paths.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:SDL_VIDEODRIVER = "dummy"
+          $env:SDL_AUDIODRIVER = "dummy"
+          $env:ZA_PC_SMOKE = "1"
+          $p = Start-Process -FilePath (Join-Path $stage "ZombieArcade.exe") -WorkingDirectory $stage -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "Packaged game smoke test failed (exit $($p.ExitCode))" }
+          Write-Host "Standalone Windows ZIP passed with no MSYS2 runtime on PATH."
       - uses: actions/upload-artifact@v4
         with:
           name: zombiearcade-windows
