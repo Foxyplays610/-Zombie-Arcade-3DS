@@ -92,8 +92,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 
       - name: Check this run is still the current main commit
         id: head
@@ -120,7 +118,7 @@ jobs:
           name: release-staging-windows
           path: dist
 
-      - name: Verify release files and read the current game version
+      - name: Verify release files and stamp their version
         if: steps.head.outputs.current == 'true'
         id: metadata
         run: |
@@ -129,27 +127,7 @@ jobs:
           test -s dist/zombiearcade.3dsx
           test -s dist/zombiearcade-windows.zip
           unzip -tq dist/zombiearcade-windows.zip
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          entries = json.loads(Path("assets/legacy_history.json").read_text())["entries"]
-          current = entries[-1]
-          version = f"{float(current['version']):.1f}"
-          title = f"Zombie Arcade v{version} — {current['title'].title()}"
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              print(f"title={title}", file=out)
-          Path("release-notes.md").write_text(
-              f"## {title}\n\n"
-              f"{current['desc']}\n\n"
-              "### Choose your platform\n"
-              "- **Nintendo 3DS (HOME Menu):** `zombiearcade.cia`\n"
-              "- **Nintendo 3DS (Homebrew Launcher):** `zombiearcade.3dsx`\n"
-              "- **Windows PC (64-bit):** `zombiearcade-windows.zip` — extract the entire ZIP and launch ZombieArcade.exe.\n\n"
-              "Both platforms are built and tested from the same source commit. "
-              "The stable download links are replaced with every successful update.\n\n"
-              f"Source commit: `{os.environ['GITHUB_SHA']}`\n",
-              encoding="utf-8")
-          PY
+          python3 .github/scripts/versioned_release.py prepare
 
       - name: Publish the single latest release
         if: steps.head.outputs.current == 'true'
@@ -165,33 +143,39 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           files: |
-            dist/zombiearcade.cia
-            dist/zombiearcade.3dsx
-            dist/zombiearcade-windows.zip
+            dist/zombiearcade-v*.cia
+            dist/zombiearcade-v*.3dsx
+            dist/zombiearcade-v*-windows.zip
 
-      - name: Verify public assets and point the latest tag to this build
+      - name: Verify new assets and remove superseded game downloads
         if: steps.head.outputs.current == 'true'
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/latest" > release.json
-          python3 - <<'PY'
-          import hashlib, json
-          from pathlib import Path
-          expected = {"zombiearcade.cia", "zombiearcade.3dsx", "zombiearcade-windows.zip"}
-          assets = {a["name"]: a for a in json.loads(Path("release.json").read_text())["assets"]}
-          assert set(assets) == expected, f"Unexpected public release assets: {list(assets)}"
-          for name in expected:
-              data = Path("dist", name).read_bytes()
-              asset = assets[name]
-              assert asset["state"] == "uploaded" and asset["size"] == len(data), name
-              if asset.get("digest"):
-                  assert asset["digest"] == "sha256:" + hashlib.sha256(data).hexdigest(), name
-          print("All three public assets match the tested build.")
-          PY
-          # A rolling tag must move with the binaries, including GitHub's
-          # automatically generated source ZIP/tarball.
+          python3 .github/scripts/versioned_release.py verify-and-prune
+          # A rolling tag must move with its tested binaries.
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" \
             -f sha="$GITHUB_SHA" -F force=true --silent
+
+      - name: Refresh versioned download links on the repository homepage
+        if: steps.head.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          # Avoid overwriting a user's newer commit. The permanent release
+          # page remains correct even if a subsequent build is already queued.
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "Main has advanced; the next successful release will refresh the README."
+            exit 0
+          fi
+          python3 .github/scripts/versioned_release.py readme
+          if git diff --quiet -- README.md; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "Refresh versioned download links [skip ci]"
+          git push origin HEAD:main
 
   cleanup:
     name: Remove obsolete build artifacts

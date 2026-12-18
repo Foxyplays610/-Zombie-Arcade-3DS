@@ -16,13 +16,11 @@ An original top-down zombie survival shooter. The game currently has four select
 
 ## Current build downloads
 
-- CIA: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.cia
-- 3DSX: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.3dsx
-- Windows: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-windows.zip
+- Current versioned CIA, 3DSX and Windows ZIP: see the download table in [README.md](README.md) or the latest official release page below.
 - Official release and version: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/latest
 - Build workflow: https://github.com/Foxyplays610/-Zombie-Arcade-3DS/actions/workflows/build.yml
 
-Release policy: keep exactly one rolling public game release, tagged `latest`. All three filenames remain stable. Both platforms must build and pass their respective automated tests from the same main-branch commit before replacing the three release assets. The release title/version is generated from the last Legacy archive entry. Do not publish separate old versions or long-lived Actions build downloads. Release staging artifacts are cleaned up after the pipeline finishes. Preserve the Legacy archive and Git commit history; do not add more transit sub-levels unless the creator supplies their design.
+Release policy: keep exactly one rolling public game release, tagged `latest`. All three public filenames include the current game version; use the release page as the permanent bookmark. Remove older playable release assets after the replacement files have been uploaded and verified. Both platforms must build and pass their respective automated tests from the same main-branch commit before replacing the three release assets. The release title/version is generated from the last Legacy archive entry. Do not publish separate old versions or long-lived Actions build downloads. Release staging artifacts are cleaned up after the pipeline finishes. Preserve the Legacy archive and Git commit history; do not add more transit sub-levels unless the creator supplies their design.
 
 The CIA is unsigned homebrew. Installing it requires a 3DS with custom firmware (for example Luma3DS) and an installer such as FBI. It will not install on a stock, unmodified console.
 
@@ -120,14 +118,14 @@ These are requested improvements, not claims that all are already implemented:
 4. Make small, focused changes. Preserve existing controls, save compatibility, title ID, asset licenses, and working audio.
 5. For gameplay changes, reason about tile coordinates, entity radii, frame delta time, and all collision paths—not only the visible center point.
 6. Build and test both platforms, preferably through the combined GitHub Actions workflow. Do not say a build passed until the workflow/build output confirms it.
-7. After a successful build, verify all three current release assets exist, confirm the rolling `latest` tag points at the built commit, and give users the direct release URLs above. Never link old Actions artifacts for game downloads.
+7. After a successful build, verify all three current release assets exist, confirm the rolling `latest` tag points at the built commit, and give users the current versioned direct release URLs. Never link old Actions artifacts for game downloads.
 8. Clearly distinguish code committed, build completed, and behavior physically tested on a 3DS. Do not claim hardware verification without a user's test.
 9. Do not overwrite or remove user data, secrets, repository settings, or unrelated files.
 10. When introducing third-party assets, verify the license and document the source in `assets/AUDIO_SOURCES.md`.
 
 ## Reproducible CI
 
-The canonical CI workflow is `.github/workflows/build.yml`. Pushes to main and manual workflow dispatches run both builds. After both platforms pass, one publish job replaces `zombiearcade.3dsx`, `zombiearcade.cia` and `zombiearcade-windows.zip` in the single rolling release, updates the rolling tag, verifies the released assets, and cleans obsolete Actions package artifacts. The previous working release stays available while builds are running or if a build fails.
+The canonical CI workflow is `.github/workflows/build.yml`. Pushes to main and manual workflow dispatches run both builds. After both platforms pass, one publish job renames and publishes the three packages with the current version in their filenames, verifies the new assets, removes older playable assets, updates the rolling tag and README download table, and cleans obsolete Actions package artifacts. The previous working release stays available while builds are running or if a build fails.
 
 ## Safety and honesty
 

@@ -6,13 +6,17 @@ An original top-down zombie survival arcade game for Nintendo 3DS homebrew and W
 
 **[Latest official release — version and downloads](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/latest)**
 
+<!-- BEGIN LATEST DOWNLOADS -->
+**Current release: v70.0 — The Open Road**
+
 | Platform | Direct download | How to play |
 | --- | --- | --- |
-| **Nintendo 3DS — HOME Menu** | **[Download CIA](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.cia)** | Install on a compatible, already-modded 3DS. |
-| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.3dsx)** | Use the Homebrew Launcher. |
-| **Windows PC (64-bit)** | **[Download Windows ZIP](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
+| **Nintendo 3DS — HOME Menu** | **[Download CIA — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.cia)** | Install on a compatible, already-modded 3DS. |
+| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade.3dsx)** | Use the Homebrew Launcher. |
+| **Windows PC (64-bit)** | **[Download Windows ZIP — v70.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
+<!-- END LATEST DOWNLOADS -->
 
-These permanent links always point to the most recent successfully tested release. Both editions are built from the same commit and published together; the three files are replaced in place with each successful update. If a new build fails, the last working release remains available.
+The latest release page is the permanent bookmark. Each playable download shows its version in the link and filename; older versioned files are removed when a new tested release is published. Both editions are built from the same commit and published together. If a new build fails, the last working release remains available.
 
 Only the **latest** release is distributed for play. GitHub's automatic source archives and the repository history are for development, not playable downloads. The in-game Legacy archive remains intact.
 
