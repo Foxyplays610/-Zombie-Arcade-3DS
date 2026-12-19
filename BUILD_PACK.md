@@ -190,3 +190,7 @@ The fifth main map uses stable map ID 7. Cathedral opens its internal gate at wa
 ### Sprite Refresh (v74.1)
 
 Sprite generation is offline. The original RLE art and historical tile builders remain unchanged for Legacy. All existing runtime atlas dimensions are unchanged; one 256x256 RGBA atlas adds 8 cast cells and 12 pickups. The larger cast sprites replace multi-rectangle character drawings. All four lighting grades and mirrored weapon cells are still generated from the same master art. The subtitle panel now renders below the pixel font.
+
+### Cinematic Refresh (v74.2)
+
+The shared Dungeon stage uses Cathedral tiles, the expanded cast atlas and game bitmap font; timestamp crossings in the fixed-step update trigger existing sound clips once, not from rendering. Existing rescue and transformation logic is preserved.

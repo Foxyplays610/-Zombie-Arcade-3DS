@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 76
+#define LEGACY_COUNT 77
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -81,9 +81,10 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"STABILITY UPDATE","Reduced kill-time I/O and audio work, optimized navigation and stereo Cathedral rendering, and fixed piercing hits, loot and spawn retries.","STABLE73"},
     {"THE DUNGEON","Opened a hidden staircase beneath Hollow Cathedral at wave ten, added Drake's throne cinematic, Scott's rescue choice and Josh's branching two-phase encounter.","DUNGEON74"},
     {"THE DUNGEON - SPRITE REFRESH","Remastered James, infected, cultists, fusions, weapons, world props and Dungeon characters; added unique pickup icons and fixed hidden cinematic subtitles. No new levels.","SPRITES741"},
+    {"THE DUNGEON - CINEMATIC REFRESH","Restaged the Dungeon in overhead view, with custom typewriter dialogue, synchronized sound and a non-graphic confrontation. Rescue and boss phases unchanged.","CINEMA742"},
 };
 /* Archive slots remain stable while patch releases get their own labels. */
-static double legacyDisplayVersion(int index){return index==75?74.1:index>75?index-1:index;}
+static double legacyDisplayVersion(int index){return index==75?74.1:index==76?74.2:index>76?index-2:index;}
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;
 }

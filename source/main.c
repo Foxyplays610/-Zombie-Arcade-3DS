@@ -3136,8 +3136,15 @@ int main(void) {
         } else if(g.state==ST_LOADING){
             advanceTravel(1.f/60.f);
         } else if(g.state==ST_DUNGEON_INTRO){
-            g.dungeon.time+=1.f/60.f;
+            float before=g.dungeon.time;g.dungeon.time+=1.f/60.f;
             if(g.dungeon.time>=DUNGEON_INTRO_SECONDS||(g.dungeon.time>1.f&&(down&(KEY_A|KEY_START))))dungeonOffer();
+            else{
+                unsigned cues=dungeonIntroCues(before,g.dungeon.time);
+                if(cues&DUN_CUE_SHOT1)audioPlaySfx(SFX_SHOOT);
+                if(cues&DUN_CUE_SHOT2)audioPlaySfx(SFX_SHOOT);
+                if(cues&(DUN_CUE_PORTAL|DUN_CUE_CAGE))audioPlaySfx(SFX_LEVEL);
+                else if(cues&DUN_CUE_DIALOGUE)audioPlaySfx(SFX_MENU);
+            }
         } else if(g.state==ST_DUNGEON_CHOICE){
             if(down&(KEY_DLEFT|KEY_DUP))g.dungeon.yes=true;
             if(down&(KEY_DRIGHT|KEY_DDOWN))g.dungeon.yes=false;

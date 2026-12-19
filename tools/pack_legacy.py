@@ -118,6 +118,20 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==81:
+        # Overhead throne room with the new field-terminal dialogue panel.
+        from sprite_refresh import robe, civilian
+        _,atlas=special[67]
+        for rr in range(12):
+            for cc in range(22):
+                blit(a,atlas[3 if rr==0 or cc in (0,21) else 1 if 8<=cc<=13 else 0],cc*6,rr*5,6,5,0)
+        rect(a,51,5,26,8,(112,81,59));rect(a,57,7,14,6,(94,46,110))
+        blit(a,robe(0,32,False,True,"josh"),57,23,15,15,0)
+        for xx in (38,78):blit(a,robe(2,32,True,True,"cult"),xx,28,13,13,0)
+        blit(a,civilian("partner",32),79,12,13,13,0)
+        rect(a,2,45,124,17,(158,112,71));rect(a,3,46,122,15,(30,25,41))
+        tiny(a,7,48,"JOSH",(240,188,99));tiny(a,7,55,"MY LORD, DRAKE.",(235,229,220))
+        return a
     if era==80:
         # Final Dungeon patch: real refreshed sprite cells, not mock artwork.
         from sprite_refresh import base_actor,robe

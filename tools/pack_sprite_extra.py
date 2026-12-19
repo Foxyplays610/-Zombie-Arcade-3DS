@@ -8,7 +8,7 @@ def build_png(dest):
     def put(pix,n,x,y):
         assert len(pix)==n*n*4
         for r in range(n):rows[y+r][x*4:(x+n)*4]=pix[r*n*4:(r+1)*n*4]
-    for i,pix in enumerate(dungeon_cells()):put(pix,64,i%4*64,i//4*64)
+    for i,pix in enumerate(dungeon_cells()):put(pix,64,i%4*64,i//4*64 if i<8 else 192)
     for i in range(12):put(pickup_icon(i),32,i%8*32,128+i//8*32)
     raw=b''.join(b'\0'+row for row in rows)
     dest.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b''))

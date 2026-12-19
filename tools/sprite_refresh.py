@@ -239,12 +239,24 @@ def material_finish(pixels,n=32,seed=0,actor=False):
         if delta:out[i]=shade(p,delta)+(p[3],)
     return bytes(v for p in out for v in p)
 
+def fallen_cultist():
+    t=Canvas(64);dark=(38,28,50);cloth=(102,58,132);trim=(182,116,143)
+    t.oval(16,20,13,8,(35,29,47,150))
+    t.poly([(3,14),(7,10),(12,10),(15,13),(21,12),(29,15),(30,22),(24,24),(15,22),(11,24),(6,22),(3,19)],dark)
+    t.poly([(12,14),(20,13),(28,16),(28,21),(23,23),(16,21),(12,22)],cloth)
+    t.poly([(15,15),(21,14),(27,17),(22,19),(15,18)],(132,78,160))
+    t.poly([(16,19),(22,19),(28,21),(23,23),(16,21)],(68,38,98))
+    t.oval(8,16,5,5,dark);t.oval(8,15,4,4,(112,68,143))
+    t.line(13,14,13,21,trim,1.3);t.line(26,16,26,22,trim,1.1)
+    t.line(15,17,22,16,(155,95,174),.7)
+    return t.bytes()
+
 def dungeon_cells():
     # IDs match old actor numbers plus kneeling and revealed variants.
     return [robe(0,64,True,False,'josh'),robe(0,64,False,False,'josh'),
             robe(2,64,True,False,'cult'),civilian('partner'),civilian('scott'),
             robe(4,64,True,False,'ascended'),robe(0,64,False,True,'josh'),
-            robe(2,64,True,True,'cult')]
+            robe(2,64,True,True,'cult'),fallen_cultist()]
 
 # The 12 collectible icons keep the game's established color/key mapping.
 PICKUP_COLORS=((255,160,0),(0,220,255),(255,60,200),(90,140,255),(120,255,120),(255,255,255),(170,230,255),(255,220,60),(255,110,30),(190,190,205),(190,120,255),(255,80,80))

@@ -30,7 +30,7 @@ def main():
         pack_art32.make_png(ROOT/'source/art32.h',p);w,h,raw=decode(p);assert (w,h)==(512,512)
         for i,expected in enumerate(base,29):assert cell(raw,w,i%8*32,i//8*32,32)==expected
         pack_sprite_extra.build_png(p);w,h,raw=decode(p);assert (w,h)==(256,256)
-        for i,sprite in enumerate(actors):assert cell(raw,w,i%4*64,i//4*64,64)==sprite
+        for i,sprite in enumerate(actors):assert cell(raw,w,i%4*64,i//4*64 if i<8 else 192,64)==sprite
         for i,sprite in enumerate(icons):assert cell(raw,w,i%8*32,128+i//8*32,32)==sprite
         for module,size,count,start in [(pack_cathedral,256,5,11),(pack_ground_zero,256,2,14),(pack_fusion,512,45,0)]:
             module.build_png(p);w,h,raw=decode(p);assert (w,h)==(size,size)
@@ -44,6 +44,6 @@ def main():
                 left=cell(raw,w,x,y,32);right=cell(raw,w,x+256,y,32)
                 assert right==b''.join(left[row*128:(row+1)*128] for row in reversed(range(32)))
     cap=(ROOT/'source/dungeon_cinematic.h').read_text()
-    assert 'dunRect(0,185,.74f' in cap and 'dunRect(0,185,.75f' in cap
-    print('Sprite refresh: 30 unique actor frames, 8 detailed cast poses, 12 pickups, 5 cult ranks, 2 mutants, 45 hybrids, four lighting grades and mirrored weapon cells passed.')
+    assert 'dunRect(8,179,.74f' in cap and 'dunRect(10,181,.75f' in cap
+    print('Sprite refresh: 30 unique actor frames, 9 detailed cast poses, 12 pickups, 5 cult ranks, 2 mutants, 45 hybrids, four lighting grades and mirrored weapon cells passed.')
 if __name__=='__main__':main()

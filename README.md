@@ -71,3 +71,7 @@ Bestiary counters unlock immediately in memory; ordinary, cult and fusion record
 - Remastered character art, enemy variants, all 45 fusions, cultists, weapons and environmental textures with additional hand-authored shading and detailing.
 - The Dungeon cast uses 64-pixel sprites, with new kneeling and transformed poses. Collectibles have 12 distinct icons.
 - Fixed the subtitle layer so cinematic dialogue is visible. Existing collision, encounters, controls, save IDs and map routes are unchanged.
+
+### v74.2 — The Dungeon: Cinematic Refresh
+
+The Dungeon introduction now uses a gameplay-style overhead camera, remastered cast sprites, an original brass-framed typewriter dialogue panel, and timed sound effects. The rescue choice and boss outcomes are unchanged.
