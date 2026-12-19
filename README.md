@@ -7,7 +7,7 @@ An original top-down zombie survival arcade game for Nintendo 3DS homebrew and W
 **[Latest official release — version and downloads](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/latest)**
 
 <!-- BEGIN LATEST DOWNLOADS -->
-**Current release: v72.0 — The Traveler'S Map**
+**Current release: v72.0 — The Traveler's Map**
 
 | Platform | Direct download | How to play |
 | --- | --- | --- |
