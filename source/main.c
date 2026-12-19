@@ -71,7 +71,10 @@
 #define FOREST_ROWS 30
 static char MAPS[TOTAL_MAPS][MAP_ROWS][MAP_COLS+1];
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
-#define MAIN_MENU_COUNT 8
+#define MAIN_MENU_COUNT 9
+#define PAUSE_MENU_COUNT 8
+#define MENU_ROW_HEIGHT 14
+#define PAUSE_ROW_HEIGHT 18
 static bool safeBarricaded=false;
 static float barricadeHp=0;
 static int mapCols(void){return currentMap==0?MAP_COLS:currentMap==HIGHWAY_MAP?HIGHWAY_COLS:currentMap==DIRT_ROAD_MAP?DIRT_COLS:currentMap==FOREST_MAP?FOREST_COLS:BASE_MAP_COLS;}
@@ -227,6 +230,15 @@ static void toggleSound(void){
     soundEnabled=!soundEnabled;audioSetEnabled(soundEnabled);
     ZA_SAVE_DIR();FILE *f=fopen(SOUND_PREF_PATH,"wb");
     if(f){fputc(soundEnabled?1:0,f);fclose(f);}
+}
+#include "combat_effects.h"
+static bool combatEffectsEnabled=false;
+static CombatEffects combatEffects;
+#define COMBAT_PREF_PATH ZA_SAVE_PATH("zombiearcade.combatfx")
+static void toggleCombatEffects(void){
+    combatEffectsEnabled=!combatEffectsEnabled;
+    combatClear(&combatEffects);
+    ZA_SAVE_DIR();combatPrefSave(COMBAT_PREF_PATH,combatEffectsEnabled);
 }
 static bool secretRoomOpen=false;
 static bool survivalMode=false;
@@ -776,6 +788,7 @@ static void searchContainer(void) {
 static void enterStage(int map,bool traveling){
     currentMap=map;g.level=map==HIGHWAY_MAP?1:map==DIRT_ROAD_MAP?2:map==FOREST_MAP?3:map==DUNGEON_MAP?4:map;
     g.dungeon=(DungeonStory){0};
+    combatClear(&combatEffects);
     routeGateOpen=false;routeCacheMap=-1;secretRoomOpen=false;safeBarricaded=false;barricadeHp=0;
     pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
     g.state=ST_PLAY;g.wave=0;g.toSpawn=0;g.spawnT=0;g.waveDelay=1.f;
@@ -1037,15 +1050,17 @@ static void joshClearAttacks(void);
 static bool dungeonDamageCheck(Zombie *z){
     if(!z->prophet||!dungeonStoryNeedsShift(&g.dungeon,z->hp,z->maxHp))return false;
     if(z->hp<1)z->hp=1;
-    joshClearAttacks();dungeonStoryShift(&g.dungeon);g.state=ST_DUNGEON_SHIFT;audioPlaySfx(SFX_LEVEL);return true;
+    combatClear(&combatEffects);joshClearAttacks();dungeonStoryShift(&g.dungeon);g.state=ST_DUNGEON_SHIFT;audioPlaySfx(SFX_LEVEL);return true;
 }
 static void killZombie(Zombie *z, bool canDrop) {
     if(!z->active)return; // multiple damage sources must not count the same defeat twice
     if(z->prophet){
         if(dungeonDamageCheck(z)||g.dungeon.phase==DUNGEON_SHIFT)return;
+        combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,true);
         joshClearAttacks();z->active=false;g.dungeon.phase=DUNGEON_DONE;g.score+=2500;g.waveDelay=2.f;
         g.combo++;audioPlaySfx(SFX_LEVEL);if(canDrop)dropRareWeapon(z->x,z->y);return;
     }
+    combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,true);
     z->active = false;
     if(gzIsFusion(z)&&z->fusionId>=0&&z->fusionId<FUSION_RECIPE_COUNT){
         int id=z->fusionId;
@@ -1098,6 +1113,7 @@ static void swingMelee(void) {
         z->hitT=.12f;
         if(dungeonDamageCheck(z))return;
         if (z->hp <= 0) killZombie(z, true);
+        else combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,false);
     }
 }
 
@@ -1122,6 +1138,7 @@ static bool updateContamination(float dt){
 
 // ---------------------------------------------------------------- simulation
 static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
+    if(combatEffectsEnabled)combatTick(&combatEffects,dt);
     animClock += dt;
     g.lightClock += dt;
     if(g.lightClock>=160.0f) g.lightClock-=160.0f;
@@ -1225,9 +1242,12 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             if(dungeonDamageCheck(z))return;
             if (z->hp <= 0) {
                 killZombie(z, true);
-            } else if (b->fire) {            // fire rounds set the target burning
-                if (z->burn <= 0) z->burnTick = 0.5f;
-                z->burn = 3.0f;
+            } else {
+                combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,false);
+                if (b->fire) {            // fire rounds set the target burning
+                    if (z->burn <= 0) z->burnTick = 0.5f;
+                    z->burn = 3.0f;
+                }
             }
             if (!b->pierce) break;
         }
@@ -1675,6 +1695,30 @@ static inline bool onScreen(float x,float y,float margin) {
 #include "cathedral_render.h"
 #include "sprite_extra_render.h"
 #include "dungeon_render.h"
+
+/* Tiny abstract red/gold pixels and a fading defeat halo; no lasting marks.
+ * Use the same bounded geometry on both stereo eyes and never draw hidden enemies. */
+static void drawCombatBursts(void){
+    if(!combatEffectsEnabled)return;
+    for(unsigned i=0;i<COMBAT_BURST_CAP;i++){
+        CombatBurst *b=&combatEffects.bursts[i];
+        if(b->life<=0||!onScreen(b->x,b->y,24)||!fxActorVisible(b->x,b->y))continue;
+        float t=clampf(b->life/combatDuration(b->defeat),0,1),p=1-t;
+        u32 red=C2D_Color32(194,56,77,(int)(210*t));
+        u32 gold=C2D_Color32(249,204,132,(int)(200*t));
+        float d=4+p*(b->defeat?13:7),size=b->defeat?2.5f:2;
+        C2D_DrawRectSolid(b->x-d,b->y-4-p*4,.46f,size,size,red);
+        C2D_DrawRectSolid(b->x+d,b->y+2+p*3,.46f,size,size,red);
+        C2D_DrawRectSolid(b->x+2,b->y-d,.46f,size,size,gold);
+        C2D_DrawRectSolid(b->x-3,b->y+d,.46f,size,size,red);
+        if(b->defeat){
+            float r=5+12*p;
+            C2D_DrawCircleSolid(b->x,b->y,.34f,r,C2D_Color32(164,110,100,(int)(40*t)));
+            C2D_DrawRectSolid(b->x-r*.45f,b->y-1,.46f,r*.9f,2,gold);
+        }
+    }
+}
+
 #include "ground_zero_render.h"
 #include "hospital_render.h"
 #include "fusion_render.h"
@@ -2237,6 +2281,7 @@ static void drawArena(void) {
     }
         drawHeldWeapon(playerBob);
         }
+    drawCombatBursts();
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
     if(currentMap==DUNGEON_MAP)dunDrawJoshMagic();
@@ -2318,6 +2363,7 @@ static void drawMenus(void){
     u32 white=hudCol(234,231,211),gold=hudCol(245,196,111),muted=hudCol(156,177,177);
     char lightOption[32];snprintf(lightOption,sizeof(lightOption),"LIGHTING: %s",LIGHT_MODES[lightingMode]);
     const char *fxOption=enhancedGraphics?"FX: BALANCED":"FX: STANDARD";
+    const char *combatOption=combatEffectsEnabled?"COMBAT EFFECTS: ON":"COMBAT EFFECTS: OFF";
     #ifdef ZA_PC
     const char *stereoOption=pcFullScreen()?"WINDOW: FULLSCREEN":"WINDOW: WINDOWED";
 #else
@@ -2326,10 +2372,10 @@ static void drawMenus(void){
     hudPanel(5,7,310,225,false);
     if(g.state==ST_TITLE){
         drawText("ZOMBIE ARCADE",13,12,.79f,gold);
-        const char *items[MAIN_MENU_COUNT]={"START GAME","CONTEXT",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption};
+        const char *items[MAIN_MENU_COUNT]={"START GAME","CONTEXT",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption,combatOption};
         for(int i=0;i<MAIN_MENU_COUNT;i++){
-            if(i==menuSelection)hudPanel(11,34+i*16,188,16,true);
-            drawText(items[i],17,pixelFontReady?35+i*16:34+i*16,pixelFontReady?.58f:.40f,i==menuSelection?gold:white);
+            if(i==menuSelection)hudPanel(11,34+i*MENU_ROW_HEIGHT,188,MENU_ROW_HEIGHT,true);
+            drawText(items[i],17,pixelFontReady?35+i*MENU_ROW_HEIGHT:34+i*MENU_ROW_HEIGHT,pixelFontReady?.54f:.40f,i==menuSelection?gold:white);
         }
         hudPanel(206,34,101,126,false);hudArt(ART_PLAYER0_0,219,42,72);
         drawText("SELECTED LEVEL",212,117,.30f,muted);
@@ -2340,10 +2386,10 @@ static void drawMenus(void){
         drawText("D-PAD: SELECT / A: CONFIRM",15,218,.36f,gold);
     }else if(g.state==ST_PAUSE){
         drawText("PAUSED",13,12,.79f,gold);
-        const char *items[7]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption,"MAIN MENU"};
-        for(int i=0;i<7;i++){
-            if(i==pauseSelection)hudPanel(11,39+i*21,205,20,true);
-            drawText(items[i],18,pixelFontReady?42+i*21:41+i*21,pixelFontReady?.60f:.48f,i==pauseSelection?gold:white);
+        const char *items[PAUSE_MENU_COUNT]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption,combatOption,"MAIN MENU"};
+        for(int i=0;i<PAUSE_MENU_COUNT;i++){
+            if(i==pauseSelection)hudPanel(11,39+i*PAUSE_ROW_HEIGHT,205,PAUSE_ROW_HEIGHT,true);
+            drawText(items[i],18,pixelFontReady?41+i*PAUSE_ROW_HEIGHT:40+i*PAUSE_ROW_HEIGHT,pixelFontReady?.56f:.46f,i==pauseSelection?gold:white);
         }
         hudArt(ART_BOSS0,224,60,76);
         drawText("START: RESUME",16,193,.47f,white);
@@ -2860,6 +2906,7 @@ int main(void) {
     contextLoad(CONTEXT_SAVE_PATH,&loreArchive);
     travelLoad(TRAVEL_SAVE_PATH,&travelArchive);
     loadSoundPref();
+    combatEffectsEnabled=combatPrefLoad(COMBAT_PREF_PATH);
     audioInit();
     audioSetMusic(MUSIC_BOOT);
     audioSetEnabled(soundEnabled);
@@ -3099,14 +3146,28 @@ int main(void) {
         if(beamRevision!=revision||leftCount==0||bothCount>3000||bothCount<=leftCount){
             fprintf(stderr,"Stereo cathedral draw budget/cache failed: %u/%u\n",leftCount,bothCount);return 33;
         }
+        bool savedCombatEffects=combatEffectsEnabled;
+        combatEffectsEnabled=true;combatClear(&combatEffects);
+        for(int i=0;i<1000;i++)combatEmit(&combatEffects,true,g.px,g.py,i%2);
+        C3D_FrameBegin(0);drawTopScene(top,.85f);drawTopScene(top,-.85f);
+        unsigned fxCount=pcFrameDrawCount();C3D_FrameEnd(0);
+        if(fxCount<bothCount||fxCount>bothCount+COMBAT_BURST_CAP*6*2)return 79;
+        combatClear(&combatEffects);
+        g.state=ST_PAUSE;pauseSelection=6;
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        g.state=ST_TITLE;menuSelection=8;
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        g.state=ST_PLAY;menuSelection=pauseSelection=0;
         unsigned short previousCult=cultRecord[0];cultRecord[0]=0;
-        Zombie testCult={.active=true,.hp=0,.kind=Z_NORMAL,.cultRank=1};
+        Zombie testCult={.x=g.px,.y=g.py,.active=true,.hp=0,.kind=Z_NORMAL,.cultRank=1};
         killZombie(&testCult,false);int countAfter=cultRecord[0],scoreAfter=g.score;
         killZombie(&testCult,false);
-        if(!cultDirty||countAfter!=1||cultRecord[0]!=1||g.score!=scoreAfter){
+        if(!cultDirty||countAfter!=1||cultRecord[0]!=1||g.score!=scoreAfter||combatEffects.next!=1||!combatEffects.bursts[0].defeat){
             fprintf(stderr,"Defeat count or duplicate-death guard failed\n");return 34;
         }
+        combatClear(&combatEffects);combatEffectsEnabled=savedCombatEffects;
         cultRecord[0]=previousCult;cultDirty=false;
+        fprintf(stderr,"Combat effects: bounded stereo draw budget, both menus and one defeat pulse passed.\n");
         fprintf(stderr,"Cathedral stereo stress: %u left-eye draw submissions, %u total, shared beam; duplicate kill guard passed.\n",leftCount,bothCount);
         int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 8 maps, all 7 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
@@ -3190,8 +3251,8 @@ int main(void) {
             if(down&KEY_START)break;
             if(down&KEY_DUP){menuSelection=(menuSelection+MAIN_MENU_COUNT-1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
             if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
-            bool tapped=(down&KEY_TOUCH)&&touch.px>=11&&touch.px<199&&touch.py>=34&&touch.py<34+MAIN_MENU_COUNT*16;
-            if(tapped)menuSelection=(touch.py-34)/16;
+            bool tapped=(down&KEY_TOUCH)&&touch.px>=11&&touch.px<199&&touch.py>=34&&touch.py<34+MAIN_MENU_COUNT*MENU_ROW_HEIGHT;
+            if(tapped)menuSelection=(touch.py-34)/MENU_ROW_HEIGHT;
             if((down&KEY_A)||tapped){
                 if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==1){g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);}
@@ -3207,7 +3268,7 @@ int main(void) {
                     stereoEnabled=!stereoEnabled;saveGraphicsPrefs();
 #endif
                     audioPlaySfx(SFX_MENU_CONFIRM);
-                }
+                }else if(menuSelection==8){toggleCombatEffects();audioPlaySfx(SFX_MENU_CONFIRM);}
             }
         } else if(g.state==ST_CONTEXT){
             if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
@@ -3286,11 +3347,11 @@ int main(void) {
             }
         } else if(g.state==ST_PAUSE) {
             if(down&KEY_START)g.state=ST_PLAY;
-            if(down&KEY_DUP){pauseSelection=(pauseSelection+6)%7;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%7;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DUP){pauseSelection=(pauseSelection+PAUSE_MENU_COUNT-1)%PAUSE_MENU_COUNT;audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%PAUSE_MENU_COUNT;audioPlaySfx(SFX_MENU);}
 #ifdef ZA_PC
-            bool pauseTapped=(down&KEY_TOUCH)&&touch.px>=11&&touch.px<216&&touch.py>=39&&touch.py<39+7*21;
-            if(pauseTapped)pauseSelection=(touch.py-39)/21;
+            bool pauseTapped=(down&KEY_TOUCH)&&touch.px>=11&&touch.px<216&&touch.py>=39&&touch.py<39+PAUSE_MENU_COUNT*PAUSE_ROW_HEIGHT;
+            if(pauseTapped)pauseSelection=(touch.py-39)/PAUSE_ROW_HEIGHT;
             if((down&KEY_A)||pauseTapped){
 #else
             if(down&KEY_A){
@@ -3307,6 +3368,7 @@ int main(void) {
                     stereoEnabled=!stereoEnabled;saveGraphicsPrefs();
 #endif
                 }
+                else if(pauseSelection==6)toggleCombatEffects();
                 else g.state=ST_TITLE;
                 audioPlaySfx(SFX_MENU_CONFIRM);
             }

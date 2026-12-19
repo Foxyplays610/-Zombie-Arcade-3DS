@@ -32,6 +32,7 @@ static void deathLine(const char *s,float y,float scale,float reveal){
                     C2D_Color32((int)(238*reveal),(int)(53*reveal),(int)(50*reveal),255));
             }
         }
+        if(!combatEffectsEnabled)continue;
         // A few attached, tapered blood drips, deterministic per letter. The
         // wording remains legible, and the black background stays uncluttered.
         for(int col=0;col<5;col++){

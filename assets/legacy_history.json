@@ -559,6 +559,13 @@
       "desc": "Josh now casts telegraphed magical volleys, consecration pulses and marked sigils. His ascended phase adds Astral Crown and Eclipse Ring. No new levels.",
       "commit": "JOSH745",
       "sourceIndex": 84
+    },
+    {
+      "version": 74.6,
+      "title": "COMBAT EFFECTS",
+      "desc": "Optional pixel hit and defeat effects, with a persistent Combat Effects toggle on the title and pause menus. Capped presentation-only effects; gameplay unchanged.",
+      "commit": "FX746",
+      "sourceIndex": 85
     }
   ],
   "maps": {

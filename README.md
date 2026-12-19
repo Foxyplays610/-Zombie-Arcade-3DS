@@ -87,3 +87,7 @@ Scott and the west-wall altar now appear during the entire throne-room introduct
 ### v74.5 — The Prophet’s Wrath
 
 Josh uses three magical attacks in his first phase: Prophet’s Volley (ranged spread), Consecration Ring (close-range AoE) and Marked Sigil (locked-location AoE). When ascended, he adds Astral Crown (radial orb barrage) and Eclipse Ring (dodge inside or outside the ring), with faster follow-up casts. Rescue Scott to prevent the second phase. No new levels.
+
+### v74.6 — Combat Effects
+
+New persistent **Combat Effects** toggle on the main and pause menus (off by default). Enables brief stylized red and gold hit particles and a non-graphic defeat pulse; turning it off immediately clears the optional effects. The fixed-size effects pool avoids per-kill allocations or save writes. Josh’s moveset and all routes are unchanged.

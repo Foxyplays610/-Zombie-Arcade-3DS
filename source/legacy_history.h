@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 80
+#define LEGACY_COUNT 81
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -85,9 +85,10 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE DUNGEON - THE ALTAR","Moved Scott from the cage to the west-wall ritual altar in both the cinematic and playable room. Preserved the rescue choice and both Josh phases.","ALTAR743"},
     {"THE DUNGEON - ALTAR CONTINUITY","Fixed Scott and the west-wall altar appearing too late. Both now remain visible throughout the throne-room introduction and rescue decision.","CONT744"},
     {"THE PROPHET'S WRATH","Josh now casts telegraphed magical volleys, consecration pulses and marked sigils. His ascended phase adds Astral Crown and Eclipse Ring. No new levels.","JOSH745"},
+    {"COMBAT EFFECTS","Optional pixel hit and defeat effects, with a persistent Combat Effects toggle on the title and pause menus. Capped presentation-only effects; gameplay unchanged.","FX746"},
 };
 /* Archive slots remain stable while patch releases get their own labels. */
-static double legacyDisplayVersion(int index){return index==75?74.1:index==76?74.2:index==77?74.3:index==78?74.4:index==79?74.5:index>79?index-5:index;}
+static double legacyDisplayVersion(int index){return index==75?74.1:index==76?74.2:index==77?74.3:index==78?74.4:index==79?74.5:index==80?74.6:index>80?index-6:index;}
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;
 }

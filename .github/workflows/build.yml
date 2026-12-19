@@ -66,6 +66,8 @@ jobs:
 
       - name: Test dungeon encounter choice and phase logic
         run: cc -std=c11 -Wall -Wextra tools/test_dungeon.c -o /tmp/test-za-dungeon && /tmp/test-za-dungeon
+      - name: Test optional combat effects and preference
+        run: cc -std=c11 -Wall -Wextra tools/test_combat_effects.c -o /tmp/test-za-fx && /tmp/test-za-fx /tmp/za-combatfx-pref
       - name: Test Josh magic moveset
         run: cc -std=c11 -Wall -Wextra tools/test_josh.c -lm -o /tmp/test-za-josh && /tmp/test-za-josh
       - name: Test cinematic altar continuity

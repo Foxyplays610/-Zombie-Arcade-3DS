@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v74.5. Standalone local single-player game.
+Based on the original 3DS v74.6. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
@@ -46,3 +46,6 @@ SDL2 is distributed under the zlib license (included in the Windows ZIP).
 
 
 Dungeon: At the throne cinematic press Enter to skip to the rescue choice. Use arrows and Enter, or click YES/NO on the lower panel.
+
+Combat Effects (title and pause menus): optional brief hit/defeat particles;
+Off by default. The preference is saved separately and gameplay is unchanged.

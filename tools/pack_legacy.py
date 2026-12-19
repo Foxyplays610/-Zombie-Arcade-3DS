@@ -118,6 +118,20 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==85:
+        # The v74.6 options screen with the original combat feedback preview.
+        rect(a,0,0,128,64,(17,30,35))
+        rect(a,4,4,120,56,(31,40,47))
+        tiny(a,9,8,"COMBAT EFFECTS",(244,194,109))
+        rect(a,7,18,114,12,(72,61,48))
+        tiny(a,11,22,"COMBAT EFFECTS ON",(240,213,150))
+        rect(a,10,36,108,19,(43,46,51))
+        blit(a,art[0],25,35,17,17,0,"PLAYER")
+        for x,y in [(73,42),(85,47),(81,39),(91,43)]:
+            rect(a,x,y,2,2,(198,78,91))
+        circle(a,83,45,2,(240,198,120))
+        tiny(a,10,57,"OPTION SAVED",(184,196,184))
+        return a
     if era==84:
         from sprite_refresh import robe,base_actor
         _,atlas=special[67]

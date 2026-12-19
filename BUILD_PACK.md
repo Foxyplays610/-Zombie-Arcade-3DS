@@ -205,3 +205,6 @@ The shared cinematic room now renders the altar in both views with the camera of
 
 ### v74.5 — The Prophet’s Wrath
 Josh has a shared-platform telegraphed magic moveset. Phase one: Prophet’s Volley, Consecration Ring, Marked Sigil. Phase two: stronger casts plus Astral Crown and Eclipse Ring. Scott rescue still prevents phase two.
+
+### v74.6 — Combat Effects
+A separate one-byte combat effects preference preserves prior saves. Bounded, short-lived presentation events are cleared on map transitions or when disabled.
