@@ -7,13 +7,13 @@ An original top-down zombie survival arcade game for Nintendo 3DS homebrew and W
 **[Latest official release — version and downloads](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/latest)**
 
 <!-- BEGIN LATEST DOWNLOADS -->
-**Current release: v71.0 — The Dirt Road**
+**Current release: v72.0 — The Traveler'S Map**
 
 | Platform | Direct download | How to play |
 | --- | --- | --- |
-| **Nintendo 3DS — HOME Menu** | **[Download CIA — v71.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v71.0.cia)** | Install on a compatible, already-modded 3DS. |
-| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v71.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v71.0.3dsx)** | Use the Homebrew Launcher. |
-| **Windows PC (64-bit)** | **[Download Windows ZIP — v71.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v71.0-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
+| **Nintendo 3DS — HOME Menu** | **[Download CIA — v72.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v72.0.cia)** | Install on a compatible, already-modded 3DS. |
+| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v72.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v72.0.3dsx)** | Use the Homebrew Launcher. |
+| **Windows PC (64-bit)** | **[Download Windows ZIP — v72.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v72.0-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
 <!-- END LATEST DOWNLOADS -->
 
 The latest release page is the permanent bookmark. Each playable download shows its version in the link and filename; older versioned files are removed when a new tested release is published. Both editions are built from the same commit and published together. If a new build fails, the last working release remains available.
