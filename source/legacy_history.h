@@ -76,7 +76,7 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"OUTBREAK ORIGINS","Expanded the Outskirts with a two-floor general hospital and five handwritten records about the first outbreak. Added an upstairs map and linked stairs.","294d8e94"},
     {"CINEMATIC STARTUP","Added an eight-second animated creator and development credit sequence, original First Light soundtrack, skippable title reveal and persistent sound preference.","fa2a7003"},
     {"THE OPEN ROAD","Connected chapters with wave-gated east exits and a runner-zombie loading screen. Added the Highway transit map, wave-five exit, route arrow and run carryover.","OPENROAD"},
-    {"THE DIRT ROAD","Added the Dirt Road between Abandoned Yard and Ground Zero. Northbound gates and radioactive puddles, with a wave-five transit exit.","DIRTROAD"},
+    {"THE DIRT ROAD","Added the Dirt Road, northbound gates, radioactive puddles, a wave-five transit exit and a chronological Context story timeline.","DIRTROAD"},
 };
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;

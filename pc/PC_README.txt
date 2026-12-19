@@ -27,6 +27,8 @@ H - heal (medkit if available, otherwise bandage)
 Esc - pause, resume or back
 F11 - toggle fullscreen
 Menus: click the right-side interface, or use arrows / Enter.
+Context / Recovered Notes: Up/Down reads the story in timeline order;
+Left/Right or the page arrows change pages. Unrecovered notes remain locked.
 Legacy: Page Up / Down jump 10, Home / End jump first / last.
 Saved high scores, lore and discoveries are stored separately in the local
 application data directory for Foxyplays610 / Zombie Arcade.

@@ -12,23 +12,13 @@
 #define HOSP_STAIR_C 67
 #define HOSP_STAIR_R 12
 #define OUT_LOG_COUNT 5
-#define OUT_LOG_START (GZ_LOG_COUNT+CAT_LOG_COUNT)
-#define LORE_LOG_COUNT (OUT_LOG_START+OUT_LOG_COUNT)
 static const GzLog outskirtsLogs[OUT_LOG_COUNT]={
- {60,42,"11 / NURSE ELLIS",{"Elderly Mrs. Vale died of the flu.","After the reactor alarm, ash drifted past.","Her eyes opened. She stood up and lunged.","I ran. The whole ward was screaming.","She was the first. I know she was.",NULL},10},
- {6,4,"12 / MRS. HART",{"I heard the sirens from my kitchen.","My neighbor knocked, but he wasn't himself.","I hid in my room until the street fell quiet.","If anyone reads this, survive.","Please, for humanity's sake.",NULL},11},
- {20,5,"13 / MR. REYES",{"I delivered supplies to the hospital.","People were running from the entrance.","By dusk the whole town was changed.","I've locked the door. My radio is silent.","I hope someone makes it out.",NULL},12},
- {19,28,"14 / JONAH'S LETTER",{"We waited for the rescue trucks.","None came. The power went out.","I can hear footsteps in the garden.","If you find this, keep going. Survive.","There must be a tomorrow.",NULL},13},
- {9,28,"15 / ADA'S LAST LOG",{"I boarded up the windows at dawn.","The streets are empty, but I'm not alone.","I left some supplies for whoever comes next.","Please survive, for humanity's sake.","Don't let this be the end of us.",NULL},14}
+ {60,42,"NURSE ELLIS",{"Elderly Mrs. Vale died of the flu.","After the reactor alarm, ash drifted past.","Her eyes opened. She stood up and lunged.","I ran. The whole ward was screaming.","She was the first. I know she was.",NULL},10,300},
+ {6,4,"MRS. HART",{"I heard the sirens from my kitchen.","My neighbor knocked, but he wasn't himself.","I hid in my room until the street fell quiet.","If anyone reads this, survive.","Please, for humanity's sake.",NULL},11,700},
+ {20,5,"MR. REYES",{"I delivered supplies to the hospital.","People were running from the entrance.","By dusk the whole town was changed.","I've locked the door. My radio is silent.","I hope someone makes it out.",NULL},12,800},
+ {19,28,"JONAH'S LETTER",{"We waited for the rescue trucks.","None came. The power went out.","I can hear footsteps in the garden.","If you find this, keep going. Survive.","There must be a tomorrow.",NULL},13,900},
+ {9,28,"ADA'S LAST LOG",{"I boarded up the windows at dawn.","The streets are empty, but I'm not alone.","I left some supplies for whoever comes next.","Please survive, for humanity's sake.","Don't let this be the end of us.",NULL},14,1000},
 };
-static const GzLog *loreLog(int i){
-    if(i<GZ_LOG_COUNT)return &gzLogs[i];
-    if(i<OUT_LOG_START)return &cathedralLogs[i-GZ_LOG_COUNT];
-    return &outskirtsLogs[i-OUT_LOG_START];
-}
-static int loreStartForMap(int map){return map==0?OUT_LOG_START:map==2?0:map==3?GZ_LOG_COUNT:-1;}
-static int loreMapForIndex(int i){return i<GZ_LOG_COUNT?2:i<OUT_LOG_START?3:0;}
-static const char *loreMapName(int map){return map==0?"OUTSKIRTS":map==3?"CATHEDRAL":"GROUND ZERO";}
 static bool hospitalUpperRow(int row){return row>=HOSP_UPPER_ROW;}
 static bool hospitalInside(int c,int r){
     if(hospitalUpperRow(r))r-=HOSP_OFFSET;

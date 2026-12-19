@@ -192,6 +192,7 @@ static void buildYard(void){
 #include "ground_zero_map.h"
 #include "cathedral_map.h"
 #include "outskirts_map.h"
+#include "lore_catalog.h"
 #include "route_map.h"
 static void buildMaps(void) {
     for(int m=0;m<TOTAL_MAPS;m++) {
@@ -409,7 +410,7 @@ typedef struct {
     float lightClock,lootNotice,weatherClock,runTime,reloadT,safeRest,flowTimer;
     int safeRestWave;
     float deathTime,exposure;
-    unsigned loreRead;
+    ContextArchive loreRead;
     bool cultRankSeeded;
     int loreSelected;
     GunKind gun;
@@ -453,7 +454,7 @@ static bool archivedLog(int log){
 static int archivedLogCount(void){
     int n=0;for(int i=0;i<LORE_LOG_COUNT;i++)n+=archivedLog(i);return n;
 }
-static int archivedLevelCount(int map){int start=loreStartForMap(map),n=0;if(start<0)return 0;for(int i=start;i<start+5;i++)n+=archivedLog(i);return n;
+static int archivedLevelCount(int map){int start=loreStartForMap(map),n=0;if(start<0)return 0;for(int i=start;i<start+loreCountForMap(map);i++)n+=archivedLog(i);return n;
 }
 static void writeContextRecord(void){
     if(!loreArchiveDirty)return;
@@ -566,8 +567,8 @@ static bool crateReachable(int col,int row) {
 static int nearLore(void){
     int start=loreStartForMap(currentMap);if(start<0)return -1;
     int best=-1;float dist=32*32;
-    for(int i=start;i<start+5;i++){
-        if(i==GZ_LOG_COUNT-1&&!secretRoomOpen)continue;
+    for(int i=start;i<start+loreCountForMap(currentMap);i++){
+        if(loreLog(i)->archiveId==4&&!secretRoomOpen)continue;
         int c=loreLog(i)->c,r=loreLog(i)->r;
         float d=dist2(c*20+10,r*20+10,g.px,g.py);
         if(d<dist&&crateReachable(c,r)){best=i;dist=d;}
@@ -645,7 +646,7 @@ static void searchContainer(void) {
     if(hospitalStairAction())return;
     if(safeAction())return;
     int log=nearLore();
-    if(log>=0){g.loreSelected=log;g.loreRead|=1u<<log;recoverContextLog(log);g.state=ST_LOG;audioPlaySfx(SFX_MENU_CONFIRM);return;}
+    if(log>=0){g.loreSelected=log;contextUnlock(&g.loreRead,loreLog(log)->archiveId);recoverContextLog(log);g.state=ST_LOG;audioPlaySfx(SFX_MENU_CONFIRM);return;}
     int col,row;
     if(!nearestCrate(&col,&row)){notice(LOOT_EMPTY);return;}
     int reward=g.crateReward[row][col];
@@ -2247,8 +2248,8 @@ static void drawMapPanel(void){
         for(int i=0;i<5;i++)C2D_DrawRectSolid(x0+loc[i][0]*cell-2,y0+loc[i][1]*cell-2,.23f,5,5,colors[i]);
     }
     int start=loreStartForMap(currentMap);
-    if(start>=0)for(int i=start;i<start+5;i++){
-        if(i==GZ_LOG_COUNT-1&&!secretRoomOpen)continue;
+    if(start>=0)for(int i=start;i<start+loreCountForMap(currentMap);i++){
+        if(loreLog(i)->archiveId==4&&!secretRoomOpen)continue;
         const GzLog *log=loreLog(i);
         if(log->r<r0||log->r>=r0+rows||log->c<c0||log->c>=c0+cols)continue;
         C2D_DrawRectSolid(x0+(log->c-c0+.5f)*cell-2,y0+(log->r-r0+.5f)*cell-2,.24f,4,4,archivedLog(i)?hudCol(115,191,143):hudCol(251,211,112));
@@ -2458,39 +2459,48 @@ static void drawContextTop(void){
 #include "legacy_render.h"
 static void drawNotesBottom(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
-    char buf[64];
+    char buf[96];
     int page=contextNoteSelection/CONTEXT_NOTE_PER_PAGE;
     int pages=(LORE_LOG_COUNT+CONTEXT_NOTE_PER_PAGE-1)/CONTEXT_NOTE_PER_PAGE;
     hudPanel(5,7,310,42,false);
-    drawText("RECOVERED NOTES",13,12,.79f,gold);
-    int noteMap=loreMapForIndex(contextNoteSelection);snprintf(buf,sizeof buf,"%s %d/5 | PAGE %d/%d",loreMapName(noteMap),archivedLevelCount(noteMap),page+1,pages);
-    drawText(buf,13,32,.36f,white);
+    drawText("STORY TIMELINE",13,12,.79f,gold);
+    hudPanel(247,9,30,25,page>0);indexCenter("<",247,30,13,.58f,page>0?gold:muted);
+    hudPanel(280,9,30,25,page+1<pages);indexCenter(">",280,30,13,.58f,page+1<pages?gold:muted);
+    snprintf(buf,sizeof buf,"%d/%d RECOVERED | PAGE %d/%d",archivedLogCount(),LORE_LOG_COUNT,page+1,pages);
+    drawText(buf,13,34,.36f,white);
     for(int slot=0;slot<CONTEXT_NOTE_PER_PAGE;slot++){
-        int i=page*CONTEXT_NOTE_PER_PAGE+slot,y=54+slot*27;
-        if(i>=LORE_LOG_COUNT)break;
-        bool found=archivedLog(i),selected=i==contextNoteSelection;
+        int pos=page*CONTEXT_NOTE_PER_PAGE+slot,y=54+slot*27;
+        int i=loreTimelineIndex(pos);
+        if(i<0)break;
+        bool found=archivedLog(i),selected=pos==contextNoteSelection;
         hudPanel(5,y,310,25,selected);
         C2D_DrawRectSolid(12,y+7,.3f,12,12,found?green:muted);
         if(!found)C2D_DrawRectSolid(14,y+9,.31f,8,8,hudCol(32,47,50));
-        if(found)snprintf(buf,sizeof buf,"%s",loreLog(i)->title);
-        else snprintf(buf,sizeof buf,"RECORD %02d / UNRECOVERED",i+1);
-        drawText(buf,31,y+5,.58f,selected?gold:found?white:muted);
+        snprintf(buf,sizeof buf,"%02d / %s",pos+1,found?loreLog(i)->title:"UNRECOVERED RECORD");
+        float scale=pixelFontReady&&pixelTextWidth(buf,.58f)>268?.46f:.58f;
+        drawText(buf,31,y+5,scale,selected?gold:found?white:muted);
     }
     contextBackButton("B: BACK TO CONTEXT");
 }
 static void drawNotesTop(void){
-    if(archivedLog(contextNoteSelection)){
-        drawLoreRecord(contextNoteSelection,"SELECT A RECORD BELOW");
+    int i=loreTimelineIndex(contextNoteSelection);
+    if(i<0)return;
+    char buf[96];
+    if(archivedLog(i)){
+        snprintf(buf,sizeof buf,"STORY %02d/%02d | UP/DOWN: NEXT NOTE",contextNoteSelection+1,LORE_LOG_COUNT);
+        drawLoreRecord(i,buf);
         return;
     }
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169);
-    char buf[64];C2D_DrawRectSolid(0,0,.01f,400,240,hudCol(13,24,31));
+    C2D_DrawRectSolid(0,0,.01f,400,240,hudCol(13,24,31));
     hudPanel(14,14,372,212,false);
-    snprintf(buf,sizeof buf,"%s / RECORD %02d",loreMapName(loreMapForIndex(contextNoteSelection)),contextNoteSelection+1);
+    snprintf(buf,sizeof buf,"STORY RECORD %02d/%02d",contextNoteSelection+1,LORE_LOG_COUNT);
     indexCenter(buf,14,372,28,.58f,white);
+    indexCenter(loreMapName(loreMapForIndex(i)),14,372,53,.49f,muted);
     indexCenter("RECORD UNRECOVERED",14,372,99,.79f,gold);
-    indexCenter(loreMapForIndex(contextNoteSelection)==0?"Find and read its handwritten note":"Find and read its field terminal",14,372,136,.46f,muted);
+    indexCenter(loreMapForIndex(i)==0?"Find and read its handwritten note":"Find and read its field terminal",14,372,136,.46f,muted);
     indexCenter("to unlock this record.",14,372,151,.46f,muted);
+    indexCenter("UP/DOWN: NEXT NOTE",14,372,195,.46f,muted);
 }
 static void drawDivineBottom(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169);
@@ -2772,20 +2782,32 @@ int main(void) {
         bottomTab=2;g.state=ST_PLAY;
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         if(!hospitalStairAction()||playerUpper()||g.camY+TOP_H>TOWN_ROWS*20){fprintf(stderr,"Hospital stairs failed to descend\n");return 6;}
-        for(int i=OUT_LOG_START;i<LORE_LOG_COUNT;i++){
+        for(int i=loreStartForMap(0);i<loreStartForMap(0)+loreCountForMap(0);i++){
             const GzLog *log=loreLog(i);g.px=log->c*20+10;g.py=log->r*20+10;updateCamera();
             if(nearLore()!=i){fprintf(stderr,"Note %d unreachable\n",i);return 7;}
             g.loreSelected=i;g.state=ST_LOG;
             contextUnlock(&loreArchive,log->archiveId);
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
-        contextNoteSelection=OUT_LOG_START;
+        // Deliberately display every chronological position with an empty archive,
+        // then unlock in reverse order to prove that discovery cannot reorder it.
+        ContextArchive savedArchive=loreArchive;memset(&loreArchive,0,sizeof loreArchive);
+        for(int pass=0;pass<2;pass++){
+            for(int p=0;p<LORE_LOG_COUNT;p++){
+                contextNoteSelection=p;g.state=ST_NOTES;
+                int log=loreTimelineIndex(p);
+                if(log<0||loreTimelinePosition(log)!=p||archivedLog(log)!=(pass!=0)){fprintf(stderr,"Story timeline mapping failed\n");return 23;}
+                C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+            }
+            if(!pass)for(int p=LORE_LOG_COUNT-1;p>=0;p--)contextUnlock(&loreArchive,loreLog(loreTimelineIndex(p))->archiveId);
+        }
+        loreArchive=savedArchive;contextNoteSelection=0;
         State testStates[]={ST_TITLE,ST_PAUSE,ST_CONTEXT,ST_NOTES,ST_INDEX,ST_DIVINE,ST_LEGACY,ST_LOG,ST_DEATH,ST_OVER};
         for(unsigned i=0;i<sizeof testStates/sizeof testStates[0];i++){
             g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
-        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 5 maps, all 4 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
+        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 6 maps, all 5 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
 #endif
@@ -2904,8 +2926,16 @@ int main(void) {
             if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
                 g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);
             }else{
-                if(down&KEY_DUP){contextNoteSelection=(contextNoteSelection+LORE_LOG_COUNT-1)%LORE_LOG_COUNT;audioPlaySfx(SFX_MENU);}
-                if(down&KEY_DDOWN){contextNoteSelection=(contextNoteSelection+1)%LORE_LOG_COUNT;audioPlaySfx(SFX_MENU);}
+                if(down&KEY_DUP){contextNoteSelection=loreTimelineStep(contextNoteSelection,-1);audioPlaySfx(SFX_MENU);}
+                if(down&KEY_DDOWN){contextNoteSelection=loreTimelineStep(contextNoteSelection,1);audioPlaySfx(SFX_MENU);}
+                if((down&(KEY_DLEFT|KEY_L))||((down&KEY_TOUCH)&&touch.py>=9&&touch.py<34&&touch.px>=247&&touch.px<277)){
+                    int page=contextNoteSelection/CONTEXT_NOTE_PER_PAGE;
+                    if(page>0){contextNoteSelection=(page-1)*CONTEXT_NOTE_PER_PAGE;audioPlaySfx(SFX_MENU);}
+                }
+                if((down&(KEY_DRIGHT|KEY_R))||((down&KEY_TOUCH)&&touch.py>=9&&touch.py<34&&touch.px>=280&&touch.px<310)){
+                    int next=(contextNoteSelection/CONTEXT_NOTE_PER_PAGE+1)*CONTEXT_NOTE_PER_PAGE;
+                    if(next<LORE_LOG_COUNT){contextNoteSelection=next;audioPlaySfx(SFX_MENU);}
+                }
                 if((down&KEY_TOUCH)&&touch.px>=5&&touch.px<315&&touch.py>=54&&touch.py<54+CONTEXT_NOTE_PER_PAGE*27&&(touch.py-54)%27<25){
                     int i=(contextNoteSelection/CONTEXT_NOTE_PER_PAGE)*CONTEXT_NOTE_PER_PAGE+(touch.py-54)/27;
                     if(i<LORE_LOG_COUNT){contextNoteSelection=i;audioPlaySfx(SFX_MENU);}

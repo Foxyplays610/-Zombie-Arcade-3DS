@@ -59,7 +59,8 @@ static void drawLoreRecord(int i,const char *footer){
     C2D_DrawRectSolid(12,14,.15f,376,212,C2D_Color32(22,38,39,255));
     C2D_DrawRectSolid(14,16,.16f,372,26,C2D_Color32(47,67,62,255));
     C2D_DrawRectSolid(14,42,.17f,372,2,C2D_Color32(164,175,105,255));
-    drawText(loreMapForIndex(i)==0?"OUTSKIRTS / RECOVERED NOTE":loreMapForIndex(i)==3?"CATHEDRAL / RECOVERED RECORD":"GROUND ZERO / RECOVERED RECORD",23,21,pixelFontReady?.60f:.53f,C2D_Color32(205,217,168,255));
+    char source[80];int map=loreMapForIndex(i);snprintf(source,sizeof source,"%s / RECOVERED %s",loreMapName(map),map==0?"NOTE":"RECORD");
+    drawText(source,23,21,pixelFontReady?.60f:.53f,C2D_Color32(205,217,168,255));
     drawText(log->title,27,54,.60f,C2D_Color32(238,199,113,255));
     if(pixelFontReady){
         // Reflow the original notes at crisp 2x pixel size, without losing
@@ -93,13 +94,15 @@ static void drawStoryBottom(void){
     int noteMap=loreMapForIndex(g.loreSelected);
     drawText(noteMap==0?"RECOVERED NOTES":"FIELD TERMINAL",24,22,.75f,C2D_Color32(201,220,194,255));
     int start=loreStartForMap(noteMap);
-    int read=archivedLevelCount(noteMap);
-    char status[32];snprintf(status,sizeof status,"RECOVERED %d / %d",read,GZ_LOG_COUNT);
+    int read=archivedLevelCount(noteMap),count=loreCountForMap(noteMap);
+    char status[32];snprintf(status,sizeof status,"RECOVERED %d / %d",read,count);
     drawText(status,25,58,.6f,C2D_Color32(237,196,110,255));
-    for(int i=0;i<5;i++){
+    int first=(g.loreSelected-start)/5*5;
+    for(int i=first;i<first+5&&i<count;i++){
+        int row=i-first;
         bool found=archivedLog(start+i);
-        C2D_DrawRectSolid(25,88+i*21,.25f,12,12,found?C2D_Color32(115,191,143,255):C2D_Color32(58,74,71,255));
-        drawText(found?loreLog(start+i)->title:"UNRECOVERED RECORD",43,86+i*21,pixelFontReady?.60f:.41f,C2D_Color32(190,209,182,255));
+        C2D_DrawRectSolid(25,88+row*21,.25f,12,12,found?C2D_Color32(115,191,143,255):C2D_Color32(58,74,71,255));
+        drawText(found?loreLog(start+i)->title:"UNRECOVERED RECORD",43,86+row*21,pixelFontReady?.60f:.41f,C2D_Color32(190,209,182,255));
     }
     drawText("A / B / START: CLOSE",25,206,.44f,C2D_Color32(236,193,109,255));
 }

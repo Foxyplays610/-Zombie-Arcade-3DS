@@ -1,11 +1,11 @@
 /* Hollow Cathedral: all traversable architecture is encoded in this grid. */
 #define CAT_LOG_COUNT 5
 static const GzLog cathedralLogs[CAT_LOG_COUNT]={
- {5,7,"06 / THE PURPLE ORDER",{"We found an order hidden in the town.","They call Drake Berry Scary Berry.","Fear, not love, binds their followers.","Purple robes echo their distant god.","The infected still wear those robes.",NULL},5},
- {17,5,"07 / THE RANKS",{"Initiates wear plain purple hoods.","Silver marks a Disciple. Crimson","marks a Zealot. Gold marks a Warden.","Only the High Priest bears a crown.","The ranks survive even the infection.",NULL},6},
- {50,6,"08 / SCARY BERRY",{"The order calls the disaster a sign","of Scary Berry's terrible power.","Its records insist no one is safe.","But I suspect their god never cared.","Their fear became their doctrine.",NULL},7},
- {25,9,"09 / THE TWIN ALTAR",{"Two figures stand above the altar.","Drake Berry rules; Tung Tung guides","souls judged worthy of heaven.","The order left offerings here.","Yet the angel never answered them.",NULL},8},
- {50,26,"10 / THE LAST WARDEN",{"Most of the order is infected.","The High Priest still calls the others.","They answer as if they remember him.","The doors are open. Leave while","there is still a way out.",NULL},9}
+ {5,7,"THE PURPLE ORDER",{"We found an order hidden in the town.","They call Drake Berry Scary Berry.","Fear, not love, binds their followers.","Purple robes echo their distant god.","The infected still wear those robes.",NULL},5,1100},
+ {17,5,"THE RANKS",{"Initiates wear plain purple hoods.","Silver marks a Disciple. Crimson","marks a Zealot. Gold marks a Warden.","Only the High Priest bears a crown.","The ranks survive even the infection.",NULL},6,1200},
+ {50,6,"SCARY BERRY",{"The order calls the disaster a sign","of Scary Berry's terrible power.","Its records insist no one is safe.","But I suspect their god never cared.","Their fear became their doctrine.",NULL},7,1400},
+ {25,9,"THE TWIN ALTAR",{"Two figures stand above the altar.","Drake Berry rules; Tung Tung guides","souls judged worthy of heaven.","The order left offerings here.","Yet the angel never answered them.",NULL},8,1300},
+ {50,26,"THE LAST WARDEN",{"Most of the order is infected.","The High Priest still calls the others.","They answer as if they remember him.","The doors are open. Leave while","there is still a way out.",NULL},9,1500},
 };
 static void catRoom(int x0,int y0,int x1,int y1){
     mapRect(3,x0,y0,x1,y1,'#');mapRect(3,x0+1,y0+1,x1-1,y1-1,'e');

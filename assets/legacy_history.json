@@ -500,7 +500,7 @@
     {
       "version": 71,
       "title": "THE DIRT ROAD",
-      "desc": "Added the Dirt Road between Abandoned Yard and Ground Zero. Northbound gates and radioactive puddles, with a wave-five transit exit.",
+      "desc": "Added the Dirt Road, northbound gates, radioactive puddles, a wave-five transit exit and a chronological Context story timeline.",
       "commit": "DIRTROAD",
       "sourceIndex": 76
     }

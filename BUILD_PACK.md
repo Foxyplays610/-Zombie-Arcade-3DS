@@ -130,3 +130,30 @@ The canonical CI workflow is `.github/workflows/build.yml`. Pushes to main and m
 ## Safety and honesty
 
 A successful compile does not prove collision, gameplay balance, audio quality, or stability on physical hardware. Test on emulator and real hardware where possible. Do not distribute copyrighted assets without permission. Preserve the original project identity and credit/license notes.
+
+
+### Story notes: required chronology for future updates
+
+Context > Recovered Notes is the story timeline, ordered by the events
+described in each record, not the map, discovery order, or date added.
+The original 15 records have permanent archive IDs 0–14. Never change
+or reuse an existing `archiveId`, including the celestial unlock IDs 3
+and 4. Keep the ZC01 save format compatible. Titles contain no hardcoded
+sequence numbers; the timeline numbers are computed from `storyOrder`.
+
+When adding a new set, assign fresh archive IDs and explicit, unique
+`storyOrder` values to every record. Read the existing story first and
+place new events at the correct relative point: append after the last
+event for continuations, or use the gaps between existing order values
+for accounts of earlier events. The current ordering is cause, reactor
+incident, hospital outbreak, town collapse, then Cathedral aftermath.
+No canonical calendar dates are invented. For a new location register
+its set (map, label and records) in the LORE_SETS list in
+`source/lore_catalog.h`; the record count and total are calculated automatically; keep map placement and titles separate from story
+rank. The timeline automatically sorts these entries; locked entries
+retain their numbered positions without revealing their content.
+
+Update the expected storyline in `tools/test_outskirts.py` and verify
+chronology, unique permanent IDs, map placement, locked records, old
+saves and the celestial profiles. The Windows smoke test renders every
+timeline position locked and unlocked. Both platforms share this code.

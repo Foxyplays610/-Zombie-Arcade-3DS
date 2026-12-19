@@ -33,7 +33,7 @@ static int pathPlayerCol=-1,pathPlayerRow=-1;
 static bool pathDirty=true;
 '''
 functions=''.join(function(n) for n in ('mapTileBlocked','mapBlocked','mapBlockedBody','lineOfSight','bulletHitsWall','clampf','playerUpper','updateCamera','dist2','crateReachable','nearHospitalStair','refreshPaths','chaseTarget','validSpawnTile','findSpawnPoint'))
-functions+='\n#include "route_guide.h"\n'
+functions+='\n#include "route_guide.h"\n#include "context_archive.h"\n#include "divine_profiles.h"\n'
 test=r'''
 int main(int argc,char **argv){
  buildMaps();currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
@@ -48,11 +48,46 @@ int main(int argc,char **argv){
  }
  for(int i=0;i<OUT_LOG_COUNT;i++){
     const GzLog *l=&outskirtsLogs[i];
-    assert(l->archiveId==10+i&&loreLog(OUT_LOG_START+i)==l);
+    assert(l->archiveId==10+i&&loreLog(loreStartForMap(0)+i)==l);
     assert(MAPS[0][l->r][l->c]=='p'&&pathDist[l->r][l->c]!=65535);
     g.px=l->c*20+10;g.py=l->r*20+10;assert(crateReachable(l->c,l->r));
  }
- for(int i=0;i<OUT_LOG_START;i++)assert(loreLog(i)->archiveId==i);
+ // The archive stores stable IDs, never chronology ranks. All current
+ // notes occur once, sorted by their explicit narrative order.
+ const int story[]={4,0,10,1,2,3,11,12,13,14,5,6,8,7,9};
+ assert(LORE_LOG_COUNT==sizeof story/sizeof story[0]);
+ bool ids[CONTEXT_ARCHIVE_CAPACITY]={0};int previous=0,registryCount=0;
+ for(unsigned set=0;set<LORE_SET_COUNT;set++)registryCount+=loreSets[set].count;
+ assert(registryCount==LORE_LOG_COUNT);
+ ContextArchive read={0},loaded={0};
+ assert(loreCountForMap(0)==5&&loreCountForMap(1)==0&&loreCountForMap(2)==5&&loreCountForMap(3)==5);
+ assert(loreTimelineIndex(-1)==-1&&loreTimelineIndex(LORE_LOG_COUNT)==-1);
+ assert(loreTimelineStep(0,-1)==0&&loreTimelineStep(LORE_LOG_COUNT-1,1)==LORE_LOG_COUNT-1);
+ for(int p=0;p<LORE_LOG_COUNT;p++){
+    int i=loreTimelineIndex(p);const GzLog *log=loreLog(i);
+    assert(log&&log->archiveId==story[p]&&loreTimelinePosition(i)==p);
+    assert(log->archiveId>=0&&log->archiveId<CONTEXT_ARCHIVE_CAPACITY&&!ids[log->archiveId]);
+    assert(log->storyOrder>previous);
+    ids[log->archiveId]=true;previous=log->storyOrder;
+    int map=loreMapForIndex(i);
+    assert(i>=loreStartForMap(map)&&i<loreStartForMap(map)+loreCountForMap(map));
+    assert(MAPS[map][log->r][log->c]==(map==0?'p':'O'));
+    assert(!contextHas(&read,log->archiveId));
+ }
+ // A preexisting save with three discovered records and both celestial
+ // profiles still unlocks precisely those IDs at their new timeline slots.
+ assert(contextUnlock(&read,3)&&contextUnlock(&read,4)&&contextUnlock(&read,12));
+ assert(divineFound(&read)==2);
+ for(int p=0;p<LORE_LOG_COUNT;p++){
+     int id=loreLog(loreTimelineIndex(p))->archiveId;
+     assert(contextHas(&read,id)==(id==3||id==4||id==12));
+ }
+ for(int p=LORE_LOG_COUNT-1;p>=0;p--){
+     int i=loreTimelineIndex(p);
+     assert(loreLog(i)->archiveId==story[p]);contextUnlock(&loaded,story[p]);
+ }
+ for(int p=0;p<LORE_LOG_COUNT;p++)assert(contextHas(&loaded,loreLog(loreTimelineIndex(p))->archiveId));
+ puts("Story timeline: all 15 notes in chronological order, unchanged map positions and IDs, reverse discovery, existing unlocks, celestial compatibility and bounds passed.");
  int c,r;assert(hospitalStairLink(HOSP_STAIR_C,HOSP_STAIR_R,&c,&r)&&r==HOSP_STAIR_R+HOSP_OFFSET);
  assert(hospitalStairLink(c,r,&c,&r)&&c==HOSP_STAIR_C&&r==HOSP_STAIR_R);
  float sx=c*20+10,sy=r*20+10,uy=(r+HOSP_OFFSET)*20+10;

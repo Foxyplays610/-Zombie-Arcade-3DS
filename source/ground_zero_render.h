@@ -101,10 +101,10 @@ static void gzDrawLabels(void){
         drawText(signs[i].name,x+4,y+2,.38f,C2D_Color32(230,216,169,255));
     }
     for(int i=0;i<GZ_LOG_COUNT;i++){
-        if(i==GZ_LOG_COUNT-1&&!secretRoomOpen)continue;
+        if(gzLogs[i].archiveId==4&&!secretRoomOpen)continue;
         float x=gzLogs[i].c*20+10,y=gzLogs[i].r*20+10;
         if(onScreen(x,y,25)){
-            u32 c=(g.loreRead&(1u<<i))?C2D_Color32(104,173,153,255):C2D_Color32(247,205,102,255);
+            u32 c=contextHas(&g.loreRead,gzLogs[i].archiveId)?C2D_Color32(104,173,153,255):C2D_Color32(247,205,102,255);
             C2D_DrawRectSolid(x-3,y-9,.25f,6,3,c);
             C2D_DrawRectSolid(x-1,y-10,.26f,2,1,c);
         }

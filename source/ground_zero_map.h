@@ -1,13 +1,13 @@
 /* Ground Zero — fictional reactor campus. Every visible solid prop is a
  * blocking tile; every door and walk lane is part of the same collision grid. */
-typedef struct {int c,r;const char *title;const char *line[6];int archiveId;} GzLog;
+typedef struct {int c,r;const char *title;const char *line[6];int archiveId;int storyOrder;} GzLog;
 #define GZ_LOG_COUNT 5
 static const GzLog gzLogs[GZ_LOG_COUNT]={
- {28,28,"01 / INCIDENT REPORT",{"A blast shook the station.","The sky turned ash-green.","Emergency calls from the hospital","stopped shortly after the disaster.","Someone knew this would happen.",NULL},0},
- {6,10,"02 / HOSPITAL RECORD",{"An elderly patient died of the flu.","Fallout reached the hospital.","Something impossible awakened.","The illness fused with her blood","and became a hungry parasite.",NULL},1},
- {39,5,"03 / INFECTION NOTES",{"The parasite hungers for blood.","The infected no longer act human.","Bites and scratches spread it.","Keep away from their hands and jaws.","The dead are not truly resting.",NULL},2},
- {14,27,"04 / THE FERRYMAN",{"The last nurse wrote of a figure","standing beside the dying.","His name was Tung Tung.","He gathers the souls of those","worthy of entering heaven.",NULL},3},
- {49,4,"05 / THE DIVINE ARCHIVE",{"This was never an accident.","Drake Berry, god of our universe,","grew bored of humanity.","He caused the reactor disaster","to make things interesting.","Tung Tung remembers every soul."},4}
+ {28,28,"INCIDENT REPORT",{"A blast shook the station.","The sky turned ash-green.","Emergency calls from the hospital","stopped shortly after the disaster.","Someone knew this would happen.",NULL},0,200},
+ {6,10,"HOSPITAL RECORD",{"An elderly patient died of the flu.","Fallout reached the hospital.","Something impossible awakened.","The illness fused with her blood","and became a hungry parasite.",NULL},1,400},
+ {39,5,"INFECTION NOTES",{"The parasite hungers for blood.","The infected no longer act human.","Bites and scratches spread it.","Keep away from their hands and jaws.","The dead are not truly resting.",NULL},2,500},
+ {14,27,"THE FERRYMAN",{"The last nurse wrote of a figure","standing beside the dying.","His name was Tung Tung.","He gathers the souls of those","worthy of entering heaven.",NULL},3,600},
+ {49,4,"THE DIVINE ARCHIVE",{"This was never an accident.","Drake Berry, god of our universe,","grew bored of humanity.","He caused the reactor disaster","to make things interesting.","Tung Tung remembers every soul."},4,100},
 };
 typedef struct {int c0,r0,c1,r1;} GzPoolRegion;
 #define GZ_POOL_COUNT 4
