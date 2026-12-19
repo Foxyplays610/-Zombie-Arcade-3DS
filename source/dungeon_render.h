@@ -1,11 +1,15 @@
-/* Original pixel silhouettes. No additional textures or per-frame assets.
- * The cinematic uses the existing cathedral art and low-cost pixel geometry. */
+/* A pre-baked 64px cast sheet replaces the old rectangle characters;
+ * the original geometry remains a texture-failure fallback. */
 static u32 dunCol(int r,int g,int b){return C2D_Color32(r,g,b,255);}
 static void dunRect(float x,float y,float z,float w,float h,u32 c){C2D_DrawRectSolid(x,y,z,w,h,c);}
 static void dunPixel(float x,float y,float scale,float depth,int xx,int yy,int w,int h,u32 c){
     dunRect(x+xx*scale,y+yy*scale,depth,w*scale,h*scale,c);
 }
 static void dunPerson(float cx,float feet,float size,float z,int actor,bool kneel){
+    if(spriteExtraReady){
+        int id=kneel?(actor==2?7:6):actor;
+        spriteCastDraw(id,cx-size*.5f,feet-size,z,size);return;
+    }
     // 16x24 pixel characters. Josh is an adult prophet; Scott is an adult
     // civilian; Drake's partner has an original, modest costume.
     float s=size/24.f,x=cx-8*s,y=feet-24*s+(kneel?5*s:0);

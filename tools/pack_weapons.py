@@ -8,6 +8,7 @@ import zlib
 from pack_art32 import grade_pixel, chunk
 
 def make_png(source, dest, rgba=None):
+    from sprite_refresh import material_finish
     ihdr = source.read_bytes()[:24]
     assert ihdr[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", ihdr[16:24]) == (128,128), "weapons.png must be 128x128"
     if rgba is None:
@@ -16,10 +17,12 @@ def make_png(source, dest, rgba=None):
     rows = [bytearray(512*4) for _ in range(256)]
     for i in range(16):
         sx,sy=(i%4)*32,(i//4)*32
+        cell=b"".join(rgba[((sy+row)*128+sx)*4:((sy+row)*128+sx+32)*4] for row in range(32))
+        if i not in (10,11,13):cell=material_finish(cell,32,i)
         for grade in range(4):
             x,y=sx+(grade%2)*128,sy+(grade//2)*128
             for row in range(32):
-                pixelrow=rgba[((sy+row)*128+sx)*4:((sy+row)*128+sx+32)*4]
+                pixelrow=cell[row*128:(row+1)*128]
                 if grade!=0 and i not in (10,11,13):
                     pixelrow=b"".join(grade_pixel(pixelrow[col*4:col*4+4],grade,"PLAYER_WEAPON",col,row) for col in range(32))
                 rows[y+row][x*4:(x+32)*4]=pixelrow

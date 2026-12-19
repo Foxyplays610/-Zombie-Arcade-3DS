@@ -524,6 +524,13 @@
       "desc": "Opened a hidden staircase beneath Hollow Cathedral at wave ten, added Drake's throne cinematic, Scott's rescue choice and Josh's branching two-phase encounter.",
       "commit": "DUNGEON74",
       "sourceIndex": 79
+    },
+    {
+      "version": 74.1,
+      "title": "THE DUNGEON - SPRITE REFRESH",
+      "desc": "Remastered James, infected, cultists, fusions, weapons, world props and Dungeon characters; added unique pickup icons and fixed hidden cinematic subtitles. No new levels.",
+      "commit": "SPRITES741",
+      "sourceIndex": 80
     }
   ],
   "maps": {

@@ -5,7 +5,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-import pack_forest, pack_dirt_road, pack_hospital, pack_art32, pack_yard, pack_ground_zero, pack_fusion, pack_cathedral, pack_legacy, pack_pixel_font, pack_weapons
+import pack_divine, pack_sprite_extra, pack_forest, pack_dirt_road, pack_hospital, pack_art32, pack_yard, pack_ground_zero, pack_fusion, pack_cathedral, pack_legacy, pack_pixel_font, pack_weapons
 
 gen = ROOT / 'pc/generated'
 assets = ROOT / 'pc/dist/assets'
@@ -23,6 +23,7 @@ def make(name, fn, symbol):
     fn(png)
     (gen / (name+'_texture.h')).write_text('#pragma once\n'+atlas(name,png,symbol))
 
+make('sprite_extra',pack_sprite_extra.build_png,'spriteExtraTextureData')
 make('art32', lambda p: pack_art32.make_png(ROOT/'source/art32.h',p), 'artTextureData')
 make('yard', pack_yard.make_png, 'yardTextureData')
 make('ground_zero', pack_ground_zero.build_png, 'groundZeroTextureData')
@@ -33,7 +34,7 @@ make('fusion', pack_fusion.build_png, 'fusionTextureData')
 make('hospital', pack_hospital.build_png, 'hospitalTextureData')
 make('cathedral', pack_cathedral.build_png, 'cathedralTextureData')
 make('weapon', lambda p: pack_weapons.make_png(ROOT/'assets/weapons.png',p,Image.open(ROOT/'assets/weapons.png').convert('RGBA').tobytes()), 'weaponTextureData')
-make('divine', lambda p: Image.open(ROOT/'assets/divine_atlas.png').save(p), 'divineTextureData')
+make('divine', lambda p: pack_divine.make_png(ROOT/'assets/divine_atlas.png',p,Image.open(ROOT/'assets/divine_atlas.png').convert('RGBA').tobytes()), 'divineTextureData')
 png=gen/'pixel_font.png'
 metrics=pack_pixel_font.build_png(png)
 (gen/'pixel_font_texture.h').write_text('#pragma once\n'+atlas('pixel_font',png,'pixelFontTextureData','static const unsigned char pixelFontWidths[95]={'+','.join(map(str,metrics))+'};\n'))

@@ -118,6 +118,18 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==80:
+        # Final Dungeon patch: real refreshed sprite cells, not mock artwork.
+        from sprite_refresh import base_actor,robe
+        _,atlas=special[67]
+        for rr in range(12):
+            for cc in range(22):
+                blit(a,atlas[3 if rr==0 or cc in (0,21) else 1 if 8<=cc<=13 else 0],cc*6,rr*5,6,5,0)
+        for i,x,y,w in [(29,52,40,21),(41,14,14,19),(44,34,27,17),(47,86,22,24),(50,107,35,18)]:
+            blit(a,base_actor(i),x,y,w,w,0,"PLAYER" if i==29 else "NORMAL")
+        blit(a,robe(0,32,False,False,"josh"),57,13,24,24,0)
+        rect(a,2,2,93,9,(19,23,27));tiny(a,5,4,"SPRITE REFRESH",(244,194,109))
+        return a
     if era==79:
         # Original miniature of the dungeon's ritual chamber and boss encounter.
         _,atlas=special[67]
@@ -316,7 +328,7 @@ def preview(e,maps,art,special,root):
 def build(root,out):
     history=json.loads((root/"assets/legacy_history.json").read_text())
     entries=history["entries"];maps=history["maps"]
-    assert len(entries)>0 and all(e["version"]==i for i,e in enumerate(entries))
+    assert entries and entries[0]["version"]==0 and all(a["version"]<b["version"] for a,b in zip(entries,entries[1:]))
     art=load_art(root)
     reactor=[gz.ground(30,(81,87,81)),yard.concrete(31,True),gz.lab(),yard.asphalt(),gz.wall(),gz.wall(True),gz.stripe(),gz.contamination(),gz.vessel(),gz.console(),gz.apparatus(),yard.barrels(),yard.fence(),gz.stripe(True)]
     cathedral=[cat.stone(),cat.carpet(),cat.paving(),cat.wall(),cat.wall(True),cat.pew(),cat.box(),cat.door(),cat.altar(),cat.candle(),cat.lectern()]+[cat.rank(i) for i in range(5)]

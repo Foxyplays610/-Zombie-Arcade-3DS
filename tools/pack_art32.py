@@ -48,6 +48,7 @@ def grade_pixel(pixel, style, name, x, y):
     return bytes(tuple(max(0,min(255,round(v))) for v in rgb)+(a,))
 
 def make_png(source, dest):
+    from sprite_refresh import base_actor, material_finish
     text = source.read_text()
     palette = read_array(text, "artColors")
     offsets = read_array(text, "artOffsets")
@@ -67,6 +68,9 @@ def make_png(source, dest):
             assert 0 < run_length <= 63 and color < len(palette)
             pixels += palette[color].to_bytes(4,"big") * run_length
         assert len(pixels) == 32*32*4, (i,len(pixels))
+        replacement=base_actor(i)
+        if replacement is not None:pixels=replacement
+        elif i!=27:pixels=material_finish(pixels,32,i)
         for grade in range(4):
             x = (i%8)*32 + (grade%2)*256
             y = (i//8)*32 + (grade//2)*256

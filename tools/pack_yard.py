@@ -132,6 +132,7 @@ def stain():
     return t
 
 def make_png(dest):
+    from sprite_refresh import material_finish
     tiles=[concrete(),concrete(2,True),asphalt(),rails(),rails(True),wall(),wall(True),hazard(),
            container((144,74,56),8),container((66,113,119),9),container((143,128,67),10),
            machine(),barrels(),fence(),grate(),stain()]
@@ -139,7 +140,7 @@ def make_png(dest):
     width=256
     rows=[bytearray(width*4) for _ in range(width)]
     for i,t in enumerate(tiles):
-        pixels=t.bytes();assert len(pixels)==4096
+        pixels=material_finish(t.bytes(),32,i);assert len(pixels)==4096
         for grade in range(4):
             x=(i%4)*32+(grade%2)*128;y=(i//4)*32+(grade//2)*128
             for row in range(32):

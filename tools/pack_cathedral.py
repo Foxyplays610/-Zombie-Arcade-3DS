@@ -94,11 +94,12 @@ def rank(i):
     return t
 
 def build_png(dest):
+    from sprite_refresh import robe,material_finish
     tiles=[stone(),carpet(),paving(),wall(),wall(True),pew(),box(),door(),altar(),candle(),lectern()]+[rank(i) for i in range(5)]
     names=['FLOOR','FLOOR','FLOOR','WALL','WINDOW','FURNITURE','CRATE','DOOR','MACHINE','LAMP','CONSOLE']+['ZOMBIE']*5
     width=256;rows=[bytearray(width*4) for _ in range(width)]
     for i,t in enumerate(tiles):
-        pix=t.bytes();assert len(pix)==4096
+        pix=robe(i-11) if i>=11 else material_finish(t.bytes(),32,i);assert len(pix)==4096
         for grade in range(4):
             x=(i%4)*32+(grade%2)*128;y=(i//4)*32+(grade//2)*128
             for row in range(32):

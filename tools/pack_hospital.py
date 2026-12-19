@@ -70,11 +70,12 @@ def tiles():
     return [floor(),floor(1),wall(),wall(True),bed(True),bed(False),desk(),cabinet(),stairs(True),stairs(False),threshold(),cross(),paper(),floor(),floor(1),wall()]
 
 def build_png(dest):
+    from sprite_refresh import material_finish
     cells=tiles();rows=[bytearray(256*4) for _ in range(256)]
     for grade in range(4):
         for i,t in enumerate(cells):
             ox=(grade%2)*128+(i%4)*32;oy=(grade//2)*128+(i//4)*32
-            raw=t.bytes()
+            raw=material_finish(t.bytes(),32,i)
             for y in range(32):
                 stripe=raw[y*128:(y+1)*128]
                 if grade:stripe=b''.join(grade_pixel(stripe[x*4:x*4+4],grade,"HOSPITAL",x,y) for x in range(32))

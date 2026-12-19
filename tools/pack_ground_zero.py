@@ -109,12 +109,13 @@ def mutant(husk=False):
     return t
 
 def build_png(dest):
+    from sprite_refresh import humanoid,material_finish
     tiles=[ground(30,(81,87,81)),concrete(31,True),lab(),asphalt(),wall(),wall(True),
            stripe(),contamination(),vessel(),console(),apparatus(),barrels(),fence(),stripe(True),mutant(),mutant(True)]
     names=['GROUND','CONCRETE','FLOOR','ASPHALT','WALL','WINDOW','HAZARD','FLOOR','MACHINE','CONSOLE','MACHINE','BARRELS','FENCE','DOOR','RUNNER_LEECH','TANK_HUSK']
     width=256;rows=[bytearray(width*4) for _ in range(width)]
     for i,t in enumerate(tiles):
-        pix=t.bytes();assert len(pix)==4096
+        pix=humanoid("leech" if i==14 else "husk") if i>=14 else material_finish(t.bytes(),32,i);assert len(pix)==4096
         for grade in range(4):
             x=(i%4)*32+(grade%2)*128;y=(i//4)*32+(grade//2)*128
             for row in range(32):

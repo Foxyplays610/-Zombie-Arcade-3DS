@@ -66,6 +66,9 @@ jobs:
 
       - name: Test dungeon encounter choice and phase logic
         run: cc -std=c11 -Wall -Wextra tools/test_dungeon.c -o /tmp/test-za-dungeon && /tmp/test-za-dungeon
+      - name: Test remastered sprite atlases and cinematic subtitle layer
+        run: python3 tools/test_sprite_refresh.py
+
       - name: Test combat save and audio stability
         run: python3 tools/test_stability.py
 

@@ -98,12 +98,23 @@ def hybrid(a,b,i):
     return t
 
 def build_png(dest):
+    from sprite_refresh import material_finish
     width=height=512
     rows=[bytearray(width*4) for _ in range(height)]
     i=0
     for a in range(9):
         for b in range(a,9):
-            pix=hybrid(a,b,i).bytes()
+            tile=hybrid(a,b,i)
+            # Distinct segmented arm plates, glimmering seams and recipe-colored trim.
+            c1,h1=PALETTES[a];c2,h2=PALETTES[b]
+            for x,c,h in ((11,c1,h1),(20,c2,h2)):
+                tile.rect(x,12,1,2,h);tile.p(x,15,h)
+                tile.p(x,21,c);tile.p(x,23,h)
+            if a==b==2:
+                for x in (4,25):tile.line(x,14,x+2,16,(191,205,193));tile.p(x,19,(234,194,106))
+            else:
+                for x,y,c in ((12,6,h1),(19,6,h2),(10,17,h1),(21,17,h2),(10,25,h1),(20,25,h2)):tile.p(x,y,c)
+            pix=material_finish(tile.bytes(),32,i,True)
             for grade in range(4):
                 x=(grade%2)*256+(i%8)*32;y=(grade//2)*256+(i//8)*32
                 for row in range(32):

@@ -1,7 +1,7 @@
 /* Scripted, non-graphic story scenes shared by both platform targets. */
 static void dunCaption(const char *speaker,const char *one,const char *two){
-    dunRect(0,185,.83f,400,55,dunCol(17,13,26));
-    dunRect(0,185,.84f,400,1,dunCol(151,111,75));
+    dunRect(0,185,.74f,400,55,dunCol(17,13,26));
+    dunRect(0,185,.75f,400,1,dunCol(151,111,75));
     if(speaker)drawText(speaker,12,190,.42f,dunCol(239,191,103));
     if(one)indexCenter(one,4,392,204,.48f,dunCol(239,235,221));
     if(two)indexCenter(two,4,392,219,.48f,dunCol(239,235,221));
@@ -50,7 +50,8 @@ static void dunIntroTop(void){
     float walk=clampf(t/3.f,0,1)*48;
     if(t<12.1f){
         float zx=136+walk-offset;
-        if(t<3.5f){if(catArtReady){catGradeDraw(0,13,zx-65,93,.40f,53,NULL);catGradeDraw(0,13,zx+49,93,.40f,53,NULL);}
+        if(t<3.5f){if(spriteExtraReady){dunPerson(zx-40,147,58,.4f,2,false);dunPerson(zx+75,147,58,.4f,2,false);}
+            else if(catArtReady){catGradeDraw(0,13,zx-65,93,.40f,53,NULL);catGradeDraw(0,13,zx+49,93,.40f,53,NULL);}
             else {dunPerson(zx-40,147,58,.4f,2,false);dunPerson(zx+75,147,58,.4f,2,false);}}
         else{dunPerson(zx-40,147,56,.4f,2,true);dunPerson(zx+75,147,56,.4f,2,true);}
     }

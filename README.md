@@ -65,3 +65,9 @@ Bestiary counters unlock immediately in memory; ordinary, cult and fusion record
 - The hidden staircase between the Hollow Cathedral statues opens at wave 10 and leads directly into the new main-level dungeon. No new transit level.
 - Watch the throne-room cinematic, then choose whether to rescue Scott. Rescue him to prevent the second phase; decline and Josh transforms at 30% health.
 - The traveler map tracks the direct dungeon route. Existing save data and chronological notes remain intact. After the encounter, regular survival waves begin.
+
+### v74.1 — The Dungeon: Sprite Refresh
+
+- Remastered character art, enemy variants, all 45 fusions, cultists, weapons and environmental textures with additional hand-authored shading and detailing.
+- The Dungeon cast uses 64-pixel sprites, with new kneeling and transformed poses. Collectibles have 12 distinct icons.
+- Fixed the subtitle layer so cinematic dialogue is visible. Existing collision, encounters, controls, save IDs and map routes are unchanged.

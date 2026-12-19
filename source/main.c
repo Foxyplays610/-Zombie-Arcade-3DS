@@ -34,6 +34,7 @@
 #include "legacy_texture.h"
 #include "hospital_texture.h"
 #include "traveler_map_texture.h"
+#include "sprite_extra_texture.h"
 #include "legacy_history.h"
 
 #define TOP_W 400
@@ -1662,6 +1663,7 @@ static inline bool onScreen(float x,float y,float margin) {
 }
 #include "divine_render.h"
 #include "cathedral_render.h"
+#include "sprite_extra_render.h"
 #include "dungeon_render.h"
 #include "ground_zero_render.h"
 #include "hospital_render.h"
@@ -2080,6 +2082,7 @@ static void drawArena(void) {
         Pickup *p = &g.pickups[i];
         if (!p->active || !onScreen(p->x,p->y,18)||!fxActorVisible(p->x,p->y)) continue;
         if (p->life < 2.0f && ((int)(p->life * 8)) % 2) continue;
+        if(spriteExtraReady&&!p->rareWeapon){spritePickupDraw(p->type,p->x,p->y,.34f);continue;}
         u32 pc = p->rareWeapon ? C2D_Color32(255,205,60,255) : puColor(p->type,255);
         C2D_DrawRectSolid(p->x-7,p->y-5,0.30f,14,11,C2D_Color32(24,29,31,255));
         C2D_DrawRectSolid(p->x-6,p->y-6,0.31f,12,11,pc);
@@ -2586,7 +2589,7 @@ static void drawContextBottom(void){
         if(i==0)snprintf(buf,sizeof buf,"%d / %d RECORDS",archivedLogCount(),LORE_LOG_COUNT);
         else if(i==1)snprintf(buf,sizeof buf,"%d / %d PROFILES",bestiaryFound(baseRecord,BESTIARY_BASE_COUNT)+bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT)+bestiaryFound(cultRecord,CULT_COUNT),BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT+CULT_COUNT);
         else if(i==2)snprintf(buf,sizeof buf,"%d / %d PROFILES",divineFound(&loreArchive),DIVINE_COUNT);
-        else if(i==3)snprintf(buf,sizeof buf,"V0.0 - V%d.0  |  %d ENTRIES",LEGACY_COUNT-1,LEGACY_COUNT);
+        else if(i==3)snprintf(buf,sizeof buf,"V0.0 - V%.1f  |  %d ENTRIES",legacyDisplayVersion(LEGACY_COUNT-1),LEGACY_COUNT);
         else snprintf(buf,sizeof buf,"%d / %u LOCATIONS VISITED",travelVisitedCount(&travelArchive),(unsigned)TRAVEL_PLACE_COUNT);
         drawText(buf,52,y+17,.36f,white);
         if(selected)drawText(">",294,y+7,.58f,gold);
@@ -2827,6 +2830,7 @@ int main(void) {
     travelerMapReady=initTravelerMap();
     fusionArtReady=initFusionArt();
     weaponArtReady=initWeaponArt();
+    spriteExtraReady=initSpriteExtra();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *right = NULL; // allocated only when actual stereoscopic output is needed
     C3D_RenderTarget *bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
@@ -2854,7 +2858,7 @@ int main(void) {
 
 #ifdef ZA_PC
     if(pcSmokeRequested()){
-        if(!artReady||!yardArtReady||!gzArtReady||!dirtArtReady||!forestArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!travelerMapReady||!fusionArtReady||!weaponArtReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
+        if(!artReady||!yardArtReady||!gzArtReady||!dirtArtReady||!forestArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!travelerMapReady||!fusionArtReady||!weaponArtReady||!spriteExtraReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
         TravelArchive savedTravel=travelArchive;travelArchive=travelEmpty();
         // Empty Context map before the first run: no fabricated current location.
         openTravelerMap(ST_CONTEXT);
@@ -3070,7 +3074,7 @@ int main(void) {
         }
         cultRecord[0]=previousCult;cultDirty=false;
         fprintf(stderr,"Cathedral stereo stress: %u left-eye draw submissions, %u total, shared beam; duplicate kill guard passed.\n",leftCount,bothCount);
-        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 7 maps, all 6 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
+        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 8 maps, all 7 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
 #endif
@@ -3317,6 +3321,7 @@ int main(void) {
     C2D_Fini();
     fxDeleteLightMasks();
     if (weaponArtReady) C3D_TexDelete(&weaponTexture);
+    if(spriteExtraReady)C3D_TexDelete(&spriteExtraTexture);
     if (yardArtReady) C3D_TexDelete(&yardTexture);
     if (gzArtReady) C3D_TexDelete(&gzTexture);
     if (dirtArtReady) C3D_TexDelete(&dirtTexture);

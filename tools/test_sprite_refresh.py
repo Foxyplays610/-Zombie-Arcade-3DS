@@ -1,0 +1,49 @@
+"""Validate baked art dimensions, animation identities, alpha and mirrors."""
+import argparse, pathlib, struct, tempfile,zlib
+import pack_art32,pack_sprite_extra,pack_cathedral,pack_fusion,pack_ground_zero,pack_weapons
+from sprite_refresh import base_actor,dungeon_cells,pickup_icon,material_finish
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+def decode(path):
+    b=path.read_bytes();i=8;data=b'';wh=None
+    while i<len(b):
+        n=struct.unpack('>I',b[i:i+4])[0];k=b[i+4:i+8];x=b[i+8:i+8+n];i+=12+n
+        if k==b'IHDR':wh=struct.unpack('>II',x[:8]);assert x[8:10]==b'\x08\x06'
+        if k==b'IDAT':data+=x
+    w,h=wh;raw=zlib.decompress(data);assert len(raw)==h*(1+w*4)
+    assert all(raw[y*(1+w*4)]==0 for y in range(h))
+    return w,h,b''.join(raw[y*(w*4+1)+1:(y+1)*(w*4+1)] for y in range(h))
+def cell(a,w,x,y,n):
+    return b''.join(a[((y+r)*w+x)*4:((y+r)*w+x+n)*4] for r in range(n))
+def check_sprite(raw,n):
+    assert len(raw)==n*n*4
+    assert 0<sum(a>0 for a in raw[3::4])<n*n
+    assert len(set(raw[i:i+4] for i in range(0,len(raw),4)))>=7
+def main():
+    a=argparse.ArgumentParser();a.add_argument('--weapons',type=pathlib.Path,default=ROOT/'assets/weapons.png');args=a.parse_args()
+    base=[base_actor(i) for i in range(29,59)]
+    actors=dungeon_cells();icons=[pickup_icon(i) for i in range(12)]
+    for group,n in [(base,32),(actors,64),(icons,32)]:
+        assert len(set(group))==len(group)
+        for raw in group:check_sprite(raw,n);assert material_finish(raw,n)[3::4]==raw[3::4]
+    with tempfile.TemporaryDirectory() as td:
+        td=pathlib.Path(td);p=td/'atlas.png'
+        pack_art32.make_png(ROOT/'source/art32.h',p);w,h,raw=decode(p);assert (w,h)==(512,512)
+        for i,expected in enumerate(base,29):assert cell(raw,w,i%8*32,i//8*32,32)==expected
+        pack_sprite_extra.build_png(p);w,h,raw=decode(p);assert (w,h)==(256,256)
+        for i,sprite in enumerate(actors):assert cell(raw,w,i%4*64,i//4*64,64)==sprite
+        for i,sprite in enumerate(icons):assert cell(raw,w,i%8*32,128+i//8*32,32)==sprite
+        for module,size,count,start in [(pack_cathedral,256,5,11),(pack_ground_zero,256,2,14),(pack_fusion,512,45,0)]:
+            module.build_png(p);w,h,raw=decode(p);assert (w,h)==(size,size)
+            side=size//64;cells=[cell(raw,w,i%side*32,i//side*32,32) for i in range(start,start+count)]
+            assert len(set(cells))==count
+            for c in cells:check_sprite(c,32)
+        pack_weapons.make_png(args.weapons,p);w,h,raw=decode(p);assert (w,h)==(512,256)
+        for grade in range(4):
+            for i in range(16):
+                x=(grade%2)*128+i%4*32;y=(grade//2)*128+i//4*32
+                left=cell(raw,w,x,y,32);right=cell(raw,w,x+256,y,32)
+                assert right==b''.join(left[row*128:(row+1)*128] for row in reversed(range(32)))
+    cap=(ROOT/'source/dungeon_cinematic.h').read_text()
+    assert 'dunRect(0,185,.74f' in cap and 'dunRect(0,185,.75f' in cap
+    print('Sprite refresh: 30 unique actor frames, 8 detailed cast poses, 12 pickups, 5 cult ranks, 2 mutants, 45 hybrids, four lighting grades and mirrored weapon cells passed.')
+if __name__=='__main__':main()

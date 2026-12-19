@@ -39,9 +39,10 @@ def puddle():
 def tiles():return [dirt(0),dirt(1),dirt(2),puddle()]
 
 def build_png(dest):
+    from sprite_refresh import material_finish
     width=128; rows=[bytearray(width*4) for _ in range(width)]
     for i,t in enumerate(tiles()):
-        pix=t.bytes()
+        pix=material_finish(t.bytes(),32,i)
         for grade in range(4):
             x=(i%2)*32+(grade%2)*64;y=(i//2)*32+(grade//2)*64
             for row in range(32):
