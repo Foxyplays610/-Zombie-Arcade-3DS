@@ -182,3 +182,7 @@ and 6 record the two actual forest transitions. Never reuse the retired ID.
 ### Stability (v73.0)
 
 Defeat records use the existing file formats and update immediately in RAM; flush all three at quiet intermissions, gameplay exit or program shutdown. Never write directly from killZombie. The audio engine preloads one linear PCM buffer per unique sound; channels retain distinct wave descriptors, rate and gain. The player path field is invalidated by a tile change or gate/door state change; center-to-center cardinal edges are exact for a radius below half a tile. Continuous architecture stays coplanar in stereo; character and isolated prop depth, night mask, fog and primary lighting remain. Stereo uses a smaller secondary FX budget, without changing the simulation. The PC stress test submits both eye views of a dense cathedral scene and checks cached lighting, draw count and duplicate-defeat handling; it does not measure 3DS frame time.
+
+### The Dungeon (v74.0)
+
+The fifth main map uses stable map ID 7. Cathedral opens its internal gate at wave 10. Dungeon steps and terrain match the collision grid; the route has travel leg ID 7. The intro and transformation use shared pixel-art drawing code, and the rescue choice is run-local. Both outcomes and the lethal-hit phase transition are covered by the Windows smoke test; the host tests cover the story decision and entrance geometry.

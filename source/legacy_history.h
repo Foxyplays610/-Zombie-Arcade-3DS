@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 74
+#define LEGACY_COUNT 75
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -79,6 +79,7 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE DIRT ROAD","Added the Dirt Road, northbound gates, radioactive puddles, a wave-five transit exit and a chronological Context story timeline.","DIRTROAD"},
     {"THE TRAVELER'S MAP","Added the Traveler's Map, persistent gold travel routes, a location marker and the forest sub-level linking Ground Zero to Hollow Cathedral.","TRAVMAP"},
     {"STABILITY UPDATE","Reduced kill-time I/O and audio work, optimized navigation and stereo Cathedral rendering, and fixed piercing hits, loot and spawn retries.","STABLE73"},
+    {"THE DUNGEON","Opened a hidden staircase beneath Hollow Cathedral at wave ten, added Drake's throne cinematic, Scott's rescue choice and Josh's branching two-phase encounter.","DUNGEON74"},
 };
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;

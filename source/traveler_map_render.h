@@ -63,6 +63,10 @@ static void drawTravelerTop(void){
     if(travelerMapReady){C2D_Image im={.tex=&travelerMapTexture,.subtex=&travelerMapSub};C2D_DrawImageAt(im,0,0,.1f,NULL,1,1);}
     else C2D_DrawRectSolid(0,0,.1f,400,240,hudCol(39,54,43));
     for(unsigned i=0;i<TRAVEL_LEG_COUNT;i++)travelerLine(&travelerLegs[i],travelTraversed(&travelArchive,travelerLegs[i].id));
+    C2D_DrawRectSolid(350,99,.25f,16,18,hudCol(60,46,65));
+    C2D_DrawRectSolid(354,103,.26f,8,14,hudCol(154,134,150));
+    C2D_DrawRectSolid(356,107,.27f,4,10,hudCol(27,19,34));
+    travelerLabel("DUNGEON",358,122,travelVisited(&travelArchive,DUNGEON_MAP));
     // Compact native-resolution labels avoid covering the main landmark art.
     travelerLabel("OUTSKIRTS",49,179,travelVisited(&travelArchive,0));
     travelerLabel("THE HIGHWAY",141,185,travelVisited(&travelArchive,HIGHWAY_MAP));

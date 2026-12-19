@@ -1,17 +1,18 @@
 #pragma once
-/* Campaign topology is independent of the four selectable main chapters. */
+/* Campaign topology is independent of the selectable main chapters. */
 #define EXIT_TILE '>'
 #define DIRT_TILE 'm'
 static bool routeGateOpen=false;
 static bool routeIsTransit(int map){return map==HIGHWAY_MAP||map==DIRT_ROAD_MAP||map==FOREST_MAP;}
 static bool routeHasContamination(int map){return map==2||map==DIRT_ROAD_MAP;}
-static bool routeExitNorth(int map){return map==1||map==DIRT_ROAD_MAP;}
+static bool routeExitNorth(int map){return map==1||map==DIRT_ROAD_MAP||map==3;}
 static int routeNext(int map){
-    switch(map){case 0:return HIGHWAY_MAP;case HIGHWAY_MAP:return 1;case 1:return DIRT_ROAD_MAP;case DIRT_ROAD_MAP:return 2;case 2:return FOREST_MAP;case FOREST_MAP:return 3;default:return -1;}
+    switch(map){case 0:return HIGHWAY_MAP;case HIGHWAY_MAP:return 1;case 1:return DIRT_ROAD_MAP;case DIRT_ROAD_MAP:return 2;case 2:return FOREST_MAP;case FOREST_MAP:return 3;case 3:return DUNGEON_MAP;default:return -1;}
 }
 static int routeUnlockWave(int map){return routeNext(map)<0?0:routeIsTransit(map)?5:10;}
-static int routeExitRow(int map){return routeExitNorth(map)?0:map==HIGHWAY_MAP?11:map==FOREST_MAP?FOREST_ROWS/2:18;}
+static int routeExitRow(int map){return map==3?5:routeExitNorth(map)?0:map==HIGHWAY_MAP?11:map==FOREST_MAP?FOREST_ROWS/2:18;}
 static int routeExitCol(int map){
+    if(map==3)return 27;
     if(map==1)return 27; // end of freight avenue
     if(map==DIRT_ROAD_MAP)return DIRT_COLS/2;
     if(map==FOREST_MAP)return FOREST_COLS-1;
@@ -21,6 +22,7 @@ static bool routeShouldOpen(int map,int wave){return routeNext(map)>=0&&wave>=ro
 static bool routeAtExit(int map,float x,float y,float moveX,float moveY){
     if(!routeGateOpen||routeNext(map)<0)return false;
     int c=routeExitCol(map),r=routeExitRow(map);
+    if(map==3)return moveY<0&&y>=100&&y<=112&&x>=547&&x<=573;
     if(routeExitNorth(map))return moveY<0&&y<=13&&x>=(c-1)*TILE_SIZE+7&&x<=(c+2)*TILE_SIZE-7;
     return moveX>0&&x>=(c+1)*TILE_SIZE-13&&y>=(r-1)*TILE_SIZE+7&&y<=(r+2)*TILE_SIZE-7;
 }
@@ -113,6 +115,7 @@ static void buildForest(void){
 static void buildRouteGates(void){
     for(int m=0;m<TOTAL_MAPS;m++)if(routeNext(m)>=0){
         int c=routeExitCol(m),r=routeExitRow(m);
+        if(m==3){MAPS[3][r][c]=MAPS[3][r][c+1]=EXIT_TILE;continue;}
         // Three-wide gates on the actual boundary; orientation is map-specific.
         for(int i=-1;i<=1;i++)MAPS[m][r+(routeExitNorth(m)?0:i)][c+(routeExitNorth(m)?i:0)]=EXIT_TILE;
     }

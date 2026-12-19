@@ -56,11 +56,12 @@
 #define MAP_COLS 72  // backing storage includes the new eastern district
 #define MAP_ROWS 54  // upper floor is a sealed virtual region
 #define TILE_SIZE 20
-#define MAIN_LEVELS 4
+#define MAIN_LEVELS 5
 #define HIGHWAY_MAP 4
 #define DIRT_ROAD_MAP 5
 #define FOREST_MAP 6
-#define TOTAL_MAPS 7
+#define DUNGEON_MAP 7
+#define TOTAL_MAPS 8
 #define HIGHWAY_COLS 72
 #define HIGHWAY_ROWS 22
 #define DIRT_COLS 32
@@ -198,6 +199,7 @@ static void buildYard(void){
 #include "cathedral_map.h"
 #include "outskirts_map.h"
 #include "lore_catalog.h"
+#include "dungeon_map.h"
 #include "route_map.h"
 #include "traveler_map.h"
 static void buildMaps(void) {
@@ -207,7 +209,7 @@ static void buildMaps(void) {
             for(int x=0;x<MAP_COLS;x++) MAPS[m][y][x]=m==0&&y>=TOWN_ROWS?'~':(x==0||y==0||x>=cols-1||y>=rows-1)?'#':'.';
             MAPS[m][y][MAP_COLS]=0;
         }
-        if(m==0){buildOutskirts();buildHospital();}else if(m==1)buildYard();else if(m==2)buildGroundZero();else if(m==3)buildCathedral();else if(m==HIGHWAY_MAP)buildHighway();else if(m==DIRT_ROAD_MAP)buildDirtRoad();else buildForest();
+        if(m==0){buildOutskirts();buildHospital();}else if(m==1)buildYard();else if(m==2)buildGroundZero();else if(m==3)buildCathedral();else if(m==HIGHWAY_MAP)buildHighway();else if(m==DIRT_ROAD_MAP)buildDirtRoad();else if(m==FOREST_MAP)buildForest();else buildDungeon();
     }
     buildRouteGates();
 }
@@ -227,7 +229,7 @@ static void toggleSound(void){
 }
 static bool secretRoomOpen=false;
 static bool survivalMode=false;
-static const char *LEVEL_NAMES[TOTAL_MAPS]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO","HOLLOW CATHEDRAL","THE HIGHWAY","THE DIRT ROAD","THE FOREST"};
+static const char *LEVEL_NAMES[TOTAL_MAPS]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO","HOLLOW CATHEDRAL","THE HIGHWAY","THE DIRT ROAD","THE FOREST","THE DUNGEON"};
 static bool mapTileBlocked(int col,int row) {
     if (col < 0 || col >= mapCols() || row < 0 || row >= mapRows()) return true;
     char tile = MAPS[currentMap][row][col];
@@ -391,13 +393,14 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
 static const char *LIGHT_GRADES[4]={"NORMAL","DAY","DUSK","NIGHT"};
 
 typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_CONFLUX,Z_TITAN,Z_COUNT } ZombieKind;
+#include "dungeon_story.h"
 #include "fusion_recipes.h"
 #include "bestiary.h"
 #include "cathedral_ranks.h"
@@ -419,12 +422,13 @@ static bool bulletFirstHit(Bullet *b,int slot){
 static void bulletResetHitSlot(Bullet *b,int slot){
     b->hit[slot>>5]&=~(1u<<(slot&31));
 }
-typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle,regenCd,hitT; int fusionId,cultRank; } Zombie;
+typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle,regenCd,hitT; int fusionId,cultRank; bool prophet; } Zombie;
 typedef struct {int a,b;float elapsed,flash;} FusionPool;
 typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
 
 typedef struct {
     State state;
+    DungeonStory dungeon;
     float px, py, face, invuln, fireCd;
     float gunKick, muzzleT, swingAngle, damageFlash; // presentation timers only
     float camX, camY;
@@ -767,7 +771,8 @@ static void searchContainer(void) {
 /* Stage-local state is discarded when traveling, but the current run stays
  * intact: no second starter kit, no loss of health, buffs, score or inventory. */
 static void enterStage(int map,bool traveling){
-    currentMap=map;g.level=map==HIGHWAY_MAP?1:map==DIRT_ROAD_MAP?2:map==FOREST_MAP?3:map;
+    currentMap=map;g.level=map==HIGHWAY_MAP?1:map==DIRT_ROAD_MAP?2:map==FOREST_MAP?3:map==DUNGEON_MAP?4:map;
+    g.dungeon=(DungeonStory){0};
     routeGateOpen=false;routeCacheMap=-1;secretRoomOpen=false;safeBarricaded=false;barricadeHp=0;
     pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
     g.state=ST_PLAY;g.wave=0;g.toSpawn=0;g.spawnT=0;g.waveDelay=1.f;
@@ -782,6 +787,7 @@ static void enterStage(int map,bool traveling){
     if(map==HIGHWAY_MAP){g.px=3.5f*TILE_SIZE;g.py=11.5f*TILE_SIZE;g.face=0;}
     else if(map==DIRT_ROAD_MAP){g.px=(DIRT_COLS*.5f+.5f)*TILE_SIZE;g.py=(DIRT_ROWS-3.5f)*TILE_SIZE;g.face=-PI_F*.5f;}
     else if(map==FOREST_MAP){g.px=3.5f*TILE_SIZE;g.py=(FOREST_ROWS/2+.5f)*TILE_SIZE;g.face=0;}
+    else if(map==DUNGEON_MAP){g.px=DUNGEON_PLAYER_X;g.py=DUNGEON_PLAYER_Y;g.face=-PI_F*.5f;}
     else if(traveling&&map==2){g.px=27.5f*TILE_SIZE;g.py=32.5f*TILE_SIZE;g.face=-PI_F*.5f;}
     else if(traveling){g.px=2.5f*TILE_SIZE;g.py=18.5f*TILE_SIZE;g.face=0;}
     else{g.px=27.5f*TILE_SIZE;g.py=(map==0?18.5f:31.5f)*TILE_SIZE;g.face=map>=2?-PI_F*.5f:0;}
@@ -801,11 +807,27 @@ static void resetRunAt(int map){
     g.survival=survivalMode;g.lives=g.survival?1:3;g.newRank=-1;
     g.medkits=1;g.bandages=1;g.owned[G_PISTOL]=true;g.mag[G_PISTOL]=12;g.ammo[G_PISTOL]=120;
     g.weapon=W_KNIFE;g.weaponT=99999;g.flashlight=true;
-    if(map==2||map==3){g.lightClock=86;g.medkits=2;}
+    if(map==2||map==3||map==DUNGEON_MAP){g.lightClock=86;g.medkits=2;}
     enterStage(map,false);
     indexBasePage=indexFusionPage=indexCultPage=0;indexCategory=0;
 }
-static void startRunAt(int map){resetRunAt(map);visitTravelLocation(map);}
+static void dungeonBegin(void){dungeonStoryBegin(&g.dungeon);g.state=ST_DUNGEON_INTRO;}
+static void dungeonOffer(void){if(g.dungeon.phase!=DUNGEON_INTRO)return;dungeonStoryOffer(&g.dungeon);g.state=ST_DUNGEON_CHOICE;}
+static void dungeonSelectRescue(bool save){
+    if(!dungeonStoryChoose(&g.dungeon,save))return;
+    g.zombies[0]=(Zombie){.x=DUNGEON_JOSH_X,.y=DUNGEON_JOSH_Y,.hp=JOSH_FIRST_HP,.maxHp=JOSH_FIRST_HP,
+        .active=true,.alerted=true,.alertTimer=999,.boss=true,.prophet=true,.kind=Z_SPITTER,.spitCd=1.5f,.groanCd=999};
+    // Ensure a viable starter encounter even after a long campaign.
+    if(g.ammo[G_PISTOL]+g.mag[G_PISTOL]<110)addAmmo(G_PISTOL,120-g.ammo[G_PISTOL]-g.mag[G_PISTOL]);
+    g.invuln=1.0f;g.state=ST_PLAY;audioPlaySfx(SFX_LEVEL);
+}
+static void dungeonFinishShift(void){
+    if(g.dungeon.phase!=DUNGEON_SHIFT)return;
+    dungeonStoryFinishShift(&g.dungeon);
+    Zombie *z=&g.zombies[0];z->hp=z->maxHp=JOSH_SECOND_HP;z->burn=z->hitT=0;z->spitCd=1.2f;z->alerted=true;
+    memset(g.bullets,0,sizeof g.bullets);g.invuln=1.2f;g.state=ST_PLAY;
+}
+static void startRunAt(int map){resetRunAt(map);visitTravelLocation(map);if(map==DUNGEON_MAP)dungeonBegin();}
 static void resetGame(void){startRunAt(selectedLevel);}
 #define TRAVEL_SECONDS 2.6f
 static int travelDestination=-1,travelOrigin=-1,travelTip=-1;
@@ -825,7 +847,7 @@ static void advanceTravel(float dt){
     }
     if(travelPrepared&&travelElapsed>=TRAVEL_SECONDS){
         if(travelTransition(&travelArchive,travelOrigin,travelDestination))travelArchiveDirty=true;
-        writeTravelArchive();g.state=ST_PLAY;travelDestination=-1;
+        writeTravelArchive();g.state=ST_PLAY;travelDestination=-1;if(currentMap==DUNGEON_MAP)dungeonBegin();
     }
 }
 static void syncRouteGate(void){
@@ -1006,8 +1028,18 @@ static void dropRareWeapon(float x, float y) {
     }
 }
 
+static bool dungeonDamageCheck(Zombie *z){
+    if(!z->prophet||!dungeonStoryNeedsShift(&g.dungeon,z->hp,z->maxHp))return false;
+    if(z->hp<1)z->hp=1;
+    dungeonStoryShift(&g.dungeon);g.state=ST_DUNGEON_SHIFT;audioPlaySfx(SFX_LEVEL);return true;
+}
 static void killZombie(Zombie *z, bool canDrop) {
     if(!z->active)return; // multiple damage sources must not count the same defeat twice
+    if(z->prophet){
+        if(dungeonDamageCheck(z)||g.dungeon.phase==DUNGEON_SHIFT)return;
+        z->active=false;g.dungeon.phase=DUNGEON_DONE;g.score+=2500;g.waveDelay=2.f;
+        g.combo++;audioPlaySfx(SFX_LEVEL);if(canDrop)dropRareWeapon(z->x,z->y);return;
+    }
     z->active = false;
     if(gzIsFusion(z)&&z->fusionId>=0&&z->fusionId<FUSION_RECIPE_COUNT){
         int id=z->fusionId;
@@ -1056,6 +1088,7 @@ static void swingMelee(void) {
         }
         z->hp -= (w->damage + 1);
         z->hitT=.12f;
+        if(dungeonDamageCheck(z))return;
         if (z->hp <= 0) killZombie(z, true);
     }
 }
@@ -1139,6 +1172,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         if(g.weaponT<=0){g.weapon=W_KNIFE;g.weaponT=99999;}
     }
     if (g.weapon != W_NONE && (held & (KEY_L | KEY_R | KEY_ZL | KEY_ZR)) && g.swingCd <= 0) swingMelee();
+    if(g.state!=ST_PLAY)return;
 
     // timers. When Time Stop runs out, the zombies lose track of the player.
     bool wasStopped = g.timer[PU_TIMESTOP] > 0;
@@ -1180,6 +1214,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             }
             if(z->armor>0)z->armor--;else z->hp-=b->damage>0?b->damage:1;
             z->hitT=.12f;
+            if(dungeonDamageCheck(z))return;
             if (z->hp <= 0) {
                 killZombie(z, true);
             } else if (b->fire) {            // fire rounds set the target burning
@@ -1204,7 +1239,8 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             z->burnTick -= dt;
             if (z->burnTick <= 0) {
                 z->burnTick += 0.5f;
-                if (--z->hp <= 0) { killZombie(z, true); continue; }
+                --z->hp;if(dungeonDamageCheck(z))return;
+                if(z->hp<=0){killZombie(z,true);continue;}
             }
         }
 
@@ -1223,6 +1259,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             z->alerted=true; z->alertTimer=5.0f;
         }
         if (z->alerted) { z->alertTimer-=dt; if(z->alertTimer<=0) z->alerted=false; }
+        if(z->prophet){z->alerted=true;z->alertTimer=999;}
         if(z->screamFx>0)z->screamFx-=dt;
         if((z->kind==Z_SCREAMER||(fusionFlags&FF_CALL))&&z->alerted&&g.confuse<=0&&chase>0){
             z->screamCd-=dt;
@@ -1262,6 +1299,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 if(z->kind==Z_LEECH)zombieSpeed*=1.48f;
                 if(z->kind==Z_HUSK)zombieSpeed*=.68f;
                 if(hybrid)zombieSpeed*=hybrid->speed;
+                if(z->prophet)zombieSpeed*=g.dungeon.phase==DUNGEON_FIGHT2?2.35f:1.5f;
                 float step=zombieSpeed*dt;
                 // Straight movement is the minimum-distance candidate;
                 // only evaluate steering alternatives when a wall blocks it.
@@ -1294,7 +1332,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         if ((z->kind==Z_SPITTER||z->cultRank==5||(fusionFlags&FF_SPIT))&&z->alerted&&chase>0&&g.confuse<=0&&d<125.0f&&d>38.0f&&lineOfSight(z->x,z->y,g.px,g.py)) {
             z->spitCd -= dt;
             if (z->spitCd <= 0) {
-                int count=(z->cultRank==5||(fusionFlags&FF_VOLLEY))?3:1;
+                int count=(z->prophet&&g.dungeon.phase==DUNGEON_FIGHT2)||(z->cultRank==5||(fusionFlags&FF_VOLLEY))?3:1;
                 float angle=atan2f(dy,dx);
                 for(int shot=0;shot<count;shot++){
                     float aim=angle+(shot-(count-1)*.5f)*.20f;
@@ -1303,7 +1341,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                         break;
                     }
                 }
-                z->spitCd=z->cultRank==5?2.0f:hybrid?hybrid->cooldown:2.8f;
+                z->spitCd=z->prophet?(g.dungeon.phase==DUNGEON_FIGHT2?1.1f:1.95f):z->cultRank==5?2.0f:hybrid?hybrid->cooldown:2.8f;
             }
         }
         if(hasShelter()&&safeBarricaded&&z->alerted&&dist2(z->x,z->y,safeCol()*20+10,safeRow()*20+10)<32*32&&chase>0){
@@ -1348,6 +1386,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                     for (int j = 0; j < MAX_ZOMBIES; j++){
                         Zombie *z=&g.zombies[j];if(!z->active)continue;
                         if(z->kind==Z_TITAN){z->hp-=z->maxHp/3;z->armor=0;if(z->hp<=0)killZombie(z,false);}
+                        else if(z->prophet){z->hp-=z->maxHp/3;if(dungeonDamageCheck(z))return;if(z->hp<=0)killZombie(z,false);}
                         else killZombie(z,false);
                     }
                     break;
@@ -1384,7 +1423,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     }
 
     // waves (spawning pauses while time is stopped)
-    if (!stopped) {
+    if (!stopped&&(currentMap!=DUNGEON_MAP||g.dungeon.phase==DUNGEON_DONE)) {
         int alive = 0;
         for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) alive++;
         if (g.toSpawn > 0) {
@@ -1479,7 +1518,7 @@ static int lightA=1,lightB=1;
 static float lightMix=0.0f,lightGlow=0.0f,sunShadow=0.0f;
 static const float GLOW_AMOUNTS[4]={0.45f,0.0f,0.75f,1.0f};
 static const float SUN_SHADOWS[4]={0.25f,0.7f,1.0f,0.0f};
-static const char *weatherName(void){if(currentMap==1)return g.weatherClock>=84&&g.weatherClock<122?"HAZE":"CLEAR";if(routeHasContamination(currentMap))return "FALLOUT";if(currentMap==3)return "CANDLELIGHT";if(currentMap!=0)return "CLEAR";float t=g.weatherClock;return t<34||t>=130?"CLEAR":t<70?"RAIN":t<102?"STORM":"FOG";}
+static const char *weatherName(void){if(currentMap==1)return g.weatherClock>=84&&g.weatherClock<122?"HAZE":"CLEAR";if(routeHasContamination(currentMap))return "FALLOUT";if(currentMap==3||currentMap==DUNGEON_MAP)return "CANDLELIGHT";if(currentMap!=0)return "CLEAR";float t=g.weatherClock;return t<34||t>=130?"CLEAR":t<70?"RAIN":t<102?"STORM":"FOG";}
 static bool powerOut(void){return (currentMap==0&&g.weatherClock>=82&&g.weatherClock<96)||(currentMap==1&&g.weatherClock>=66&&g.weatherClock<80)||(currentMap==2&&g.weatherClock>=46&&g.weatherClock<68);}
 static const char *districtName(void){
     int c=(int)(g.px/20),r=(int)(g.py/20);
@@ -1499,6 +1538,7 @@ static const char *districtName(void){
         if(c>=34&&r>=23)return "SERVICE DEPOT";
         return "GROUND ZERO";
     }
+    if(currentMap==DUNGEON_MAP)return r<12?"THRONE HALL":r<23?"RITUAL CHAMBER":"DUNGEON PASSAGE";
     if(currentMap==3){if(r>=30)return "HOLLOW COURTYARD";if(c<9)return "WEST CLOISTER";if(c>46)return "EAST CLOISTER";if(r<12)return "TWIN ALTAR";return "CATHEDRAL NAVE";}
     if(currentMap!=0)return LEVEL_NAMES[currentMap];
     if(playerUpper())return "HOSPITAL - FLOOR 2";
@@ -1622,6 +1662,7 @@ static inline bool onScreen(float x,float y,float margin) {
 }
 #include "divine_render.h"
 #include "cathedral_render.h"
+#include "dungeon_render.h"
 #include "ground_zero_render.h"
 #include "hospital_render.h"
 #include "fusion_render.h"
@@ -1680,6 +1721,8 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
             C2D_DrawRectSolid(col*20,row*20,.099f,20,20,C2D_Color32(32,37,42,255));
             fxRaisedTile=true;
         }
+        if(currentMap==DUNGEON_MAP){dunTile(col,row,t);fxRaisedTile=false;continue;}
+        if(currentMap==3&&t=='t'){dunStairs(col*20.f,row*20.f,.11f,true);fxRaisedTile=false;continue;}
         int ci=currentMap==3&&catArtReady?catTile(t):-1;
         int gi=currentMap==2&&gzArtReady?gzTile(t):-1;
         int yi=currentMap==1&&yardArtReady?yardTile(row,col,t):-1;
@@ -1717,7 +1760,7 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         fxRaisedTile=false;
     }
     const int wrecks[3][3]={{33,17,0},{18,17,0},{16,17,1}};
-    for(int i=0;i<3;i++){if(routeIsTransit(currentMap)||currentMap==3||currentMap==1||(currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
+    for(int i=0;i<3;i++){if(routeIsTransit(currentMap)||currentMap==3||currentMap==DUNGEON_MAP||currentMap==1||(currentMap==0)!=(wrecks[i][2]==0))continue;float x=wrecks[i][0]*20,y=wrecks[i][1]*20;
         if(onScreen(x+40,y+20,58)){artDraw(ART_CARL,x,y,.18f,40,40,NULL);artDraw(ART_CARR,x+40,y,.18f,40,40,NULL);}
     }
     if(currentMap==HIGHWAY_MAP)for(unsigned i=0;i<HIGHWAY_WRECK_COUNT;i++){
@@ -1727,7 +1770,7 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
     if(currentMap==1&&onScreen(580,220,58)){
         artDraw(ART_CARL,540,200,.18f,40,40,NULL);artDraw(ART_CARR,580,200,.18f,40,40,NULL);
     }
-    if(currentMap==2)gzDrawCore();if(currentMap==3)catDrawAltar();
+    if(currentMap==2)gzDrawCore();if(currentMap==3)catDrawAltar();if(currentMap==DUNGEON_MAP)dunWorldProps();
     // Sunlight and long dusk shadows fall only across WALKABLE tiles.
     if(!enhancedGraphics&&sunShadow>0.02f) {
         float length=3.0f+5.0f*sunShadow;
@@ -1756,7 +1799,7 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
     const int yardLamps[8][2]={{2,13},{20,13},{34,12},{53,12},{2,25},{21,25},{31,25},{53,25}};
     int lampsN=8;
     for(int i=0;i<lampsN;i++) {
-        if(currentMap==3||routeIsTransit(currentMap))continue;
+        if(currentMap==3||currentMap==DUNGEON_MAP||routeIsTransit(currentMap))continue;
         int col=currentMap==0?townLamps[i][0]:currentMap==1?yardLamps[i][0]:reactorLamps[i][0];
         int row=currentMap==0?townLamps[i][1]:currentMap==1?yardLamps[i][1]:reactorLamps[i][1];
         if(MAPS[currentMap][row][col]!='#'||!onScreen(col*20+10,row*20+10,45)) continue;
@@ -1774,7 +1817,7 @@ static int zombieArt(int kind,bool boss){
     default:return ART_NORMAL0;}
 }
 static void drawWorldLabels(void){
-    if(currentMap==2){gzDrawLabels();return;}if(currentMap==3||routeIsTransit(currentMap))return; // Cathedral sections remain in the HUD, not on the ground.
+    if(currentMap==2){gzDrawLabels();return;}if(currentMap==3||currentMap==DUNGEON_MAP||routeIsTransit(currentMap))return; // Cathedral sections remain in the HUD, not on the ground.
     if(currentMap==1){
         const struct{int x,y;const char *label;int width;} signs[]={
             {3,2,"RECEIVING / 01",109},{35,2,"DISPATCH / 02",107},{3,33,"FABRICATION",100},
@@ -1808,7 +1851,7 @@ static void drawWorldLabels(void){
     }
 }
 static void drawWeather(void){
-    if(currentMap==3){C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(63,38,87,12));return;}
+    if(currentMap==3||currentMap==DUNGEON_MAP){C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(63,38,87,12));return;}
     if(routeHasContamination(currentMap)){
         if(enhancedGraphics)for(int i=0;i<5;i++){
             float x=fmodf(i*137.0f+g.runTime*6,570)-85+fxEye*.55f;
@@ -1933,6 +1976,8 @@ static void drawArena(void) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
         if(tile==EXIT_TILE){drawGateTile(col,row);continue;}
+        if(currentMap==DUNGEON_MAP){dunTile(col,row,tile);continue;}
+        if(currentMap==3&&tile=='t'){dunStairs(x,y,.11f,true);continue;}
         if(currentMap==FOREST_MAP){
             drawForestTile(col,row,tile);
             if(tile=='T'||tile=='#'){C2D_DrawCircleSolid(x+10,y+10,.12f,9,C2D_Color32(26,55,32,255));C2D_DrawCircleSolid(x+8,y+8,.13f,6,C2D_Color32(61,99,51,255));}
@@ -2072,8 +2117,9 @@ static void drawArena(void) {
         float stride = animClock * (z->kind == Z_RUNNER ? 17.0f : z->kind == Z_TANK || z->boss ? 6.5f : 10.5f) + i * 0.73f;
         float step = sinf(stride);
         float bob = fabsf(step) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
-        fxQueueZombieEyes(z,body,z->y-((frozen||stopped)?0:bob*.5f),!artReady,bob);
-        if (artReady) {
+        if(!z->prophet)fxQueueZombieEyes(z,body,z->y-((frozen||stopped)?0:bob*.5f),!artReady,bob);
+        if(z->prophet){dunPerson(z->x,z->y+13-bob, g.dungeon.phase==DUNGEON_FIGHT2?42:34,.39f,g.dungeon.phase==DUNGEON_FIGHT2?5:1,false);}
+        else if (artReady) {
             int base=zombieArt(z->kind,z->boss);
             C2D_ImageTint tint;
             bool effect=frozen||stopped||g.confuse>0||z->burn>0;
@@ -2125,7 +2171,7 @@ static void drawArena(void) {
         Bullet *b = &g.bullets[i];
         if (!b->active || !onScreen(b->x,b->y,8)||!fxActorVisible(b->x,b->y)) continue;
         fxProjectileTrail(b);
-        if (b->hostile) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 4.0f, C2D_Color32(90, 255, 80, 255));
+        if (b->hostile) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 4.0f, currentMap==DUNGEON_MAP&&g.dungeon.phase!=DUNGEON_DONE?dunCol(209,112,255):C2D_Color32(90, 255, 80, 255));
         else if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
                 b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
@@ -2200,7 +2246,7 @@ static void drawArena(void) {
         C2D_DrawRectSolid(warningX+4,22,.73f,164*clampf(g.exposure/3,0,1),2,C2D_Color32(215,182,71,255));
         drawText("CONTAMINATION - MOVE!",warningX+13,10,.43f,C2D_Color32(248,209,97,255));
     }
-    gzDrawBossHud();
+    gzDrawBossHud();dunBossHud();
     drawRouteGuide();
 }
 
@@ -2373,7 +2419,7 @@ static void drawMapPanel(void){
     }
     C2D_DrawCircleSolid(x0+(g.px/20-c0)*cell,y0+(g.py/20-r0)*cell,.27f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
-    drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":currentMap==DIRT_ROAD_MAP?"DIRT ROAD":currentMap==FOREST_MAP?"FOREST":"GROUND ZERO",lx,77,.50f,gold);
+    drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":currentMap==DIRT_ROAD_MAP?"DIRT ROAD":currentMap==FOREST_MAP?"FOREST":currentMap==DUNGEON_MAP?"DUNGEON":"GROUND ZERO",lx,77,.50f,gold);
     drawText("WHITE: YOU",lx,92,.38f,c);
     if(currentMap==0){
         drawText(upper?"TEAL: STAIRS DOWN":"EAST: HOSPITAL",lx,104,.36f,hudCol(151,214,206));
@@ -2387,6 +2433,7 @@ static void drawMapPanel(void){
         drawText("NORTH: DIRT ROAD",lx,128,.33f,hudCol(205,177,121));
     }else if(currentMap==2){
         drawText("GREEN: FALLOUT",lx,104,.34f,hudCol(160,213,121));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText(secretRoomOpen?"ARCHIVE OPEN":"WAVE 3: ARCHIVE",lx,128,.33f,c);
+    }else if(currentMap==DUNGEON_MAP){drawText("THRONE / RITUAL",lx,104,.34f,gold);drawText("JOSH: PROPHET",lx,116,.34f,c);
     }else if(currentMap==3){drawText("PURPLE: NAVE",lx,104,.34f,hudCol(181,129,213));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText("WAVE 5: PRIEST",lx,128,.34f,c);}
     if(currentMap==HIGHWAY_MAP){drawText("EAST: YARD",lx,104,.36f,c);drawText("WAVE 5: EXIT",lx,116,.36f,gold);}
     if(currentMap==DIRT_ROAD_MAP){drawText("NORTH: GROUND ZERO",lx,104,.32f,c);drawText("GREEN: FALLOUT",lx,116,.34f,hudCol(160,213,121));drawText("TAN: DIRT TRACK",lx,128,.34f,gold);}
@@ -2676,6 +2723,7 @@ static void drawStatusPanel(void){
             else if(currentMap==HIGHWAY_MAP){drawText("HIGHWAY TO THE YARD",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
             else if(currentMap==FOREST_MAP){drawText("FOREST TO CATHEDRAL",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
             else if(currentMap==DIRT_ROAD_MAP){drawText("DIRT ROAD TO GROUND ZERO",108,162,.36f,gold);drawText(routeGateOpen?"EXIT OPEN: NORTH":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
+            else if(currentMap==DUNGEON_MAP){drawText(g.dungeon.phase==DUNGEON_DONE?"JOSH DEFEATED":"JOSH / THE PROPHET",108,162,.39f,gold);drawText(g.dungeon.rescued?"SCOTT: RESCUED":g.dungeon.phase==DUNGEON_FIGHT1?"SCOTT: NOT RESCUED":"DUNGEON ENCOUNTER",108,178,.34f,muted);}
             else if(currentMap>=2){snprintf(buf,sizeof buf,"LOGS: %d/5",archivedLevelCount(currentMap));drawText(buf,108,162,.39f,gold);drawText(currentMap==3?"PURPLE ORDER":secretRoomOpen?"ARCHIVE UNSEALED":"ARCHIVE OPENS WAVE 3",108,178,.34f,muted);}
             else{snprintf(buf,sizeof buf,"TOWN NOTES: %d/5",archivedLevelCount(0));drawText(buf,108,162,.39f,gold);drawText(playerUpper()?"HOSPITAL / FLOOR 2":hospitalInside((int)(g.px/20),(int)(g.py/20))?"HOSPITAL / FLOOR 1":"HOSPITAL: EAST DISTRICT",108,178,.34f,muted);}
         }
@@ -2683,10 +2731,12 @@ static void drawStatusPanel(void){
 }
 #include "boot_render.h"
 #include "travel_render.h"
+#include "dungeon_cinematic.h"
 static int measuredFps=0;
 static void drawBottom(void){
     if(g.state==ST_BOOT){drawBootBottom();return;}
     if(g.state==ST_LOADING){drawTravelBottom();return;}
+    if(g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT){dunSceneBottom();return;}
     if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
     terminalBg();
     if(g.state==ST_INDEX){drawIndexMenuBottom();return;}
@@ -2728,6 +2778,8 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     C2D_SceneBegin(target);
     if(g.state==ST_BOOT)drawBootTop();
     else if(g.state==ST_LOADING)drawTravelTop();
+    else if(g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE)dunIntroTop();
+    else if(g.state==ST_DUNGEON_SHIFT)dunShiftTop();
     else if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
     else if(g.state==ST_DEATH)drawDeathScreen();
     else if(g.state==ST_LOG)drawLoreScreen();
@@ -2914,11 +2966,53 @@ int main(void) {
             closeTravelerMap();
             if(g.state!=ST_PLAY||g.px!=mapX||g.py!=mapY||g.runTime!=runT||g.wave!=wave){fprintf(stderr,"World map changed run state\n");return 28;}
         }
-        if(currentMap!=3||routeShouldOpen(3,100)||routeNext(3)!=-1){fprintf(stderr,"Unexpected new sublevel\n");return 17;}
+        if(currentMap!=3||!routeShouldOpen(3,10)||routeNext(3)!=DUNGEON_MAP){fprintf(stderr,"Dungeon route missing\n");return 17;}
         openTravelerMap(ST_CONTEXT);
         if(travelerMarkerMap()!=3){fprintf(stderr,"Context last-visited pin failed\n");return 29;}
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         closeTravelerMap();if(g.state!=ST_CONTEXT)return 30;
+        g.state=ST_PLAY;g.wave=9;syncRouteGate();
+        if(routeGateOpen||!mapBlockedBody(550,110,7)){fprintf(stderr,"Dungeon gate open early\n");return 40;}
+        g.wave=10;syncRouteGate();g.px=550;g.py=113;updateCamera();
+        update(1.f/60,0,(circlePosition){0,156},(circlePosition){0,0});
+        if(g.state!=ST_LOADING||travelDestination!=DUNGEON_MAP){fprintf(stderr,"Dungeon gate failed\n");return 41;}
+        advanceTravel(3.f);
+        if(currentMap!=DUNGEON_MAP||g.state!=ST_DUNGEON_INTRO||travelArchive.last!=DUNGEON_MAP||travelLegCount(&travelArchive)!=7){fprintf(stderr,"Dungeon travel failed\n");return 42;}
+        int carryScore=g.score;
+        const float dunSamples[]={0,4,6,9,12.4f,14,16,19,22,25,29};
+        for(unsigned i=0;i<sizeof dunSamples/sizeof dunSamples[0];i++){
+            g.dungeon.time=dunSamples[i];
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        dungeonOffer();
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        dungeonSelectRescue(true);
+        if(!g.dungeon.rescued||g.dungeon.phase!=DUNGEON_FIGHT1||!g.zombies[0].active||g.score!=carryScore)return 43;
+        g.zombies[0].hp=1;
+        if(dungeonDamageCheck(&g.zombies[0]))return 44;
+        killZombie(&g.zombies[0],false);
+        if(g.dungeon.phase!=DUNGEON_DONE||g.zombies[0].active||g.state!=ST_PLAY)return 45;
+        // Direct Level Select runs the same cinematic and choice. A lethal hit
+        // must not skip the alternate phase.
+        startRunAt(DUNGEON_MAP);dungeonOffer();dungeonSelectRescue(false);
+        g.zombies[0].hp=-20;
+        killZombie(&g.zombies[0],false);
+        if(g.state!=ST_DUNGEON_SHIFT||g.dungeon.rescued||!g.zombies[0].active)return 46;
+        g.dungeon.time=1.8f;
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        dungeonFinishShift();
+        if(g.dungeon.phase!=DUNGEON_FIGHT2||g.zombies[0].hp!=JOSH_SECOND_HP||g.state!=ST_PLAY)return 47;
+        for(int i=0;i<3;i++){
+            lightingMode=i==0?LIGHT_DAY:LIGHT_NIGHT;
+            update(1.f/60,0,(circlePosition){0,0},(circlePosition){0,0});
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        if(g.wave!=0||!g.zombies[0].active)return 48;
+        killZombie(&g.zombies[0],false);
+        if(g.dungeon.phase!=DUNGEON_DONE||g.zombies[0].active)return 49;
+        g.waveDelay=0;update(1.f/60,0,(circlePosition){0,0},(circlePosition){0,0});
+        if(g.wave!=1||g.toSpawn<=0)return 50;
+        puts("Dungeon: Cathedral gate, direct select, cutscene frames, rescue and transformation paths, lethal-hit guard, post-boss waves passed.");
         travelArchive=savedTravel;
         pcSetSceneLabel("ZOMBIE ARCADE");
         selectedLevel=0;resetGame();lightingMode=LIGHT_NIGHT;
@@ -3037,6 +3131,16 @@ int main(void) {
             else update(1.0f/60.0f,held,cp,cs);
         } else if(g.state==ST_LOADING){
             advanceTravel(1.f/60.f);
+        } else if(g.state==ST_DUNGEON_INTRO){
+            g.dungeon.time+=1.f/60.f;
+            if(g.dungeon.time>=DUNGEON_INTRO_SECONDS||(g.dungeon.time>1.f&&(down&(KEY_A|KEY_START))))dungeonOffer();
+        } else if(g.state==ST_DUNGEON_CHOICE){
+            if(down&(KEY_DLEFT|KEY_DUP))g.dungeon.yes=true;
+            if(down&(KEY_DRIGHT|KEY_DDOWN))g.dungeon.yes=false;
+            if((down&KEY_TOUCH)&&touch.py>=98&&touch.py<162&&((touch.px>=8&&touch.px<152)||(touch.px>=168&&touch.px<312)))dungeonSelectRescue(touch.px<160);
+            else if(down&KEY_A)dungeonSelectRescue(g.dungeon.yes);
+        } else if(g.state==ST_DUNGEON_SHIFT){
+            g.dungeon.time+=1.f/60.f;if(g.dungeon.time>=DUNGEON_SHIFT_SECONDS)dungeonFinishShift();
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
             if(down&KEY_DUP){menuSelection=(menuSelection+MAIN_MENU_COUNT-1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
@@ -3047,7 +3151,7 @@ int main(void) {
                 if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==1){g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==2){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==3){selectedLevel=(selectedLevel+1)%MAIN_LEVELS;audioPlaySfx(SFX_MENU_CONFIRM);}
+                else if(menuSelection==3){selectedLevel=selectedLevel==3?DUNGEON_MAP:selectedLevel==DUNGEON_MAP?0:selectedLevel+1;audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==4){toggleSound();}
                 else if(menuSelection==5){lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
                 else if(menuSelection==6){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
@@ -3174,7 +3278,7 @@ int main(void) {
         if(before==ST_PLAY&&g.state!=ST_PLAY)flushDefeatRecords();
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         // The physical slider controls depth; 2DS and slider-zero use only

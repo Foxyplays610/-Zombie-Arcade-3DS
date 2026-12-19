@@ -127,24 +127,24 @@ currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
  for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7)&&y<TOWN_ROWS*20);}
  for(int map=1;map<4;map++){currentMap=map;assert(mapRows()==36&&mapCols()==56);}
  // Route gates retain physical walls until the specified opening wave.
- const int routeMaps[]={0,HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP}, routeGoals[]={HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP,3};
+ const int routeMaps[]={0,HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP,3}, routeGoals[]={HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP,3,DUNGEON_MAP};
  int roadConnected=0,dirtConnected=0,forestConnected=0;
- for(int i=0;i<6;i++){
+ for(int i=0;i<7;i++){
     currentMap=routeMaps[i];int c=routeExitCol(currentMap),r=routeExitRow(currentMap);
     assert(routeNext(currentMap)==routeGoals[i]);
     assert(!routeShouldOpen(currentMap,routeUnlockWave(currentMap)-1));
     assert(routeShouldOpen(currentMap,routeUnlockWave(currentMap)));
     bool north=routeExitNorth(currentMap);
-    float x=north?c*20+10:(c+1)*20-11,y=north?11:r*20+10;
+    float x=north?c*20+10:(c+1)*20-11,y=currentMap==3?110:north?11:r*20+10;
     assert(routeUnlockWave(currentMap)==(routeIsTransit(currentMap)?5:10));
-    assert(north==(currentMap==1||currentMap==DIRT_ROAD_MAP));
+    assert(north==(currentMap==1||currentMap==DIRT_ROAD_MAP||currentMap==3));
     routeGateOpen=false;assert(mapBlockedBody(c*20+10,r*20+10,7));
     assert(!routeAtExit(currentMap,x,y,north?0:1,north?-1:0));
     routeGateOpen=true;assert(!mapBlockedBody(c*20+10,r*20+10,7));
     assert(routeAtExit(currentMap,x,y,north?0:1,north?-1:0));
     assert(!routeAtExit(currentMap,x,y,north?0:-1,north?1:0));
     assert(!routeAtExit(currentMap,x+(north?60:0),y+(north?0:60),north?0:1,north?-1:0));
-    assert(bulletHitsWall(x,y,north?x:x+40,north?-20:y));
+    assert(bulletHitsWall(x,y,north?x:x+40,-20*(north?1:0)+(north?0:y)));
     secretRoomOpen=true;
     g.px=currentMap==0?550:(currentMap==HIGHWAY_MAP||currentMap==FOREST_MAP)?70:currentMap==DIRT_ROAD_MAP?330:50;
     g.py=currentMap==0?370:currentMap==HIGHWAY_MAP?230:currentMap==FOREST_MAP?FOREST_ROWS/2*20+10:currentMap==DIRT_ROAD_MAP?850:370;
@@ -219,9 +219,20 @@ currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
     int n=0;for(unsigned i=0;i<TRAVEL_LEG_COUNT;i++)n+=travelerLegs[i].from==m;
     assert(n==(routeNext(m)>=0?1:0));
  }
- assert(routeNext(3)==-1&&!routeShouldOpen(3,100));
+ assert(routeNext(DUNGEON_MAP)==-1&&!routeShouldOpen(DUNGEON_MAP,100));
+ currentMap=3;routeGateOpen=false;assert(!mapBlockedBody(550,150,7)&&mapBlockedBody(550,110,7));
+ routeGateOpen=true;assert(!mapBlockedBody(550,110,7));
+ currentMap=DUNGEON_MAP;g.px=DUNGEON_PLAYER_X;g.py=DUNGEON_PLAYER_Y;updateCamera();
+ pathDirty=true;refreshPaths(1);
+ assert(!mapBlockedBody(DUNGEON_JOSH_X,DUNGEON_JOSH_Y,7));
+ assert(pathDist[(int)(DUNGEON_JOSH_Y/20)][(int)(DUNGEON_JOSH_X/20)]!=65535);
+ for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));}
+ for(int r=1;r<mapRows()-1;r++)for(int c=1;c<mapCols()-1;c++)if(MAPS[currentMap][r][c]=='C'){
+   assert(pathDist[r][c-1]!=65535||pathDist[r][c+1]!=65535||pathDist[r-1][c]!=65535||pathDist[r+1][c]!=65535);
+ }
+ puts("Dungeon: hidden wave-ten entrance, reachable ritual chamber, six supplies and 400 safe spawns passed.");
  routeGateOpen=false;currentMap=0;
- printf("Routes: six gated links, all three transit waves 5, north gates, %d connected highway tiles, %d connected dirt tiles, %d connected forest tiles; 1200 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected,forestConnected);
+ printf("Routes: seven gated links, all three transit waves 5, north gates, %d connected highway tiles, %d connected dirt tiles, %d connected forest tiles; 1200 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected,forestConnected);
  printf("Outskirts: %d connected walkable tiles, all five notes, both stairs, zombie transfers, collision, 800 spawns and camera bounds passed.\n",n);
  if(argc>1){FILE *f=fopen(argv[1],"w");assert(f);for(int y=0;y<MAP_ROWS;y++)fprintf(f,"%s\n",MAPS[0][y]);fclose(f);}
  if(argc>2){FILE *f=fopen(argv[2],"w");assert(f);for(int y=0;y<HIGHWAY_ROWS;y++)fprintf(f,"%s\n",MAPS[HIGHWAY_MAP][y]);fclose(f);}

@@ -63,6 +63,9 @@ jobs:
       - name: Test Traveler Map persistence and route history
         run: cc -std=c11 -Wall -Wextra tools/test_traveler_map.c -o /tmp/test-za-traveler && /tmp/test-za-traveler
 
+
+      - name: Test dungeon encounter choice and phase logic
+        run: cc -std=c11 -Wall -Wextra tools/test_dungeon.c -o /tmp/test-za-dungeon && /tmp/test-za-dungeon
       - name: Test combat save and audio stability
         run: python3 tools/test_stability.py
 

@@ -59,3 +59,9 @@ GitHub Actions builds both platforms from the same commit and runs the existing 
 ### v73.0 stability update
 
 Bestiary counters unlock immediately in memory; ordinary, cult and fusion records are saved during a quiet wave intermission or when leaving gameplay, rather than during a defeat. Sound effects use shared immutable audio samples. Stereoscopic output keeps depth and the flashlight while reducing secondary decorative passes; contiguous Cathedral shadows are batched. Navigation and collision checks avoid redundant work, failed spawn attempts back off, piercing projectiles no longer repeatedly hit clustered targets, and boss drops avoid blocked tiles. No maps or lore were added.
+
+### v74.0 — The Dungeon
+
+- The hidden staircase between the Hollow Cathedral statues opens at wave 10 and leads directly into the new main-level dungeon. No new transit level.
+- Watch the throne-room cinematic, then choose whether to rescue Scott. Rescue him to prevent the second phase; decline and Josh transforms at 30% health.
+- The traveler map tracks the direct dungeon route. Existing save data and chronological notes remain intact. After the encounter, regular survival waves begin.

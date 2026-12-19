@@ -517,6 +517,13 @@
       "desc": "Reduced kill-time I/O and audio work, optimized navigation and stereo Cathedral rendering, and fixed piercing hits, loot and spawn retries.",
       "commit": "STABLE73",
       "sourceIndex": 78
+    },
+    {
+      "version": 74,
+      "title": "THE DUNGEON",
+      "desc": "Opened a hidden staircase beneath Hollow Cathedral at wave ten, added Drake's throne cinematic, Scott's rescue choice and Josh's branching two-phase encounter.",
+      "commit": "DUNGEON74",
+      "sourceIndex": 79
     }
   ],
   "maps": {

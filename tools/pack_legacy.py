@@ -118,6 +118,26 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==79:
+        # Original miniature of the dungeon's ritual chamber and boss encounter.
+        _,atlas=special[67]
+        for rr in range(12):
+            for cc in range(22):
+                tile=3 if rr==0 or cc==0 or cc==21 else 1 if 8<=cc<=13 else 0
+                blit(a,atlas[tile],cc*6,rr*5,6,5,0)
+        # White robe, purple/gold bands, brown curls and glasses.
+        rect(a,60,21,10,14,(234,228,211));rect(a,61,23,2,11,(108,54,143));rect(a,67,23,2,11,(108,54,143))
+        rect(a,64,24,2,10,(233,182,75));rect(a,61,15,8,7,(222,177,148));rect(a,60,14,10,3,(103,65,45))
+        rect(a,61,18,3,2,(38,31,44));rect(a,66,18,3,2,(38,31,44));rect(a,64,19,2,1,(38,31,44))
+        for k in range(8):
+            ang=k*math.pi/4
+            circle(a,65+round(math.cos(ang)*17),30+round(math.sin(ang)*11),1,(176,85,224))
+        blit(a,art[29],60,46,10,10,0,"PLAYER")
+        rect(a,97,14,21,26,(50,41,57))
+        rect(a,105,21,5,6,(223,180,151));rect(a,102,27,10,10,(117,132,104))
+        for k in range(5):rect(a,97+k*5,14,1,26,(162,151,170))
+        rect(a,2,2,65,9,(19,23,27));tiny(a,5,4,"THE DUNGEON",(244,194,109))
+        return a
     if era==78:
         # Stability release: real cathedral nave layout, with a sample
         # stress-test scene using the existing cathedral sprites.

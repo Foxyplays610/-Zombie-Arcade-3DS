@@ -23,6 +23,7 @@ static void buildCathedral(void){
     mapRect(3,12,11,43,11,'#');mapRect(3,24,11,31,11,'D');
     mapRect(3,10,11,11,11,'D');mapRect(3,44,11,45,11,'D');
     mapRect(3,24,5,31,7,'N'); // twin shrine on visible altar footprint
+    mapRect(3,27,6,28,8,'t'); // center staircase between the statues
     MAPS[3][5][13]='H';MAPS[3][5][42]='H';
     MAPS[3][9][20]='C';MAPS[3][9][35]='C';
     // Detached west and east cloisters, each with two entrances.

@@ -21,7 +21,8 @@ static const TravelPlace travelerPlaces[]={
     {DIRT_ROAD_MAP,{235,111},"THE DIRT ROAD"},
     {2,{236,55},"GROUND ZERO"},
     {FOREST_MAP,{304,59},"THE FOREST"},
-    {3,{356,55},"HOLLOW CATHEDRAL"}
+    {3,{356,55},"HOLLOW CATHEDRAL"},
+    {DUNGEON_MAP,{358,109},"THE DUNGEON"}
 };
 /* Split each physical transit road into separately traveled halves. */
 static const TravelPoint highwayWest[]={{74,171},{81,169},{90,165},{98,164},{106,166},{115,170},{124,174},{135,175},{145,174}};
@@ -30,6 +31,7 @@ static const TravelPoint dirtSouth[]={{214,170},{216,164},{216,158},{221,155},{2
 static const TravelPoint dirtNorth[]={{235,111},{232,107},{226,103},{225,98},{229,94},{237,90},{240,86},{238,81},{234,76},{234,73},{238,66},{237,62},{236,59}};
 static const TravelPoint forestWest[]={{269,54},{279,54},{287,56},{295,59},{304,59}};
 static const TravelPoint forestEast[]={{304,59},{313,55},{321,54},{328,56},{338,57},{348,57}};
+static const TravelPoint dungeonPassage[]={{356,62},{356,82},{358,109}};
 #define TRAVEL_LEG(id,a,b,p) {id,a,b,p,sizeof(p)/sizeof((p)[0])}
 static const TravelLeg travelerLegs[]={
     TRAVEL_LEG(0,0,HIGHWAY_MAP,highwayWest),
@@ -37,7 +39,8 @@ static const TravelLeg travelerLegs[]={
     TRAVEL_LEG(2,1,DIRT_ROAD_MAP,dirtSouth),
     TRAVEL_LEG(3,DIRT_ROAD_MAP,2,dirtNorth),
     TRAVEL_LEG(5,2,FOREST_MAP,forestWest),
-    TRAVEL_LEG(6,FOREST_MAP,3,forestEast)
+    TRAVEL_LEG(6,FOREST_MAP,3,forestEast),
+    TRAVEL_LEG(7,3,DUNGEON_MAP,dungeonPassage)
 };
 #undef TRAVEL_LEG
 #define TRAVEL_PLACE_COUNT (sizeof travelerPlaces/sizeof travelerPlaces[0])

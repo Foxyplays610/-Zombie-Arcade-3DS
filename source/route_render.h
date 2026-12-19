@@ -21,6 +21,11 @@ static void drawRouteGuide(void){
 static void drawGateTile(int col,int row){
     float x=col*20.f,y=row*20.f;
     bool north=routeExitNorth(currentMap);
+    if(currentMap==3){
+        if(routeGateOpen){dunStairs(x,y,.13f,true);routeArrow(x+10,y+10,0,-1,12,dunCol(245,207,62),.16f);}
+        else if(catArtReady)catDraw(8,x,y,.10f,20,NULL);else dunStairs(x,y,.1f,false);
+        return;
+    }
     // Preserve the road surface and rotate both gate panels and arrows.
     if(currentMap==DIRT_ROAD_MAP)drawDirtTile(col,row,DIRT_TILE);
     else if(currentMap==FOREST_MAP)drawForestTile(col,row,DIRT_TILE);
