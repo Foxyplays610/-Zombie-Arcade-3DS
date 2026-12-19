@@ -7,13 +7,13 @@ An original top-down zombie survival arcade game for Nintendo 3DS homebrew and W
 **[Latest official release — version and downloads](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/latest)**
 
 <!-- BEGIN LATEST DOWNLOADS -->
-**Current release: v74.4 — The Dungeon - Altar Continuity**
+**Current release: v74.5 — The Prophet's Wrath**
 
 | Platform | Direct download | How to play |
 | --- | --- | --- |
-| **Nintendo 3DS — HOME Menu** | **[Download CIA — v74.4](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v74.4.cia)** | Install on a compatible, already-modded 3DS. |
-| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v74.4](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v74.4.3dsx)** | Use the Homebrew Launcher. |
-| **Windows PC (64-bit)** | **[Download Windows ZIP — v74.4](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v74.4-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
+| **Nintendo 3DS — HOME Menu** | **[Download CIA — v74.5](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v74.5.cia)** | Install on a compatible, already-modded 3DS. |
+| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v74.5](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v74.5.3dsx)** | Use the Homebrew Launcher. |
+| **Windows PC (64-bit)** | **[Download Windows ZIP — v74.5](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v74.5-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
 <!-- END LATEST DOWNLOADS -->
 
 The latest release page is the permanent bookmark. Each playable download shows its version in the link and filename; older versioned files are removed when a new tested release is published. Both editions are built from the same commit and published together. If a new build fails, the last working release remains available.
