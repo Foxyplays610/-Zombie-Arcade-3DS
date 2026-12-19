@@ -51,13 +51,13 @@ static void dunSceneTile(int id,float x,float y){
     if(catArtReady)catGradeDraw(0,id,x,y,.12f,20,NULL);
     else dunRect(x,y,.12f,20,20,id==3?dunCol(72,63,84):dunCol(99,89,109));
 }
-static void dunRoom(float cam,bool ritual){
+static void dunRoom(float cam,bool ritual,bool occupied){
     dunRect(0,0,.10f,400,240,dunCol(36,29,47));
     /* North-facing room, overhead 20-pixel grid, centered ceremonial aisle.
      * The same remastered Cathedral tiles are used in playable rooms. */
     for(int r=0;r<12;r++)for(int c=0;c<20;c++){
         int id=(r==0||c==0||c==19||r==11)?3:((r==1&&(c==3||c==16))?4:0);
-        if((c==4||c==15)&&(r==4||r==8))id=5;
+        if((c==4||c==15)&&(r==4||r==8)&&!(ritual&&c==4&&r==4))id=5;
         if((c==5||c==14)&&(r==2||r==6||r==10))id=9;
         dunSceneTile(id,c*20,r*20-cam);
     }
@@ -84,26 +84,26 @@ static void dunRoom(float cam,bool ritual){
             float a=k*PI_F/4,b=(k+1)*PI_F/4;u32 col=dunCol(170,105,208);
             C2D_DrawLine(200+cosf(a)*42,100+sinf(a)*32,col,200+cosf(b)*42,100+sinf(b)*32,col,2,.24f);
         }
-        dunCage(295,71,50,53,.48f);
+        dunAltar(20,81,66,40,.28f,occupied);
     }
 }
 static void dunIntroTop(void){
     float t=g.dungeon.time;bool choice=g.state==ST_DUNGEON_CHOICE;
     if(choice||t>=DUN_RITUAL){
         float local=choice?7.f:t-DUN_RITUAL;
-        dunRoom(0,true);
+        dunRoom(0,true,true);
         float jy=160-30*dunEase(local/2.5f);
         int walk=local<2.5f?(int)(local*7)%3:0;
         if(artReady)artGradeDraw(0,ART_PLAYER0_0+6+walk,182,jy-30,.40f,36,36,NULL);
         else dunActor(200,jy,38,4,false);
-        dunActor(200,88,47,1,false);dunActor(320,117,40,4,false);
+        dunActor(200,88,47,1,false);
         if(choice)dunDialogue(10,"JAMES","Scott is in danger.","Will you rescue him before facing Josh?",10);
-        else if(local<3.4f)dunDialogue(-1,"DUNGEON","James enters the ritual chamber.","Josh waits beside the sealed altar.",local);
+        else if(local<3.4f)dunDialogue(-1,"DUNGEON","James enters the ritual chamber.","Scott is bound to the ritual altar.",local);
         else dunDialogue(10,"JAMES","Scott is still alive.","I have to make a choice.",local-3.4f);
         return;
     }
     float pan=1-dunEase((t-6.3f)/3.1f),cam=45*pan;
-    dunRoom(cam,false);
+    dunRoom(cam,false,false);
     float walk=dunEase(t/3.6f),py=185-66*walk;
     float zY=py+29-cam;
     if(t<DUN_SHOT_ONE)dunActor(154,zY,40,2,t>=3.6f);
@@ -151,7 +151,7 @@ static void dunIntroTop(void){
 }
 static void dunShiftTop(void){
     float t=g.dungeon.time;
-    dunRoom(0,true);
+    dunRoom(0,true,false);
     if(t>=.8f){
         for(int i=0;i<8;i++){
             float a=i*PI_F/4+t*.6f,r=39+6*sinf(t*5+i);

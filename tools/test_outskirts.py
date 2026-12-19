@@ -226,11 +226,22 @@ currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
  pathDirty=true;refreshPaths(1);
  assert(!mapBlockedBody(DUNGEON_JOSH_X,DUNGEON_JOSH_Y,7));
  assert(pathDist[(int)(DUNGEON_JOSH_Y/20)][(int)(DUNGEON_JOSH_X/20)]!=65535);
+ // Altar is flush to the left wall. The old cage is gone, all six slab
+ // tiles block moving actors, and the rescue side remains reachable.
+ for(int r=DUNGEON_ALTAR_R;r<DUNGEON_ALTAR_R+DUNGEON_ALTAR_ROWS;r++){
+   assert(MAPS[DUNGEON_MAP][r][DUNGEON_ALTAR_C-1]=='#');
+   for(int c=DUNGEON_ALTAR_C;c<DUNGEON_ALTAR_C+DUNGEON_ALTAR_COLS;c++)
+     assert(MAPS[DUNGEON_MAP][r][c]=='N'&&mapTileBlocked(c,r));
+   assert(!mapTileBlocked(DUNGEON_ALTAR_C+DUNGEON_ALTAR_COLS,r));
+   assert(pathDist[r][DUNGEON_ALTAR_C+DUNGEON_ALTAR_COLS]!=65535);
+ }
+ for(int r=15;r<=19;r++)for(int c=35;c<=39;c++)assert(MAPS[DUNGEON_MAP][r][c]!='F');
+
  for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));}
  for(int r=1;r<mapRows()-1;r++)for(int c=1;c<mapCols()-1;c++)if(MAPS[currentMap][r][c]=='C'){
    assert(pathDist[r][c-1]!=65535||pathDist[r][c+1]!=65535||pathDist[r-1][c]!=65535||pathDist[r+1][c]!=65535);
  }
- puts("Dungeon: hidden wave-ten entrance, reachable ritual chamber, six supplies and 400 safe spawns passed.");
+ puts("Dungeon: hidden wave-ten entrance, reachable ritual chamber, west-wall altar, six supplies and 400 safe spawns passed.");
  routeGateOpen=false;currentMap=0;
  printf("Routes: seven gated links, all three transit waves 5, north gates, %d connected highway tiles, %d connected dirt tiles, %d connected forest tiles; 1200 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected,forestConnected);
  printf("Outskirts: %d connected walkable tiles, all five notes, both stairs, zombie transfers, collision, 800 spawns and camera bounds passed.\n",n);

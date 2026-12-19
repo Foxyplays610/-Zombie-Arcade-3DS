@@ -45,5 +45,5 @@ def main():
                 assert right==b''.join(left[row*128:(row+1)*128] for row in reversed(range(32)))
     cap=(ROOT/'source/dungeon_cinematic.h').read_text()
     assert 'dunRect(8,179,.74f' in cap and 'dunRect(10,181,.75f' in cap
-    print('Sprite refresh: 30 unique actor frames, 9 detailed cast poses, 12 pickups, 5 cult ranks, 2 mutants, 45 hybrids, four lighting grades and mirrored weapon cells passed.')
+    print('Sprite refresh: 30 unique actor frames, 10 detailed cast poses, 12 pickups, 5 cult ranks, 2 mutants, 45 hybrids, four lighting grades and mirrored weapon cells passed.')
 if __name__=='__main__':main()

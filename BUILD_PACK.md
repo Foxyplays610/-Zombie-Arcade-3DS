@@ -194,3 +194,7 @@ Sprite generation is offline. The original RLE art and historical tile builders 
 ### Cinematic Refresh (v74.2)
 
 The shared Dungeon stage uses Cathedral tiles, the expanded cast atlas and game bitmap font; timestamp crossings in the fixed-step update trigger existing sound clips once, not from rendering. Existing rescue and transformation logic is preserved.
+
+### The Altar (v74.3)
+
+Shared west-wall altar renderer with a new non-graphic captive sprite and a three-by-two solid tile footprint. The existing rescue decision still controls Josh’s transformation.

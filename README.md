@@ -75,3 +75,7 @@ Bestiary counters unlock immediately in memory; ordinary, cult and fusion record
 ### v74.2 — The Dungeon: Cinematic Refresh
 
 The Dungeon introduction now uses a gameplay-style overhead camera, remastered cast sprites, an original brass-framed typewriter dialogue panel, and timed sound effects. The rescue choice and boss outcomes are unchanged.
+
+### v74.3 — The Dungeon: The Altar
+
+Scott is now at the west-wall ritual altar in the cinematic and playable room; the old ritual cage is removed. Drake’s partner’s cage and both boss outcomes remain unchanged.

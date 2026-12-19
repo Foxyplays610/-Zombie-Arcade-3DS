@@ -70,9 +70,31 @@ static void dunCage(float x,float y,float w,float h,float z){
     for(int i=0;i<=5;i++){dunRect(x+(w-2)*i/5.f,y,z+.001f,2,h,iron);}
     dunRect(x,y+h-5,z+.002f,w,2,iron);
 }
+/* Reused by the playable room and cinematic. The whole slab occupies the
+ * exact marked collision footprint; Scott is visible only while still captive. */
+static void dunAltar(float x,float y,float w,float h,float z,bool occupied){
+    dunRect(x,y,z,w,h,dunCol(45,36,51));
+    dunRect(x+1,y+1,z+.001f,w-2,h-5,dunCol(126,117,133));
+    dunRect(x+3,y+3,z+.002f,w-6,h-8,dunCol(91,82,103));
+    dunRect(x+3,y+3,z+.003f,w-6,2,dunCol(172,149,129));
+    dunRect(x+3,y+h-8,z+.003f,w-6,2,dunCol(57,47,70));
+    dunRect(x+5,y+8,z+.004f,w-10,h-17,dunCol(63,40,81));
+    dunRect(x+5,y+8,z+.005f,w-10,1,dunCol(159,113,80));
+    dunRect(x+5,y+h-10,z+.005f,w-10,1,dunCol(159,113,80));
+    if(occupied){
+        float size=fminf(w-7,h*1.5f);
+        if(spriteExtraReady)spriteCastDraw(9,x+(w-size)*.5f,y+(h-size)*.5f-1,z+.02f,size);
+        else{
+            dunRect(x+w*.25f,y+h*.36f,z+.02f,w*.55f,h*.27f,dunCol(98,119,104));
+            dunRect(x+w*.15f,y+h*.37f,z+.021f,w*.13f,h*.24f,dunCol(221,177,146));
+            dunRect(x+w*.46f,y+h*.34f,z+.022f,3,h*.30f,dunCol(160,132,91));
+        }
+    }
+}
 static void dunTile(int c,int r,char t){
     float x=c*20.f,y=r*20.f;
     int id=t=='#'?3:t=='W'?4:t=='a'?1:t=='D'?7:t=='N'?8:t=='P'?9:t=='F'?0:0;
+    if(c>=DUNGEON_ALTAR_C&&c<DUNGEON_ALTAR_C+DUNGEON_ALTAR_COLS&&r>=DUNGEON_ALTAR_R&&r<DUNGEON_ALTAR_R+DUNGEON_ALTAR_ROWS)id=0;
     if(catArtReady)catDraw(id,x,y,.10f,20,NULL);
     else dunRect(x,y,.1f,20,20,t=='#'?dunCol(75,68,83):dunCol(48,44,60));
     if(t=='F')dunCage(x,y,20,20,.14f);
@@ -88,8 +110,9 @@ static void dunWorldProps(void){
             C2D_DrawLine(550+cosf(a)*40,350+sinf(a)*40,rune,550+cosf(b)*40,350+sinf(b)*40,rune,2,.18f);
         }
     }
-    if(g.dungeon.phase==DUNGEON_FIGHT1&&!g.dungeon.rescued&&onScreen(DUNGEON_SCOTT_X,DUNGEON_SCOTT_Y,30))
-        dunPerson(DUNGEON_SCOTT_X,DUNGEON_SCOTT_Y+13,31,.39f,4,false);
+    if(onScreen(DUNGEON_SCOTT_X,DUNGEON_SCOTT_Y,40))
+        dunAltar(DUNGEON_ALTAR_C*20.f,DUNGEON_ALTAR_R*20.f,DUNGEON_ALTAR_COLS*20.f,DUNGEON_ALTAR_ROWS*20.f,.24f,
+            g.dungeon.phase==DUNGEON_FIGHT1&&!g.dungeon.rescued);
 }
 static void dunBossHud(void){
     if(currentMap!=DUNGEON_MAP||!g.zombies[0].active||!g.zombies[0].prophet)return;

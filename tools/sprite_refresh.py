@@ -251,12 +251,24 @@ def fallen_cultist():
     t.line(15,17,22,16,(155,95,174),.7)
     return t.bytes()
 
+def altar_scott(n=64):
+    # Original clothed civilian sprite in an overhead horizontal pose.
+    # A simple muted cloth band conveys captivity without injury detail.
+    raw=civilian('scott',n);t=Canvas(n)
+    for y in range(n):
+        for x in range(n):
+            q=((n-1-x)*n+y)*4
+            t.p(x,y,tuple(raw[q:q+4]))
+    t.rect(15,9,2.0,14,(95,76,57))
+    t.rect(15.4,9,1.0,14,(167,139,91))
+    return t.bytes()
+
 def dungeon_cells():
     # IDs match old actor numbers plus kneeling and revealed variants.
     return [robe(0,64,True,False,'josh'),robe(0,64,False,False,'josh'),
             robe(2,64,True,False,'cult'),civilian('partner'),civilian('scott'),
             robe(4,64,True,False,'ascended'),robe(0,64,False,True,'josh'),
-            robe(2,64,True,True,'cult'),fallen_cultist()]
+            robe(2,64,True,True,'cult'),fallen_cultist(),altar_scott()]
 
 # The 12 collectible icons keep the game's established color/key mapping.
 PICKUP_COLORS=((255,160,0),(0,220,255),(255,60,200),(90,140,255),(120,255,120),(255,255,255),(170,230,255),(255,220,60),(255,110,30),(190,190,205),(190,120,255),(255,80,80))

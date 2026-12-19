@@ -1,7 +1,7 @@
 /* Shared, static sprite atlas. One quad per cast actor or pickup; the
  * larger cinematic cells replace the old multi-rectangle renderer. */
 static C3D_Tex spriteExtraTexture;
-static Tex3DS_SubTexture spriteCastSub[9],spritePickupSub[12];
+static Tex3DS_SubTexture spriteCastSub[10],spritePickupSub[12];
 static bool spriteExtraReady=false;
 static bool initSpriteExtra(void){
     Tex3DS_Texture sheet=Tex3DS_TextureImport(spriteExtraTextureData,sizeof(spriteExtraTextureData),&spriteExtraTexture,NULL,false);
@@ -9,7 +9,7 @@ static bool initSpriteExtra(void){
     const Tex3DS_SubTexture *whole=Tex3DS_GetSubTexture(sheet,0);
     if(!whole||whole->width!=256||whole->height!=256){Tex3DS_TextureFree(sheet);C3D_TexDelete(&spriteExtraTexture);return false;}
     float du=whole->right-whole->left,dv=whole->bottom-whole->top;
-    for(int i=0;i<9;i++){
+    for(int i=0;i<10;i++){
         float x=(i%4)*.25f,y=i<8?(i/4)*.25f:.75f;
         spriteCastSub[i]=(Tex3DS_SubTexture){.width=64,.height=64,.left=whole->left+du*x,.right=whole->left+du*(x+.25f),.top=whole->top+dv*y,.bottom=whole->top+dv*(y+.25f)};
     }
