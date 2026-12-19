@@ -241,6 +241,13 @@ static bool mapBlocked(float x,float y){
 // All moving bodies use the same tile geometry. No decorative/secret-room
 // overlay is allowed to create collision that is absent from the map itself.
 static bool mapBlockedBody(float x, float y, float radius) {
+    // Most bodies occupy one tile or cross a single edge. These cases
+    // have exactly the same result as all nine samples, with fewer lookups.
+    int c0=(int)floorf((x-radius)/TILE_SIZE),c1=(int)floorf((x+radius)/TILE_SIZE);
+    int r0=(int)floorf((y-radius)/TILE_SIZE),r1=(int)floorf((y+radius)/TILE_SIZE);
+    if(c0==c1&&r0==r1)return mapTileBlocked(c0,r0);
+    if(radius<TILE_SIZE*.5f&&(c0==c1||r0==r1))
+        return mapTileBlocked(c0,r0)||mapTileBlocked(c1,r1);
     const float d = radius * 0.70710678f;
     return mapBlocked(x, y) ||
            mapBlocked(x-radius, y) || mapBlocked(x+radius, y) ||
@@ -403,7 +410,15 @@ typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
 typedef struct {const char *name;int mag,maxReserve,damage,pellets;float cool,reload;} GunDef;
 static const GunDef GUNS[G_COUNT]={{"PISTOL",12,180,1,1,.18f,.70f},{"SHOTGUN",6,60,1,5,.65f,1.10f},{"SMG",24,240,1,1,.085f,.85f}};
 #define BAG_CAP 6
-typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int damage,hit[2]; } Bullet;
+typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int damage;u32 hit[(MAX_ZOMBIES+31)/32]; } Bullet;
+static bool bulletFirstHit(Bullet *b,int slot){
+    u32 bit=1u<<(slot&31);
+    if(b->hit[slot>>5]&bit)return false;
+    b->hit[slot>>5]|=bit;return true;
+}
+static void bulletResetHitSlot(Bullet *b,int slot){
+    b->hit[slot>>5]&=~(1u<<(slot&31));
+}
 typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle,regenCd,hitT; int fusionId,cultRank; } Zombie;
 typedef struct {int a,b;float elapsed,flash;} FusionPool;
 typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
@@ -500,23 +515,21 @@ static unsigned short baseRecord[BESTIARY_BASE_COUNT],cultRecord[CULT_COUNT];
 static bool cultDirty=false;
 static void loadCultRecord(void){FILE *f=fopen(CULT_SAVE_PATH,"rb");if(!f)return;char h[4];unsigned short counts[CULT_COUNT];if(fread(h,1,4,f)==4&&!memcmp(h,"ZCR1",4)&&fread(counts,sizeof counts,1,f)==1)memcpy(cultRecord,counts,sizeof counts);fclose(f);}
 static void writeCultRecord(void){if(!cultDirty)return;ZA_SAVE_DIR();FILE *f=fopen(CULT_SAVE_PATH,"wb");if(!f)return;bool ok=fwrite("ZCR1",1,4,f)==4&&fwrite(cultRecord,sizeof cultRecord,1,f)==1;if(fclose(f)!=0)ok=false;if(ok)cultDirty=false;}
-static void recordCultDefeat(int rank){int i=rank-1;if(i<0||i>=CULT_COUNT||cultRecord[i]==65535)return;bool first=!cultRecord[i];cultRecord[i]++;cultDirty=true;if(first)writeCultRecord();}
+static void recordCultDefeat(int rank){int i=rank-1;if(i<0||i>=CULT_COUNT||cultRecord[i]==65535)return;cultRecord[i]++;cultDirty=true;}
 static bool baseRecordDirty=false;
-static u64 baseRecordLastWrite=0;
+static bool fusionRecordDirty=false;
+static u64 defeatRecordLastAttempt=0;
 #define BASE_INDEX_SAVE_PATH ZA_SAVE_PATH("zombiearcade.bestiary")
 static void writeBaseRecord(void){
     if(!baseRecordDirty)return;
-    baseRecordLastWrite=osGetTime();
     ZA_SAVE_DIR();
     if(bestiaryBaseWrite(BASE_INDEX_SAVE_PATH,baseRecord))baseRecordDirty=false;
 }
 static void recordBaseDefeat(int kind,bool boss){
     int i=bestiaryBaseSlot(kind,boss);
     if(i<0||baseRecord[i]>=65535)return;
-    bool first=baseRecord[i]==0;
+    // The index unlocks in RAM immediately, even while a save is deferred.
     baseRecord[i]++;baseRecordDirty=true;
-    // Save unlocks immediately; batch repeat defeats to avoid SD writes in combat.
-    if(first)writeBaseRecord();
 }
 #define FUSION_SAVE_PATH ZA_SAVE_PATH("zombiearcade.fusions")
 static void loadFusionRecord(void){
@@ -527,9 +540,30 @@ static void loadFusionRecord(void){
     fclose(f);
 }
 static void writeFusionRecord(void){
+    if(!fusionRecordDirty)return;
     ZA_SAVE_DIR();
-    FILE *f=fopen(FUSION_SAVE_PATH,"wb");
-    if(f){fwrite("ZF01",1,4,f);fwrite(fusionRecord,sizeof fusionRecord,1,f);fclose(f);}
+    FILE *f=fopen(FUSION_SAVE_PATH,"wb");if(!f)return;
+    bool ok=fwrite("ZF01",1,4,f)==4&&fwrite(fusionRecord,sizeof fusionRecord,1,f)==1;
+    if(fclose(f)!=0)ok=false;
+    if(ok)fusionRecordDirty=false;
+}
+static void flushDefeatRecords(void){
+#ifdef ZA_PC
+    if(pcSmokeRequested())return;
+#endif
+    writeBaseRecord();writeCultRecord();writeFusionRecord();
+}
+static bool defeatSaveQuiet(void){
+    // Avoid synchronous SD writes on a kill frame or during an active wave.
+    // The two-second intermission starts at 2.0; wait at least .65 seconds.
+    if(g.state!=ST_PLAY)return true;
+    if(g.toSpawn>0||g.waveDelay>1.35f)return false;
+    for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active)return false;
+    return true;
+}
+static void serviceDefeatRecords(u64 now){
+    if(!(baseRecordDirty||cultDirty||fusionRecordDirty)||now-defeatRecordLastAttempt<1000||!defeatSaveQuiet())return;
+    defeatRecordLastAttempt=now;flushDefeatRecords();
 }
 static int pickFusionRecipe(void){
     int chosen=-1,n=0;
@@ -806,8 +840,7 @@ static void shoot(float angle,int damage) {
         if (!g.bullets[i].active) {
             g.bullets[i] = (Bullet){ .x = g.px, .y = g.py,
                 .vx = cosf(angle) * BULLET_SPEED, .vy = sinf(angle) * BULLET_SPEED,
-                .active = true, .fire = fire, .pierce = fire || g.timer[PU_PIERCE] > 0, .damage=damage,
-                .hit = { -1, -1 } };
+                .active = true, .fire = fire, .pierce = fire || g.timer[PU_PIERCE] > 0, .damage=damage };
             return;
         }
     }
@@ -831,25 +864,29 @@ static void fireGun(float angle) {
 // All paths are derived from the same solid tile grid used by collision.
 static void refreshPaths(float dt){
     int pc=(int)(g.px/20),pr=(int)(g.py/20);
-    g.flowTimer-=dt;
-    if(g.flowTimer>0&&!pathDirty&&pc==pathPlayerCol&&pr==pathPlayerRow)return;
-    g.flowTimer=.35f;pathDirty=false;pathPlayerCol=pc;pathPlayerRow=pr;
+    (void)dt;
+    // Paths depend on the player's tile and gate/door geometry, not time.
+    // Every geometry-changing interaction already marks pathDirty.
+    if(!pathDirty&&pc==pathPlayerCol&&pr==pathPlayerRow)return;
+    pathDirty=false;pathPlayerCol=pc;pathPlayerRow=pr;
     memset(pathDist,0xff,sizeof pathDist);
     if(hasShelter()&&safeBarricaded&&safeInterior(pc,pr)){pc=safeCol();pr=safeRow()-1;}
-    if(pc<0||pc>=mapCols()||pr<0||pr>=mapRows()||mapBlockedBody(pc*20+10,pr*20+10,7))return;
+    if(pc<0||pc>=mapCols()||pr<0||pr>=mapRows()||mapTileBlocked(pc,pr))return;
     static unsigned short q[MAP_COLS*MAP_ROWS];
     int head=0,tail=0;pathDist[pr][pc]=0;q[tail++]=pr*MAP_COLS+pc;
     const int dx[4]={1,-1,0,0},dy[4]={0,0,1,-1};
     while(head<tail){
         int pos=q[head++],r=pos/MAP_COLS,c=pos%MAP_COLS;
         int sc,sr;
-        if(currentMap==0&&hospitalStairLink(c,r,&sc,&sr)&&pathDist[sr][sc]==65535&&!mapBlockedBody(sc*20+10,sr*20+10,7)){
+        if(currentMap==0&&hospitalStairLink(c,r,&sc,&sr)&&pathDist[sr][sc]==65535&&!mapTileBlocked(sc,sr)){
             pathDist[sr][sc]=pathDist[r][c]+1;q[tail++]=sr*MAP_COLS+sc;
         }
         for(int j=0;j<4;j++){
             int nr=r+dy[j],nc=c+dx[j];
             if(nr<0||nr>=mapRows()||nc<0||nc>=mapCols()||pathDist[nr][nc]!=65535)continue;
-            if(mapBlockedBody(nc*20+10,nr*20+10,7)||mapBlockedBody((c+nc)*10+10,(r+nr)*10+10,7))continue;
+            // At a 20px tile center or cardinal edge, a 7px radius
+            // can touch only the two adjacent tiles. The source is open.
+            if(mapTileBlocked(nc,nr))continue;
             pathDist[nr][nc]=pathDist[r][c]+1;q[tail++]=nr*MAP_COLS+nc;
         }
     }
@@ -935,6 +972,10 @@ static bool spawnZombie(void) {
         if(kind==Z_ARMORED)hp+=3;
         if(kind==Z_LEECH)hp=hp>3?hp-2:hp;
         if(kind==Z_HUSK)hp=hp*2;
+        // A newly spawned zombie may reuse a defeated slot. Clear that slot
+        // in all active piercers so the new enemy can be hit normally.
+        for(int b=0;b<MAX_BULLETS;b++)if(g.bullets[b].active&&g.bullets[b].pierce)
+            bulletResetHitSlot(&g.bullets[b],i);
         g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss, .kind=kind, .cultRank=rank, .armor=rank==5?5:kind==Z_ARMORED?3:kind==Z_HUSK?2:0, .screamCd=1.5f, .spitCd=1.0f + frand() * 1.5f, .groanCd=0.8f + frand() * 2.0f };
         return true;
     }
@@ -966,10 +1007,11 @@ static void dropRareWeapon(float x, float y) {
 }
 
 static void killZombie(Zombie *z, bool canDrop) {
+    if(!z->active)return; // multiple damage sources must not count the same defeat twice
     z->active = false;
     if(gzIsFusion(z)&&z->fusionId>=0&&z->fusionId<FUSION_RECIPE_COUNT){
         int id=z->fusionId;
-        if(fusionRecord[id]<65535){g.fusionKills[id]=++fusionRecord[id];writeFusionRecord();}
+        if(fusionRecord[id]<65535){g.fusionKills[id]=++fusionRecord[id];fusionRecordDirty=true;}
     }
     if(z->cultRank)recordCultDefeat(z->cultRank);else recordBaseDefeat(z->kind,z->boss);
     if(z->kind==Z_TITAN)g.zombieKills[Z_TITAN]++;else if(z->boss)g.zombieKills[Z_COUNT]++;else if((unsigned)z->kind<Z_COUNT)g.zombieKills[z->kind]++;
@@ -977,7 +1019,7 @@ static void killZombie(Zombie *z, bool canDrop) {
     g.combo++;
     g.score += (z->kind==Z_TITAN?(1800+g.wave*150):z->kind==Z_CONFLUX?200+fusionDef(z->fusionId)->hpBonus*15:z->boss?(1000+g.wave*100):100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1) * (g.survival ? 2 : 1);
     audioPlaySfx(SFX_KILL);
-    if (z->boss && canDrop) { dropPickup(z->x, z->y); dropRareWeapon(z->x + 12, z->y); }
+    if (z->boss && canDrop) { dropPickup(z->x, z->y); dropRareWeapon(mapBlocked(z->x+12,z->y)?z->x:z->x+12, z->y); }
     else if (canDrop && frand() < 0.025f) dropRareWeapon(z->x, z->y);
     else if (canDrop && frand() < (0.08f + (g.wave < 20 ? g.wave : 20) * 0.006f)) dropPickup(z->x, z->y);
 }
@@ -1125,13 +1167,14 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         }
         for (int j = 0; j < MAX_ZOMBIES; j++) {
             Zombie *z = &g.zombies[j];
+            if(!z->active)continue;
             float hitRadius=z->kind==Z_TITAN?16.0f:z->kind==Z_CONFLUX?fminf(14.0f,fmaxf(8.0f,9.0f*fusionDef(z->fusionId)->body)):9.0f;
-            if (!z->active || dist2(b->x,b->y,z->x,z->y)>hitRadius*hitRadius||
+            if (dist2(b->x,b->y,z->x,z->y)>hitRadius*hitRadius||
                 ((z->kind==Z_TITAN||z->kind==Z_CONFLUX)&&!lineOfSight(b->x,b->y,z->x,z->y))) continue;
             if (b->pierce) {
-                if (b->hit[0] == j || b->hit[1] == j) continue; // don't re-hit the same zombie
-                b->hit[1] = b->hit[0];
-                b->hit[0] = j;
+                // Each piercing projectile can damage a given live slot once,
+                // even when three or more zombies overlap.
+                if(!bulletFirstHit(b,j))continue;
             } else {
                 b->active = false;
             }
@@ -1220,19 +1263,23 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 if(z->kind==Z_HUSK)zombieSpeed*=.68f;
                 if(hybrid)zombieSpeed*=hybrid->speed;
                 float step=zombieSpeed*dt;
-                float desired=atan2f(cy,cx);
-                // Try direct movement first, then progressively wider steering angles.
-                // This makes infected go around corners instead of pressing through walls.
-                const float offsets[9]={0.0f,0.55f,-0.55f,1.05f,-1.05f,1.57f,-1.57f,2.15f,-2.15f};
-                float bestScore=1.0e30f, bestX=z->x, bestY=z->y;
-                for(int k=0;k<9;k++) {
-                    float a=desired+offsets[k];
-                    float nx=z->x+cosf(a)*step, ny=z->y+sinf(a)*step;
-                    if(mapBlockedBody(nx,ny,7.0f)) continue;
-                    float score=dist2(nx,ny,tx,ty)+fabsf(offsets[k])*90.0f;
-                    if(score<bestScore){bestScore=score;bestX=nx;bestY=ny;}
+                // Straight movement is the minimum-distance candidate;
+                // only evaluate steering alternatives when a wall blocks it.
+                float nx=z->x+cx*(step/cd),ny=z->y+cy*(step/cd);
+                if(!mapBlockedBody(nx,ny,7.0f)){z->x=nx;z->y=ny;}
+                else {
+                    float desired=atan2f(cy,cx);
+                    const float offsets[8]={.55f,-.55f,1.05f,-1.05f,1.57f,-1.57f,2.15f,-2.15f};
+                    float bestScore=1.0e30f,bestX=z->x,bestY=z->y;
+                    for(int k=0;k<8;k++){
+                        float a=desired+offsets[k];
+                        float x=z->x+cosf(a)*step,y=z->y+sinf(a)*step;
+                        if(mapBlockedBody(x,y,7.0f))continue;
+                        float score=dist2(x,y,tx,ty)+fabsf(offsets[k])*90.0f;
+                        if(score<bestScore){bestScore=score;bestX=x;bestY=y;}
+                    }
+                    z->x=bestX;z->y=bestY;
                 }
-                z->x=bestX; z->y=bestY;
             }
         }
 
@@ -1252,7 +1299,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 for(int shot=0;shot<count;shot++){
                     float aim=angle+(shot-(count-1)*.5f)*.20f;
                     for(int k=0;k<MAX_BULLETS;k++)if(!g.bullets[k].active){
-                        g.bullets[k]=(Bullet){.x=z->x,.y=z->y,.vx=cosf(aim)*155,.vy=sinf(aim)*155,.active=true,.hostile=true,.hit={-1,-1}};
+                        g.bullets[k]=(Bullet){.x=z->x,.y=z->y,.vx=cosf(aim)*155,.vy=sinf(aim)*155,.active=true,.hostile=true};
                         break;
                     }
                 }
@@ -1329,7 +1376,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         if(g.safeRest>=4){g.safeRest=0;g.safeRestWave=g.wave;if(g.lives<5)g.lives++;addAmmo(G_PISTOL,24);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,6);if(g.owned[G_SMG])addAmmo(G_SMG,24);notice(LOOT_REST);}
     }
     // The wave-three police armory has a real door in the collision grid.
-    if(!routeIsTransit(currentMap)&&g.wave>=3&&!secretRoomOpen){secretRoomOpen=true;pathDirty=true;audioPlaySfx(SFX_LEVEL);}
+    if(currentMap<=2&&g.wave>=3&&!secretRoomOpen){secretRoomOpen=true;pathDirty=true;audioPlaySfx(SFX_LEVEL);}
     float armX=1010.0f,armY=110.0f;
     if (!routeIsTransit(currentMap) && secretRoomOpen && !g.secretClaimed && dist2(g.px,g.py,armX,armY) < 15.0f*15.0f) {
         g.secretClaimed=true; g.weapon=(Weapon)(1+rand()%(W_COUNT-1)); g.weaponT=WEAPON_SECONDS*2.0f;
@@ -1342,10 +1389,12 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) alive++;
         if (g.toSpawn > 0) {
             g.spawnT -= dt;
-            if (g.spawnT <= 0 && spawnZombie()) {
-                g.toSpawn--;
-                float gap = 0.7f - g.wave * 0.03f;
-                g.spawnT = gap < 0.15f ? 0.15f : gap;
+            if (g.spawnT <= 0) {
+                if(spawnZombie()){
+                    g.toSpawn--;
+                    float gap = 0.7f - g.wave * 0.03f;
+                    g.spawnT = gap < 0.15f ? 0.15f : gap;
+                }else g.spawnT=.15f; // retry blocked/full spawns without rescanning every frame
             }
         } else if (alive > 0 && alive <= 3 && !safeBarricaded) {
             // Last-infected safety net: never leave a wave behind impassable geometry.
@@ -1527,7 +1576,7 @@ static void yardGradeDraw(int grade,int id,float x,float y,const C2D_ImageTint *
     C2D_DrawImageAt(im,x,y,depth,tint,20.0f/32.0f,20.0f/32.0f);
 }
 static void yardDraw(int id,float x,float y){
-    if(lightA==lightB||lightMix<.01f){yardGradeDraw(lightA,id,x,y,NULL,.10f);return;}
+    if(fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f){yardGradeDraw(lightA,id,x,y,NULL,.10f);return;}
     if(lightMix>.99f){yardGradeDraw(lightB,id,x,y,NULL,.10f);return;}
     C2D_ImageTint tint;C2D_AlphaImageTint(&tint,lightMix);
     yardGradeDraw(lightA,id,x,y,NULL,.10f);yardGradeDraw(lightB,id,x,y,&tint,.1002f);
@@ -1551,7 +1600,7 @@ static inline void artDraw(int id,float x,float y,float z,float w,float h,const 
     // Preserve the existing glow texture and status-effect colors.
     if(id==ART_GLOW) {artGradeDraw(0,id,x,y,z,w,h,tint);return;}
     if(tint) {artGradeDraw(lightMix<0.5f?lightA:lightB,id,x,y,z,w,h,tint);return;}
-    if(lightA==lightB||lightMix<0.01f) {artGradeDraw(lightA,id,x,y,z,w,h,NULL);return;}
+    if(fxGrade(lightA)==fxGrade(lightB)||lightMix<0.01f) {artGradeDraw(lightA,id,x,y,z,w,h,NULL);return;}
     if(lightMix>0.99f) {artGradeDraw(lightB,id,x,y,z,w,h,NULL);return;}
     // During dawn/dusk both UVs come from the SAME GPU texture.
     C2D_ImageTint transition;
@@ -1625,9 +1674,9 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         char t=MAPS[currentMap][row][col];
         if(t==EXIT_TILE){drawGateTile(col,row);continue;}
         if(currentMap==0&&t=='~'){C2D_DrawRectSolid(col*20,row*20,.10f,20,20,C2D_Color32(12,17,24,255));continue;}
-        // Raise solid props above the stereo floor, filling the foundation
-        // first so subpixel eye offsets cannot expose cracks in the map.
-        if(fxEye!=0&&mapBlocked(col*20+10,row*20+10)){
+        // Keep contiguous architecture coplanar; raise isolated props only.
+        // This preserves stereo depth without redrawing a base under every pew/wall.
+        if(fxEye!=0&&fxRaisedProp(t)&&mapTileBlocked(col,row)){
             C2D_DrawRectSolid(col*20,row*20,.099f,20,20,C2D_Color32(32,37,42,255));
             fxRaisedTile=true;
         }
@@ -1687,8 +1736,8 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
             char tile=MAPS[currentMap][row][col];
             if(tile!='#'&&tile!='W') continue;
             float x=col*20.0f,y=row*20.0f;
-            if(col+1<mapCols() && !mapBlocked(x+30,y+10)) C2D_DrawRectSolid(x+20,y+2,0.14f,length,18,color);
-            if(row+1<mapRows() && !mapBlocked(x+10,y+30)) C2D_DrawRectSolid(x+2,y+20,0.14f,18,length,color);
+            if(col+1<mapCols() && !mapTileBlocked(col+1,row)) C2D_DrawRectSolid(x+20,y+2,0.14f,length,18,color);
+            if(row+1<mapRows() && !mapTileBlocked(col,row+1)) C2D_DrawRectSolid(x+2,y+20,0.14f,18,length,color);
         }
     }
     fxGroundShadows(minCol,maxCol,minRow,maxRow);
@@ -1788,7 +1837,7 @@ static void drawWeather(void){
     }
     if(t>=34&&t<102&&!indoors){
         bool storm=t>=70;
-        int n=storm?52:28;
+        int n=storm?52:28;if(fxEye!=0)n=(n+1)/2;
         for(int i=0;i<n;i++){float x=fmodf(i*93.71f+g.runTime*41,414)-7,y=fmodf(i*57.39f+g.runTime*(storm?185:130),258)-9;
             u32 a=C2D_Color32(143,189,215,storm?90:65),b=C2D_Color32(179,219,239,20);
             C2D_DrawLine(x+fxEye*2.4f,y,a,x-4+fxEye*2.4f,y+10,b,1.0f,.61f);
@@ -2022,7 +2071,7 @@ static void drawArena(void) {
         if(z->burn>0){fxHeatShimmer(z->x,z->y);fxBloom(z->x,z->y,23*body,.43f,255,115,38,95);}
         float stride = animClock * (z->kind == Z_RUNNER ? 17.0f : z->kind == Z_TANK || z->boss ? 6.5f : 10.5f) + i * 0.73f;
         float step = sinf(stride);
-        float bob = fabsf(sinf(stride)) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
+        float bob = fabsf(step) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
         fxQueueZombieEyes(z,body,z->y-((frozen||stopped)?0:bob*.5f),!artReady,bob);
         if (artReady) {
             int base=zombieArt(z->kind,z->boss);
@@ -2056,7 +2105,8 @@ static void drawArena(void) {
         }
         if(z->screamFx>0){
             float rr=(1-z->screamFx)*34+10;
-            for(int k=0;k<12;k++){float a=k*PI_F/6.0f;C2D_DrawCircleSolid(z->x+cosf(a)*rr,z->y+sinf(a)*rr,.44f,1.5f,C2D_Color32(238,194,120,(int)(z->screamFx*180)));}
+            int dots=fxEye!=0?6:12;
+            for(int k=0;k<dots;k++){float a=k*2*PI_F/dots;C2D_DrawCircleSolid(z->x+cosf(a)*rr,z->y+sinf(a)*rr,.44f,1.5f,C2D_Color32(238,194,120,(int)(z->screamFx*180)));}
         }
         if(gzIsFusion(z)&&dist2(z->x,z->y,g.px,g.py)<150*150){
             const char *name=fusionDef(z->fusionId)->name;
@@ -2707,6 +2757,10 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
 int main(void) {
     gfxInitDefault();
     bool isNew=false;APT_CheckNew3DS(&isNew);loadGraphicsPrefs(isNew);
+#ifndef ZA_PC
+    // Use the New 3DS's normal enhanced CPU mode; Old 3DS is unchanged.
+    if(isNew)osSetSpeedupEnable(true);
+#endif
     // Two-eye rendering requires additional command/vertex budget. The
     // standard quality mode uses a smaller night mesh and no extra shadows.
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE*2);
@@ -2898,12 +2952,37 @@ int main(void) {
             g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
+        // Stress a dense cathedral scene, both eye positions, and real defeat
+        // record updates. This is a draw-count regression, not a hardware FPS claim.
+        resetRunAt(3);g.px=550;g.py=370;updateCamera();lightingMode=LIGHT_NIGHT;enhancedGraphics=true;g.wave=12;
+        for(int i=0;i<MAX_ZOMBIES;i++){
+            float x=360+(i%16)*23,y=276+(i/16)*32;
+            if(mapBlockedBody(x,y,7))continue;
+            g.zombies[i]=(Zombie){.x=x,.y=y,.active=true,.hp=8,.maxHp=8,.kind=Z_NORMAL,.cultRank=1+i%5,.hitT=.12f};
+        }
+        // The left and right eye use the same simulation and the cached beam.
+        C3D_FrameBegin(0);drawTopScene(top,.85f);unsigned leftCount=pcFrameDrawCount(),revision=beamRevision;
+        drawTopScene(top,-.85f);unsigned bothCount=pcFrameDrawCount();
+        C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        if(beamRevision!=revision||leftCount==0||bothCount>3000||bothCount<=leftCount){
+            fprintf(stderr,"Stereo cathedral draw budget/cache failed: %u/%u\n",leftCount,bothCount);return 33;
+        }
+        unsigned short previousCult=cultRecord[0];cultRecord[0]=0;
+        Zombie testCult={.active=true,.hp=0,.kind=Z_NORMAL,.cultRank=1};
+        killZombie(&testCult,false);int countAfter=cultRecord[0],scoreAfter=g.score;
+        killZombie(&testCult,false);
+        if(!cultDirty||countAfter!=1||cultRecord[0]!=1||g.score!=scoreAfter){
+            fprintf(stderr,"Defeat count or duplicate-death guard failed\n");return 34;
+        }
+        cultRecord[0]=previousCult;cultDirty=false;
+        fprintf(stderr,"Cathedral stereo stress: %u left-eye draw submissions, %u total, shared beam; duplicate kill guard passed.\n",leftCount,bothCount);
         int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 7 maps, all 6 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
 #endif
     u64 bootStart=osGetTime();
     u64 fpsStart=bootStart;unsigned fpsFrames=0;
+    bool stereoOutput=false;
     while (aptMainLoop()) {
 #ifdef ZA_PC
         pcSetPlaying(g.state==ST_PLAY);
@@ -3092,7 +3171,7 @@ int main(void) {
             if(down&(KEY_A|KEY_B|KEY_START)){g.state=ST_PLAY;audioPlaySfx(SFX_MENU_CONFIRM);}
         } else if(g.state==ST_OVER&&((down&KEY_A)||(down&KEY_SELECT))) resetGame();
 
-        if(before==ST_PLAY&&g.state!=ST_PLAY){writeBaseRecord();writeCultRecord();}
+        if(before==ST_PLAY&&g.state!=ST_PLAY)flushDefeatRecords();
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
         audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
@@ -3103,10 +3182,10 @@ int main(void) {
         float slider=clampf(osGet3DSliderState(),0,1);
         bool stereo=stereoEnabled&&slider>.01f&&(g.state==ST_PLAY||g.state==ST_PAUSE);
         if(stereo&&!right){
-            gfxSet3D(true);right=C2D_CreateScreenTarget(GFX_TOP,GFX_RIGHT);
+            gfxSet3D(true);stereoOutput=true;right=C2D_CreateScreenTarget(GFX_TOP,GFX_RIGHT);
             if(!right){stereo=false;stereoEnabled=false;saveGraphicsPrefs();}
         }
-        gfxSet3D(stereo);
+        if(stereoOutput!=stereo){gfxSet3D(stereo);stereoOutput=stereo;}
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         C2D_TextBufClear(textBuf);
         drawTopScene(top,stereo?slider:0);
@@ -3121,12 +3200,11 @@ int main(void) {
         C3D_FrameEnd(0);
         fpsFrames++;
         u64 now=osGetTime(),elapsed=now-fpsStart;
-        if(baseRecordDirty&&now-baseRecordLastWrite>=5000)writeBaseRecord();
-        if(cultDirty&&(g.state!=ST_PLAY||now-baseRecordLastWrite>=5000)){writeCultRecord();baseRecordLastWrite=now;}
+        serviceDefeatRecords(now);
         if(elapsed>=1000){measuredFps=(int)((1000ull*fpsFrames+elapsed/2)/elapsed);fpsFrames=0;fpsStart=now;}
     }
 
-    writeBaseRecord();writeCultRecord();
+    flushDefeatRecords();
     writeContextRecord();writeTravelArchive();
     audioFini();
     if (cstickAvailable) irrstExit();

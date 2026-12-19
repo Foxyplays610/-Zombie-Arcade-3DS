@@ -14,13 +14,13 @@ static void refreshRouteGuide(void){
     const int dx[4]={1,-1,0,0},dy[4]={0,0,1,-1};
     while(head<tail){
         int v=queue[head++],c=v%MAP_COLS,r=v/MAP_COLS,sc,sr;
-        if(currentMap==0&&hospitalStairLink(c,r,&sc,&sr)&&routeDist[sr][sc]==65535&&!mapBlockedBody(sc*20+10,sr*20+10,7)){
+        if(currentMap==0&&hospitalStairLink(c,r,&sc,&sr)&&routeDist[sr][sc]==65535&&!mapTileBlocked(sc,sr)){
             routeDist[sr][sc]=routeDist[r][c]+1;queue[tail++]=sr*MAP_COLS+sc;
         }
         for(int j=0;j<4;j++){
             int nc=c+dx[j],nr=r+dy[j];
             if(nc<0||nr<0||nc>=mapCols()||nr>=mapRows()||routeDist[nr][nc]!=65535)continue;
-            if(mapBlockedBody(nc*20+10,nr*20+10,7)||mapBlockedBody((c+nc)*10+10,(r+nr)*10+10,7))continue;
+            if(mapTileBlocked(nc,nr))continue;
             routeDist[nr][nc]=routeDist[r][c]+1;queue[tail++]=nr*MAP_COLS+nc;
         }
     }

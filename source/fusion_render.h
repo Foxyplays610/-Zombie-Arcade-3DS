@@ -23,7 +23,7 @@ static void fusionGradeDraw(int grade,int i,float x,float y,float z,float size,c
 static void fusionDraw(int recipe,float x,float y,float z,float size,const C2D_ImageTint *tint){
     int i=recipe>=0&&recipe<FUSION_RECIPE_COUNT?recipe:0;
     if(tint){fusionGradeDraw(lightMix<.5f?lightA:lightB,i,x,y,z,size,tint);return;}
-    if(lightA==lightB||lightMix<.01f){fusionGradeDraw(lightA,i,x,y,z,size,NULL);return;}
+    if(fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f){fusionGradeDraw(lightA,i,x,y,z,size,NULL);return;}
     if(lightMix>.99f){fusionGradeDraw(lightB,i,x,y,z,size,NULL);return;}
     C2D_ImageTint tr;C2D_AlphaImageTint(&tr,lightMix);
     fusionGradeDraw(lightA,i,x,y,z,size,NULL);fusionGradeDraw(lightB,i,x,y,z+.0002f,size,&tr);

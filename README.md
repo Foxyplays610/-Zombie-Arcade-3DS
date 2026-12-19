@@ -55,3 +55,7 @@ Travel shows a short loading screen with rotating field tips, an animated runner
 ## Build
 
 GitHub Actions builds both platforms from the same commit and runs the existing regression and Windows smoke tests before publishing one release. The 3DS job uses devkitPro devkitARM, tex3ds, bannertool and makerom. The desktop build uses SDL2 and the shared game source. Build locally with SDL2 development libraries, GCC, make, Python 3 and Pillow: `make -f pc/Makefile` (Windows: add `EXE=pc/dist/ZombieArcade.exe`). Use `make -f pc/Makefile smoke` for a local smoke test. Existing high scores remain in the same save file.
+
+### v73.0 stability update
+
+Bestiary counters unlock immediately in memory; ordinary, cult and fusion records are saved during a quiet wave intermission or when leaving gameplay, rather than during a defeat. Sound effects use shared immutable audio samples. Stereoscopic output keeps depth and the flashlight while reducing secondary decorative passes; contiguous Cathedral shadows are batched. Navigation and collision checks avoid redundant work, failed spawn attempts back off, piercing projectiles no longer repeatedly hit clustered targets, and boss drops avoid blocked tiles. No maps or lore were added.

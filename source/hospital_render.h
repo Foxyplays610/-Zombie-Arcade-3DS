@@ -19,7 +19,7 @@ static void hospitalGradeDraw(int grade,int id,float x,float y,float z,const C2D
     C2D_DrawImageAt(im,x,y,z,tint,20.f/32,20.f/32);
 }
 static void hospitalDraw(int id,float x,float y,float z){
-    if(lightA==lightB||lightMix<.01f){hospitalGradeDraw(lightA,id,x,y,z,NULL);return;}
+    if(fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f){hospitalGradeDraw(lightA,id,x,y,z,NULL);return;}
     if(lightMix>.99f){hospitalGradeDraw(lightB,id,x,y,z,NULL);return;}
     C2D_ImageTint tint;C2D_AlphaImageTint(&tint,lightMix);
     hospitalGradeDraw(lightA,id,x,y,z,NULL);hospitalGradeDraw(lightB,id,x,y,z+.0002f,&tint);

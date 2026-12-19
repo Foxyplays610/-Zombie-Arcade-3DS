@@ -35,8 +35,33 @@ static bool pathDirty=true;
 functions=''.join(function(n) for n in ('mapTileBlocked','mapBlocked','mapBlockedBody','lineOfSight','bulletHitsWall','clampf','playerUpper','updateCamera','dist2','crateReachable','nearHospitalStair','refreshPaths','chaseTarget','validSpawnTile','findSpawnPoint'))
 functions+='\n#include "route_guide.h"\n#include "context_archive.h"\n#include "divine_profiles.h"\n'
 test=r'''
+static bool referenceBody(float x,float y,float radius){
+    const float d=radius*.70710678f;
+    return mapBlocked(x,y)||mapBlocked(x-radius,y)||mapBlocked(x+radius,y)||
+        mapBlocked(x,y-radius)||mapBlocked(x,y+radius)||mapBlocked(x-d,y-d)||
+        mapBlocked(x+d,y-d)||mapBlocked(x-d,y+d)||mapBlocked(x+d,y+d);
+}
 int main(int argc,char **argv){
- buildMaps();currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
+ buildMaps();
+ // Fast body test must match the original collision samples even at corners,
+ // boundary gates, and dynamic door geometry.
+ unsigned bodyChecks=0;
+ for(int m=0;m<TOTAL_MAPS;m++){
+    currentMap=m;
+    for(int mode=0;mode<2;mode++){
+       routeGateOpen=mode;secretRoomOpen=mode;safeBarricaded=mode;
+       for(int r=0;r<mapRows();r++)for(int c=0;c<mapCols();c++){
+          for(int d=0;d<5;d++){
+            float x=c*20+2+d*4,y=r*20+18-d*4;
+            float radius=d==0?12:7;
+            assert(mapBlockedBody(x,y,radius)==referenceBody(x,y,radius));bodyChecks++;
+          }
+       }
+    }
+ }
+ routeGateOpen=secretRoomOpen=safeBarricaded=false;
+ printf("Collision fast path: %u original-predicate comparisons passed.\n",bodyChecks);
+currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
  assert(mapCols()==72&&mapRows()==54);
  int n=0;for(int r=0;r<MAP_ROWS;r++)for(int c=0;c<MAP_COLS;c++){
     if(!mapBlockedBody(c*20+10,r*20+10,7)){

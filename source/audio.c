@@ -19,7 +19,19 @@ static ndspWaveBuf musicBuf[MUSIC_COUNT];
 static float musicGain[MUSIC_COUNT];
 static bool musicPlaying[MUSIC_COUNT];
 static MusicMode musicMode=MUSIC_MENU;
-static int16_t *sfxData[SFX_CHANNELS];
+// Each unique recording has one immutable DMA-safe copy, shared by
+// independent channel descriptors. Pitch and gain are set on the channel.
+#define SFX_CLIP_COUNT 7
+typedef struct {const int16_t *source;unsigned samples;int16_t *data;} SfxCache;
+static SfxCache sfxCache[SFX_CLIP_COUNT]={
+    {audio_zombie_death,AUDIO_ZOMBIE_DEATH_SAMPLES,NULL},
+    {audio_gunshot,AUDIO_GUNSHOT_SAMPLES,NULL},
+    {audio_melee,AUDIO_MELEE_SAMPLES,NULL},
+    {audio_zombie_groan,AUDIO_ZOMBIE_GROAN_SAMPLES,NULL},
+    {audio_zombie_alt,AUDIO_ZOMBIE_ALT_SAMPLES,NULL},
+    {audio_ui_hover,AUDIO_UI_HOVER_SAMPLES,NULL},
+    {audio_ui_confirm,AUDIO_UI_CONFIRM_SAMPLES,NULL}
+};
 static ndspWaveBuf sfxBuf[SFX_CHANNELS];
 static bool audioReady=false, audioEnabled=true;
 static unsigned int nextChannel=0;
@@ -81,9 +93,13 @@ void audioInit(void) {
  if(R_FAILED(ndspInit()))return;
  ndspSetOutputMode(NDSP_OUTPUT_STEREO);
  // Sound effects are the priority; a failed music allocation never disables them.
+ for(int i=0;i<SFX_CLIP_COUNT;i++){
+  SfxCache *c=&sfxCache[i];if(!c->samples||c->samples>MAX_SFX_SAMPLES)continue;
+  unsigned bytes=c->samples*sizeof(int16_t);
+  c->data=linearAlloc(bytes);if(!c->data)continue;
+  memcpy(c->data,c->source,bytes);DSP_FlushDataCache(c->data,bytes);
+ }
  for(int i=0;i<SFX_CHANNELS;i++){
-  sfxData[i]=linearAlloc(MAX_SFX_SAMPLES*sizeof(int16_t));
-  if(!sfxData[i]){for(int j=0;j<i;j++){linearFree(sfxData[j]);sfxData[j]=NULL;}ndspExit();return;}
   int ch=i+1;ndspChnReset(ch);ndspChnSetInterp(ch,NDSP_INTERP_LINEAR);ndspChnSetRate(ch,RATE);ndspChnSetFormat(ch,NDSP_FORMAT_MONO_PCM16);
  }
  ndspSetMasterVol(0.58f);
@@ -114,14 +130,16 @@ void audioSetEnabled(bool enabled) {
 void audioPlaySfx(int kind) {
  if(!audioReady||!audioEnabled)return;
  SfxClip clip=getClip(kind); if(!clip.samples||!clip.count||clip.count>MAX_SFX_SAMPLES)return;
- int slot=(int)(nextChannel%SFX_CHANNELS);
- int ch=slot+1;
+ int16_t *data=NULL;
+ for(int i=0;i<SFX_CLIP_COUNT;i++)if(sfxCache[i].source==clip.samples){data=sfxCache[i].data;break;}
+ if(!data)return;
+ int slot=(int)(nextChannel%SFX_CHANNELS),ch=slot+1;
  ndspChnWaveBufClear(ch);
  nextChannel=(nextChannel+1)%SFX_CHANNELS;
- for(unsigned int n=0;n<clip.count;n++) sfxData[slot][n]=(int16_t)((float)clip.samples[n]*clip.gain);
- DSP_FlushDataCache(sfxData[slot],clip.count*sizeof(int16_t));
  memset(&sfxBuf[slot],0,sizeof sfxBuf[slot]);
- sfxBuf[slot].data_vaddr=sfxData[slot];sfxBuf[slot].nsamples=clip.count;
+ sfxBuf[slot].data_vaddr=data;sfxBuf[slot].nsamples=clip.count;
+ float mix[12]={0};mix[0]=mix[1]=clip.gain;
+ ndspChnSetMix(ch,mix);
  ndspChnSetRate(ch,RATE*clip.pitch);
  ndspChnSetPaused(ch,false);ndspChnWaveBufAdd(ch,&sfxBuf[slot]);
 }
@@ -135,7 +153,8 @@ void audioFini(void) {
   if(musicData[i])linearFree(musicData[i]);
   musicData[i]=NULL;musicGain[i]=0;musicPlaying[i]=false;
  }
- for(int i=0;i<SFX_CHANNELS;i++){if(sfxData[i])linearFree(sfxData[i]);sfxData[i]=NULL;}
+ for(int i=0;i<SFX_CLIP_COUNT;i++){if(sfxCache[i].data)linearFree(sfxCache[i].data);sfxCache[i].data=NULL;}
+ nextChannel=0;
  audioReady=false;
 }
 

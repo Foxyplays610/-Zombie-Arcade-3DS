@@ -510,6 +510,13 @@
       "desc": "Added the Traveler's Map, persistent gold travel routes, a location marker and the forest sub-level linking Ground Zero to Hollow Cathedral.",
       "commit": "TRAVMAP",
       "sourceIndex": 77
+    },
+    {
+      "version": 73,
+      "title": "STABILITY UPDATE",
+      "desc": "Reduced kill-time I/O and audio work, optimized navigation and stereo Cathedral rendering, and fixed piercing hits, loot and spawn retries.",
+      "commit": "STABLE73",
+      "sourceIndex": 78
     }
   ],
   "maps": {

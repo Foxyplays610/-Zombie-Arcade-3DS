@@ -24,7 +24,7 @@ static u32 held,down,previous;
 static Uint8 keyDown[SDL_NUM_SCANCODES];
 static touchPosition touch;
 static uint64_t nextFrame;
-static int errors;
+static int errors,frameDrawCount;
 static const char *sceneLabel="ZOMBIE ARCADE";
 static SDL_Color rgba(u32 c){return (SDL_Color){c&255,(c>>8)&255,(c>>16)&255,c>>24};}
 static void color(u32 c){SDL_Color a=rgba(c);SDL_SetRenderDrawColor(renderer,a.r,a.g,a.b,a.a);}
@@ -63,6 +63,7 @@ bool pcSmokeRequested(void){return smoke;}
 void pcSetSmokeMode(bool b){smoke=b;}
 void pcSetSceneLabel(const char *s){sceneLabel=s;}
 int pcRenderErrors(void){return errors;}
+int pcFrameDrawCount(void){return frameDrawCount;}
 static void mouseLogical(int x,int y){SDL_RenderWindowToLogical(renderer,x,y,&mouseX,&mouseY);mouseInGame=mouseX>=GAME_X&&mouseX<GAME_X+GAME_W&&mouseY>=GAME_Y&&mouseY<GAME_Y+GAME_H;mouseInHud=mouseX>=HUD_X&&mouseX<HUD_X+320&&mouseY>=HUD_Y&&mouseY<HUD_Y+240;}
 void hidScanInput(void){
     SDL_Event ev;bool click=false;
@@ -140,7 +141,7 @@ const Tex3DS_SubTexture *Tex3DS_GetSubTexture(Tex3DS_Texture t,int i){return i==
 typedef enum {RECT,GRAD,TRI,LINE,ELLIPSE,IMG} Kind;
 typedef struct {Kind kind;float z;unsigned ord;float x,y,w,h,x2,y2,angle,cx,cy;u32 c[4];SDL_Texture *tex;SDL_Rect src;} Cmd;
 static Cmd commands[CMD_CAP];static unsigned count;
-static Cmd *add(Kind kind,float z){if(count==CMD_CAP){errors++;return NULL;}Cmd *c=commands+count;*c=(Cmd){.kind=kind,.z=z,.ord=count};count++;return c;}
+static Cmd *add(Kind kind,float z){if(count==CMD_CAP){errors++;return NULL;}Cmd *c=commands+count;*c=(Cmd){.kind=kind,.z=z,.ord=count};count++;frameDrawCount++;return c;}
 static int compare(const void *a,const void *b){const Cmd *x=a,*y=b;return x->z<y->z?-1:x->z>y->z?1:x->ord<y->ord?-1:x->ord>y->ord;}
 static SDL_Vertex vert(float x,float y,u32 c){return (SDL_Vertex){{x,y},rgba(c),{0,0}};}
 static void geometry(SDL_Vertex *v,int n,int *idx,int ni){checked(SDL_RenderGeometry(renderer,NULL,v,n,idx,ni));}
@@ -165,7 +166,7 @@ static void flush(void){
 C3D_RenderTarget *C2D_CreateScreenTarget(int s,int eye){(void)eye;C3D_RenderTarget *t=&screens[s==GFX_BOTTOM?1:0];t->width=s==GFX_BOTTOM?320:400;t->height=240;t->handle=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_TARGET,t->width,t->height);if(!t->handle)die("Could not create screen texture");SDL_SetTextureBlendMode(t->handle,SDL_BLENDMODE_NONE);return t;}
 void C2D_TargetClear(C3D_RenderTarget *t,u32 c){flush();scene=NULL;SDL_SetRenderTarget(renderer,t->handle);SDL_RenderSetLogicalSize(renderer,t->width,t->height);color(c);checked(SDL_RenderClear(renderer));}
 void C2D_SceneBegin(C3D_RenderTarget *t){flush();scene=t;viewX=viewY=0;}
-void C3D_FrameBegin(int flags){(void)flags;count=0;scene=NULL;}
+void C3D_FrameBegin(int flags){(void)flags;count=0;frameDrawCount=0;scene=NULL;}
 void C2D_ViewSave(C3D_Mtx *m){*m=(C3D_Mtx){viewX,viewY};}void C2D_ViewRestore(C3D_Mtx *m){viewX=m->x;viewY=m->y;}void C2D_ViewTranslate(float x,float y){viewX+=x;viewY+=y;}
 bool C2D_DrawRectSolid(float x,float y,float z,float w,float h,u32 c){if(w<=0||h<=0)return true;Cmd *q=add(RECT,z);if(!q)return false;q->x=x+viewX;q->y=y+viewY;q->w=w;q->h=h;q->c[0]=c;return true;}
 bool C2D_DrawRectangle(float x,float y,float z,float w,float h,u32 a,u32 b,u32 c,u32 d){if(w<=0||h<=0)return true;Cmd *q=add(GRAD,z);if(!q)return false;q->x=x+viewX;q->y=y+viewY;q->w=w;q->h=h;q->c[0]=a;q->c[1]=b;q->c[2]=c;q->c[3]=d;return true;}

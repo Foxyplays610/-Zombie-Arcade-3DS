@@ -360,12 +360,28 @@ static void fxGroundShadows(int c0,int c1,int r0,int r1){
     if(!enhancedGraphics)return;
     float len=4+sunShadow*9;int strength=(int)(45+sunShadow*42);
     u32 dark=C2D_Color32(11,17,25,strength),clear=C2D_Color32(11,17,25,0);
-    for(int r=r0;r<r1;r++)for(int c=c0;c<c1;c++){
-        float x=c*20.0f,y=r*20.0f;
-        if(!mapBlocked(x+10,y+10))continue;
-        if(c+1<mapCols()&&!mapBlocked(x+30,y+10))C2D_DrawRectangle(x+20,y,.143f,len,20,dark,clear,dark,clear);
-        if(r+1<mapRows()&&!mapBlocked(x+10,y+30))C2D_DrawRectangle(x,y+20,.143f,20,len,dark,dark,clear,clear);
-        if(c>0&&!mapBlocked(x-10,y+10))C2D_DrawRectangle(x-3,y,.142f,3,20,clear,dark,clear,dark);
+    // A continuous row of pews/walls casts one identical gradient instead of
+    // one submission per tile. Merge vertical edge shadows the same way.
+    for(int r=r0;r<r1&&r+1<mapRows();r++)for(int c=c0;c<c1;){
+        if(!mapTileBlocked(c,r)||mapTileBlocked(c,r+1)){c++;continue;}
+        int end=c+1;
+        while(end<c1&&mapTileBlocked(end,r)&&!mapTileBlocked(end,r+1))end++;
+        C2D_DrawRectangle(c*20.f,(r+1)*20.f,.143f,(end-c)*20.f,len,dark,dark,clear,clear);
+        c=end;
+    }
+    for(int c=c0;c<c1;c++)for(int r=r0;r<r1;){
+        if(c+1>=mapCols()||!mapTileBlocked(c,r)||mapTileBlocked(c+1,r)){r++;continue;}
+        int end=r+1;
+        while(end<r1&&mapTileBlocked(c,end)&&!mapTileBlocked(c+1,end))end++;
+        C2D_DrawRectangle((c+1)*20.f,r*20.f,.143f,len,(end-r)*20.f,dark,clear,dark,clear);
+        r=end;
+    }
+    for(int c=c0;c<c1;c++)for(int r=r0;r<r1;){
+        if(c==0||!mapTileBlocked(c,r)||mapTileBlocked(c-1,r)){r++;continue;}
+        int end=r+1;
+        while(end<r1&&mapTileBlocked(c,end)&&!mapTileBlocked(c-1,end))end++;
+        C2D_DrawRectangle(c*20.f-3,r*20.f,.142f,3,(end-r)*20.f,clear,dark,clear,dark);
+        r=end;
     }
 }
 static void fxActorShadow(float x,float y,float body,float z){
@@ -374,7 +390,7 @@ static void fxActorShadow(float x,float y,float body,float z){
     }
     float size=body*(18+6*sunShadow);
     // At full night the secondary penumbra is hidden by the darkness pass.
-    if(fxNightAmount<.85f)fxRadial(x+sunShadow*3,y+8*body,size*.54f,5.5f*body,z,8,13,20,82);
+    if(fxEye==0&&fxNightAmount<.85f)fxRadial(x+sunShadow*3,y+8*body,size*.54f,5.5f*body,z,8,13,20,82);
     fxRadial(x,y+8*body,8*body,3.2f*body,z+.0001f,4,8,12,150);
 }
 // Spatial hash: fixed irregular placements, no dependence on game RNG or a
@@ -432,7 +448,7 @@ static void fxWetGround(int c0,int c1,int r0,int r1){
 }
 static void fxHeatShimmer(float x,float y){
     if(!enhancedGraphics)return;
-    for(int i=0;i<3;i++){
+    for(int i=0;i<(fxEye!=0?1:3);i++){
         float sx=x-10+sinf(g.runTime*8+i*1.7f)*3,sy=y-12+i*5;
         C2D_DrawRectangle(sx,sy,.61f,20,2,C2D_Color32(244,151,64,0),
             C2D_Color32(244,151,64,18),C2D_Color32(244,151,64,10),C2D_Color32(244,151,64,0));

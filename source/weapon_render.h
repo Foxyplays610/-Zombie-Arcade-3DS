@@ -36,7 +36,7 @@ static void weaponWorldDraw(int id,float x,float y,float depth,float angle,float
     if(id==WS_FLASH||id==WS_PUFF||id==WS_BIG_FLASH){
         weaponGradeDraw(0,id,x,y,depth,angle,scale,pivotX,16,flip,alpha);return;
     }
-    if(alpha<.999f||lightA==lightB||lightMix<.01f||lightMix>.99f){
+    if(alpha<.999f||fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f||lightMix>.99f){
         weaponGradeDraw(lightMix<.5f?lightA:lightB,id,x,y,depth,angle,scale,pivotX,16,flip,alpha);return;
     }
     weaponGradeDraw(lightA,id,x,y,depth,angle,scale,pivotX,16,flip,1);

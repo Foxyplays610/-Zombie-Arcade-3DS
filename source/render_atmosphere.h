@@ -3,13 +3,13 @@
  * texture uploads, random state, or gameplay changes. The night mask is last. */
 static unsigned fxBloomCount,fxEnvBloomCount;
 static void fxBloom(float x,float y,float radius,float z,int r,int green,int b,int a){
-    if(!enhancedGraphics||fxBloomCount>=12||a<=0)return;
+    if(!enhancedGraphics||fxBloomCount>=(fxEye!=0?6u:12u)||a<=0)return;
     if(x<g.camX-radius||x>g.camX+TOP_W+radius||y<g.camY-radius||y>g.camY+TOP_H+radius)return;
     fxBloomCount++;
     fxRadial(x,y,radius,radius*.83f,z,r,green,b,a);
 }
 static void fxLightSourceBloom(float x,float y,float size){
-    if(!enhancedGraphics||lightGlow<.10f||fxEnvBloomCount>=6)return;
+    if(!enhancedGraphics||lightGlow<.10f||fxEnvBloomCount>=(fxEye!=0?3u:6u))return;
     unsigned before=fxBloomCount;
     float pulse=.92f+.08f*sinf(g.runTime*2.5f+x*.09f+y*.05f);
     fxBloom(x,y,size*.71f,.205f,255,183,91,(int)(110*lightGlow*pulse));
@@ -38,7 +38,7 @@ static void fxProjectileTrail(const Bullet *b){
     if(len<2)return;
     int r=b->hostile?100:255, green=b->hostile?245:b->fire?126:218, bl=b->hostile?98:60;
     float tx=b->x-dx*len,ty=b->y-dy*len;
-    C2D_DrawLine(tx,ty,C2D_Color32(r,green,bl,0),b->x,b->y,C2D_Color32(r,green,bl,100),5,.445f);
+    if(fxEye==0)C2D_DrawLine(tx,ty,C2D_Color32(r,green,bl,0),b->x,b->y,C2D_Color32(r,green,bl,100),5,.445f);
     C2D_DrawLine(tx,ty,C2D_Color32(r,green,bl,0),b->x,b->y,C2D_Color32(255,244,b->hostile?180:145,235),1.5f,.446f);
     if(b->fire||b->hostile)fxBloom(b->x,b->y,b->fire?12:10,.447f,r,green,bl,82);
 }
@@ -86,13 +86,13 @@ static void fxAtmosphere(void){
     bool rain=currentMap==0&&g.weatherClock>=34&&g.weatherClock<102;
     if(!inside&&!rain&&!fog&&sunlight>.05f&&currentMap<=1){
         float drift=sinf(g.runTime*.16f)*17;
-        for(int i=0;i<3;i++){
+        for(int i=0;i<(fxEye!=0?2:3);i++){
             float x=-138+i*154+drift+fxEye*.55f;
             fxSunShaft(x,70+i*9,182,(int)(44*sunlight));
         }
     }
     if(fog&&!inside){
-        for(int i=0;i<6;i++){
+        for(int i=0;i<(fxEye!=0?3:6);i++){
             float x=fmodf(i*101.7f+g.runTime*(7+i%3*2),620)-110+fxEye*.55f;
             float y=12+fmodf(i*61.7f,216)+sinf(g.runTime*.4f+i)*12;
             fxRadial(x,y,115,36+(i%3)*11,.65f,169,202,211,75);
@@ -100,7 +100,7 @@ static void fxAtmosphere(void){
     }
     // Floating dust and moisture are drawn before the night mask, and at full
     // night must pass the same collision-clipped beam test as actors.
-    for(int i=0;i<(fxNightAmount>.85f?8:18);i++){
+    for(int i=0;i<(fxNightAmount>.85f?8:fxEye!=0?9:18);i++){
         float x=fmodf(i*89.7f+g.runTime*(5+i%4),TOP_W-2)+fxEye*1.3f;
         float y=fmodf(i*53.3f+g.runTime*(3+i%3),TOP_H-2);
         float lit=fxNightAmount>.01f?fxBeamLight(g.camX+x,g.camY+y):1;
@@ -155,7 +155,7 @@ static void fxDrawNightFog(void){
         C2D_Color32(42,55,77,base),C2D_Color32(42,55,77,base),C2D_Color32(42,55,77,base));
     if(enhancedGraphics){
         // Three broad, soft layers preserve the mist without five large blends.
-        for(int i=0;i<3;i++){
+        for(int i=0;i<(fxEye!=0?2:3);i++){
             float x=fmodf(i*173.0f+g.runTime*(6+i%3),600)-100+fxEye*.55f;
             float y=15+fmodf(i*61.0f,213)+sinf(g.runTime*.36f+i)*9;
             float lit=fxBeamLight(g.camX+x,g.camY+y);

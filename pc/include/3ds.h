@@ -38,3 +38,4 @@ bool pcFullScreen(void);void pcToggleFullscreen(void);
 bool pcSmokeRequested(void);
 void pcSetSmokeMode(bool b);void pcSetSceneLabel(const char *label);
 int pcRenderErrors(void);
+int pcFrameDrawCount(void);

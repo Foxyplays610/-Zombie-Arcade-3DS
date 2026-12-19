@@ -63,6 +63,12 @@ jobs:
       - name: Test Traveler Map persistence and route history
         run: cc -std=c11 -Wall -Wextra tools/test_traveler_map.c -o /tmp/test-za-traveler && /tmp/test-za-traveler
 
+      - name: Test combat save and audio stability
+        run: python3 tools/test_stability.py
+
+      - name: Test night lighting equivalence
+        run: python3 tools/test_night_lighting.py
+
       - name: Build 3DSX and installable CIA
         run: |
           make clean

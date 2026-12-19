@@ -118,6 +118,19 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==78:
+        # Stability release: real cathedral nave layout, with a sample
+        # stress-test scene using the existing cathedral sprites.
+        grid=maps["67"];mapping,atlas=special[67]
+        for rr in range(12):
+            for cc in range(22):
+                t=grid[13+rr][15+cc]
+                blit(a,atlas[mapping.get(t,0)],cc*6,rr*5,6,5,0)
+        blit(a,art[29],72,31,9,9,0,"PLAYER")
+        for i,(x,y) in enumerate([(14,27),(28,42),(61,18),(85,40),(110,22),(104,50)]):
+            blit(a,atlas[11+i%5],x,y,8,9,0,"NORMAL")
+        rect(a,2,2,83,9,(19,23,27));tiny(a,5,4,"STABILITY UPDATE",(244,194,109))
+        return a
     if era==77:
         # Miniature of the actual approved world-map artwork, with a sample
         # route showing travel from Outskirts to Ground Zero.

@@ -178,3 +178,7 @@ The Forest (map ID 6) connects Ground Zero east at wave 10 to Hollow Cathedral
 via its own east gate at wave 5. Its art uses the shared four-grade forest atlas.
 The old direct leg ID 4 is retired but remains readable in ZT01; new leg IDs 5
 and 6 record the two actual forest transitions. Never reuse the retired ID.
+
+### Stability (v73.0)
+
+Defeat records use the existing file formats and update immediately in RAM; flush all three at quiet intermissions, gameplay exit or program shutdown. Never write directly from killZombie. The audio engine preloads one linear PCM buffer per unique sound; channels retain distinct wave descriptors, rate and gain. The player path field is invalidated by a tile change or gate/door state change; center-to-center cardinal edges are exact for a radius below half a tile. Continuous architecture stays coplanar in stereo; character and isolated prop depth, night mask, fog and primary lighting remain. Stereo uses a smaller secondary FX budget, without changing the simulation. The PC stress test submits both eye views of a dense cathedral scene and checks cached lighting, draw count and duplicate-defeat handling; it does not measure 3DS frame time.

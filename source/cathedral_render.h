@@ -24,7 +24,7 @@ static void catGradeDraw(int grade,int id,float x,float y,float z,float size,con
 }
 static void catDraw(int id,float x,float y,float z,float size,const C2D_ImageTint *tint){
     if(tint){catGradeDraw(lightMix<.5f?lightA:lightB,id,x,y,z,size,tint);return;}
-    if(lightA==lightB||lightMix<.01f){catGradeDraw(lightA,id,x,y,z,size,NULL);return;}
+    if(fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f){catGradeDraw(lightA,id,x,y,z,size,NULL);return;}
     if(lightMix>.99f){catGradeDraw(lightB,id,x,y,z,size,NULL);return;}
     C2D_ImageTint tr;C2D_AlphaImageTint(&tr,lightMix);
     catGradeDraw(lightA,id,x,y,z,size,NULL);catGradeDraw(lightB,id,x,y,z+.0002f,size,&tr);

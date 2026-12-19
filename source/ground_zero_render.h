@@ -24,7 +24,7 @@ static void gzGradeDraw(int grade,int id,float x,float y,float z,float size,cons
 }
 static void gzDraw(int id,float x,float y,float z,float size,const C2D_ImageTint *tint){
     if(tint){gzGradeDraw(lightMix<.5f?lightA:lightB,id,x,y,z,size,tint);return;}
-    if(lightA==lightB||lightMix<.01f){gzGradeDraw(lightA,id,x,y,z,size,NULL);return;}
+    if(fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f){gzGradeDraw(lightA,id,x,y,z,size,NULL);return;}
     if(lightMix>.99f){gzGradeDraw(lightB,id,x,y,z,size,NULL);return;}
     C2D_ImageTint tr;C2D_AlphaImageTint(&tr,lightMix);
     gzGradeDraw(lightA,id,x,y,z,size,NULL);gzGradeDraw(lightB,id,x,y,z+.0002f,size,&tr);

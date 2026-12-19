@@ -27,7 +27,7 @@ static void drawDirtTile(int col,int row,char tile){
     // Worn wheel tracks and scattered stones make the winding path distinct.
     int id=tile=='n'?3:delta==2?1:delta>=4?2:0;
     if(dirtArtReady){
-        if(lightA==lightB||lightMix<.01f)dirtGradeDraw(lightA,id,x,y,.10f,NULL);
+        if(fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f)dirtGradeDraw(lightA,id,x,y,.10f,NULL);
         else if(lightMix>.99f)dirtGradeDraw(lightB,id,x,y,.10f,NULL);
         else {C2D_ImageTint tint;C2D_AlphaImageTint(&tint,lightMix);
             dirtGradeDraw(lightA,id,x,y,.10f,NULL);dirtGradeDraw(lightB,id,x,y,.1002f,&tint);}

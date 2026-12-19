@@ -25,7 +25,7 @@ static void drawForestTile(int col,int row,char tile){
     float x=col*20.f,y=row*20.f;
     int id=(tile==DIRT_TILE?2:0)+((col*31u+row*17u+col*row)%7>3);
     if(forestArtReady){
-        if(lightA==lightB||lightMix<.01f)forestGradeDraw(lightA,id,x,y,.10f,NULL);
+        if(fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f)forestGradeDraw(lightA,id,x,y,.10f,NULL);
         else if(lightMix>.99f)forestGradeDraw(lightB,id,x,y,.10f,NULL);
         else {C2D_ImageTint tint;C2D_AlphaImageTint(&tint,lightMix);
             forestGradeDraw(lightA,id,x,y,.10f,NULL);forestGradeDraw(lightB,id,x,y,.1002f,&tint);}

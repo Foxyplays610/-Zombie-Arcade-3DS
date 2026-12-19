@@ -13,6 +13,11 @@ static float fxPlane(float z){
     else plane=2.5f;              // near particles
     return fxEye*plane;
 }
+/* Continuous walls and pew rows remain on the ground plane. Small
+ * freestanding objects are still lifted, as are characters and weapons. */
+static bool fxRaisedProp(char tile){
+    return tile=='C'||tile=='T'||tile=='S'||tile=='P'||tile=='H'||tile=='L';
+}
 static int fxGrade(int grade){
     // The darkness mesh supplies the actual night shading; illuminated
     // pixels reveal the warm neutral texture instead of a dim night texture.
