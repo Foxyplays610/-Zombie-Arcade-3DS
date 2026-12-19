@@ -402,6 +402,7 @@ static const char *LIGHT_GRADES[4]={"NORMAL","DAY","DUSK","NIGHT"};
 
 typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED,Z_LEECH,Z_HUSK,Z_CONFLUX,Z_TITAN,Z_COUNT } ZombieKind;
 #include "dungeon_story.h"
+#include "josh_moves.h"
 #include "fusion_recipes.h"
 #include "bestiary.h"
 #include "cathedral_ranks.h"
@@ -430,6 +431,7 @@ typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weap
 typedef struct {
     State state;
     DungeonStory dungeon;
+    JoshAttack joshAttack;
     float px, py, face, invuln, fireCd;
     float gunKick, muzzleT, swingAngle, damageFlash; // presentation timers only
     float camX, camY;
@@ -816,6 +818,7 @@ static void dungeonBegin(void){dungeonStoryBegin(&g.dungeon);g.state=ST_DUNGEON_
 static void dungeonOffer(void){if(g.dungeon.phase!=DUNGEON_INTRO)return;dungeonStoryOffer(&g.dungeon);g.state=ST_DUNGEON_CHOICE;}
 static void dungeonSelectRescue(bool save){
     if(!dungeonStoryChoose(&g.dungeon,save))return;
+    joshReset(&g.joshAttack,false);
     g.zombies[0]=(Zombie){.x=DUNGEON_JOSH_X,.y=DUNGEON_JOSH_Y,.hp=JOSH_FIRST_HP,.maxHp=JOSH_FIRST_HP,
         .active=true,.alerted=true,.alertTimer=999,.boss=true,.prophet=true,.kind=Z_SPITTER,.spitCd=1.5f,.groanCd=999};
     // Ensure a viable starter encounter even after a long campaign.
@@ -825,6 +828,7 @@ static void dungeonSelectRescue(bool save){
 static void dungeonFinishShift(void){
     if(g.dungeon.phase!=DUNGEON_SHIFT)return;
     dungeonStoryFinishShift(&g.dungeon);
+    joshReset(&g.joshAttack,true);
     Zombie *z=&g.zombies[0];z->hp=z->maxHp=JOSH_SECOND_HP;z->burn=z->hitT=0;z->spitCd=1.2f;z->alerted=true;
     memset(g.bullets,0,sizeof g.bullets);g.invuln=1.2f;g.state=ST_PLAY;
 }
@@ -1029,16 +1033,17 @@ static void dropRareWeapon(float x, float y) {
     }
 }
 
+static void joshClearAttacks(void);
 static bool dungeonDamageCheck(Zombie *z){
     if(!z->prophet||!dungeonStoryNeedsShift(&g.dungeon,z->hp,z->maxHp))return false;
     if(z->hp<1)z->hp=1;
-    dungeonStoryShift(&g.dungeon);g.state=ST_DUNGEON_SHIFT;audioPlaySfx(SFX_LEVEL);return true;
+    joshClearAttacks();dungeonStoryShift(&g.dungeon);g.state=ST_DUNGEON_SHIFT;audioPlaySfx(SFX_LEVEL);return true;
 }
 static void killZombie(Zombie *z, bool canDrop) {
     if(!z->active)return; // multiple damage sources must not count the same defeat twice
     if(z->prophet){
         if(dungeonDamageCheck(z)||g.dungeon.phase==DUNGEON_SHIFT)return;
-        z->active=false;g.dungeon.phase=DUNGEON_DONE;g.score+=2500;g.waveDelay=2.f;
+        joshClearAttacks();z->active=false;g.dungeon.phase=DUNGEON_DONE;g.score+=2500;g.waveDelay=2.f;
         g.combo++;audioPlaySfx(SFX_LEVEL);if(canDrop)dropRareWeapon(z->x,z->y);return;
     }
     z->active = false;
@@ -1060,6 +1065,8 @@ static void killZombie(Zombie *z, bool canDrop) {
 static void endGame(void) {
     g.deathTime=0;g.state=ST_DEATH;
 }
+
+#include "josh_combat.h"
 
 static void recordScore(void) {
     char name[NAME_LEN];
@@ -1260,7 +1267,10 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             z->alerted=true; z->alertTimer=5.0f;
         }
         if (z->alerted) { z->alertTimer-=dt; if(z->alertTimer<=0) z->alerted=false; }
-        if(z->prophet){z->alerted=true;z->alertTimer=999;}
+        if(z->prophet){
+            z->alerted=true;z->alertTimer=999;
+            if(joshCombatStep(z,dt,chase)){if(g.state!=ST_PLAY)return;continue;}
+        }
         if(z->screamFx>0)z->screamFx-=dt;
         if((z->kind==Z_SCREAMER||(fusionFlags&FF_CALL))&&z->alerted&&g.confuse<=0&&chase>0){
             z->screamCd-=dt;
@@ -1330,10 +1340,10 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             audioPlaySfx(groan);
             z->groanCd = 3.0f + frand() * 3.5f;
         } else if (z->groanCd <= 0.0f) z->groanCd = 0.5f;
-        if ((z->kind==Z_SPITTER||z->cultRank==5||(fusionFlags&FF_SPIT))&&z->alerted&&chase>0&&g.confuse<=0&&d<125.0f&&d>38.0f&&lineOfSight(z->x,z->y,g.px,g.py)) {
+        if (!z->prophet&&(z->kind==Z_SPITTER||z->cultRank==5||(fusionFlags&FF_SPIT))&&z->alerted&&chase>0&&g.confuse<=0&&d<125.0f&&d>38.0f&&lineOfSight(z->x,z->y,g.px,g.py)) {
             z->spitCd -= dt;
             if (z->spitCd <= 0) {
-                int count=(z->prophet&&g.dungeon.phase==DUNGEON_FIGHT2)||(z->cultRank==5||(fusionFlags&FF_VOLLEY))?3:1;
+                int count=(z->cultRank==5||(fusionFlags&FF_VOLLEY))?3:1;
                 float angle=atan2f(dy,dx);
                 for(int shot=0;shot<count;shot++){
                     float aim=angle+(shot-(count-1)*.5f)*.20f;
@@ -1342,7 +1352,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                         break;
                     }
                 }
-                z->spitCd=z->prophet?(g.dungeon.phase==DUNGEON_FIGHT2?1.1f:1.95f):z->cultRank==5?2.0f:hybrid?hybrid->cooldown:2.8f;
+                z->spitCd=z->cultRank==5?2.0f:hybrid?hybrid->cooldown:2.8f;
             }
         }
         if(hasShelter()&&safeBarricaded&&z->alerted&&dist2(z->x,z->y,safeCol()*20+10,safeRow()*20+10)<32*32&&chase>0){
@@ -2229,6 +2239,7 @@ static void drawArena(void) {
         }
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
+    if(currentMap==DUNGEON_MAP)dunDrawJoshMagic();
     C2D_ViewRestore(&cameraView);fxWorld=false;fxRaisedTile=false;
     drawWeather();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDrawNightFog();fxDrawZombieEyes();fxDamageVignette();
     if(g.lootNotice>0&&g.lootResult>0&&g.lootResult<LOOT_COUNT) {
@@ -2992,10 +3003,27 @@ int main(void) {
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         dungeonSelectRescue(true);
         if(!g.dungeon.rescued||g.dungeon.phase!=DUNGEON_FIGHT1||!g.zombies[0].active||g.score!=carryScore)return 43;
+        g.px=DUNGEON_JOSH_X;g.py=DUNGEON_JOSH_Y+30;updateCamera();
+        g.joshAttack.remaining=0;
+        if(!joshCombatStep(&g.zombies[0],1.f/60,50)||g.joshAttack.stage!=JOSH_WARNING)return 71;
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        float locked=g.joshAttack.remaining;
+        joshCombatStep(&g.zombies[0],1.f/60,0);
+        if(g.joshAttack.remaining!=locked)return 72;
+        joshCombatStep(&g.zombies[0],2.f,50);
+        int hostile=0;for(int k=0;k<MAX_BULLETS;k++)if(g.bullets[k].active&&g.bullets[k].hostile)hostile++;
+        if(hostile!=3)return 73;
+        joshReset(&g.joshAttack,false);g.joshAttack.next=1;g.joshAttack.remaining=0;
+        joshCombatStep(&g.zombies[0],1.f/60,50);
+        if(g.joshAttack.move!=JOSH_PULSE)return 74;
+        g.shield=true;g.invuln=0;int livesBefore=g.lives;
+        joshCombatStep(&g.zombies[0],2.f,50);
+        if(g.shield||g.lives!=livesBefore)return 75;
         g.zombies[0].hp=1;
         if(dungeonDamageCheck(&g.zombies[0]))return 44;
         killZombie(&g.zombies[0],false);
-        if(g.dungeon.phase!=DUNGEON_DONE||g.zombies[0].active||g.state!=ST_PLAY)return 45;
+        if(g.dungeon.phase!=DUNGEON_DONE||g.zombies[0].active||g.state!=ST_PLAY||g.joshAttack.stage!=JOSH_IDLE)return 45;
+        for(int k=0;k<MAX_BULLETS;k++)if(g.bullets[k].active&&g.bullets[k].hostile)return 76;
         // Direct Level Select runs the same cinematic and choice. A lethal hit
         // must not skip the alternate phase.
         startRunAt(DUNGEON_MAP);dungeonOffer();dungeonSelectRescue(false);
@@ -3005,7 +3033,13 @@ int main(void) {
         g.dungeon.time=1.8f;
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         dungeonFinishShift();
-        if(g.dungeon.phase!=DUNGEON_FIGHT2||g.zombies[0].hp!=JOSH_SECOND_HP||g.state!=ST_PLAY)return 47;
+        if(g.dungeon.phase!=DUNGEON_FIGHT2||g.zombies[0].hp!=JOSH_SECOND_HP||g.state!=ST_PLAY||!g.joshAttack.ascended)return 47;
+        g.px=DUNGEON_JOSH_X;g.py=DUNGEON_JOSH_Y+30;updateCamera();
+        g.joshAttack.remaining=0;joshCombatStep(&g.zombies[0],1.f/60,50);
+        if(g.joshAttack.move!=JOSH_CROWN)return 77;
+        joshCombatStep(&g.zombies[0],2.f,50);
+        hostile=0;for(int k=0;k<MAX_BULLETS;k++)if(g.bullets[k].active&&g.bullets[k].hostile)hostile++;
+        if(hostile!=10)return 78;
         for(int i=0;i<3;i++){
             lightingMode=i==0?LIGHT_DAY:LIGHT_NIGHT;
             update(1.f/60,0,(circlePosition){0,0},(circlePosition){0,0});

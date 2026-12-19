@@ -83,3 +83,7 @@ Scott is now at the west-wall ritual altar in the cinematic and playable room; t
 ### v74.4 — The Dungeon: Altar Continuity
 
 Scott and the west-wall altar now appear during the entire throne-room introduction, including Josh’s warning, and remain in place for the rescue choice.
+
+### v74.5 — The Prophet’s Wrath
+
+Josh uses three magical attacks in his first phase: Prophet’s Volley (ranged spread), Consecration Ring (close-range AoE) and Marked Sigil (locked-location AoE). When ascended, he adds Astral Crown (radial orb barrage) and Eclipse Ring (dodge inside or outside the ring), with faster follow-up casts. Rescue Scott to prevent the second phase. No new levels.

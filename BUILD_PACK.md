@@ -202,3 +202,6 @@ Shared west-wall altar renderer with a new non-graphic captive sprite and a thre
 ### Altar Continuity (v74.4)
 
 The shared cinematic room now renders the altar in both views with the camera offset. A frame-by-frame host regression covers the introduction, rescue prompt and empty altar in the second-phase scene.
+
+### v74.5 — The Prophet’s Wrath
+Josh has a shared-platform telegraphed magic moveset. Phase one: Prophet’s Volley, Consecration Ring, Marked Sigil. Phase two: stronger casts plus Astral Crown and Eclipse Ring. Scott rescue still prevents phase two.

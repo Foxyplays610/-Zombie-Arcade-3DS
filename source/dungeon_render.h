@@ -114,6 +114,44 @@ static void dunWorldProps(void){
         dunAltar(DUNGEON_ALTAR_C*20.f,DUNGEON_ALTAR_R*20.f,DUNGEON_ALTAR_COLS*20.f,DUNGEON_ALTAR_ROWS*20.f,.24f,
             g.dungeon.phase==DUNGEON_FIGHT1&&!g.dungeon.rescued);
 }
+/* Outlines use a fixed, small segment budget on both stereo eyes. */
+static void dunMagicRing(float x,float y,float r,u32 color,float width){
+    for(int i=0;i<20;i++){
+        float a=2*PI_F*i/20,b=2*PI_F*(i+1)/20;
+        C2D_DrawLine(x+cosf(a)*r,y+sinf(a)*r,color,x+cosf(b)*r,y+sinf(b)*r,color,width,.66f);
+    }
+}
+static void dunDrawJoshMagic(void){
+    JoshAttack *a=&g.joshAttack;
+    if(!g.zombies[0].active||!g.zombies[0].prophet||a->stage==JOSH_IDLE)return;
+    JoshMoveDef d=joshProfile(a->move,a->ascended);
+    if(!onScreen(a->x,a->y,160))return;
+    float progress=1-clampf(a->remaining/a->total,0,1);
+    bool charging=a->stage==JOSH_WARNING;
+    u32 gold=C2D_Color32(255,214,122,charging?240:180);
+    u32 violet=C2D_Color32(203,115,255,charging?230:150);
+    if(d.radius){
+        if(d.inner<=0)C2D_DrawCircleSolid(a->x,a->y,.64f,d.radius,C2D_Color32(157,58,223,charging?40:65));
+        dunMagicRing(a->x,a->y,d.radius,gold,2.4f);
+        if(d.inner>0)dunMagicRing(a->x,a->y,d.inner,gold,2.4f);
+        float r=d.inner+(d.radius-d.inner)*progress;
+        dunMagicRing(a->x,a->y,charging?r:d.radius,violet,1.4f);
+        if(d.inner<=0){
+            C2D_DrawLine(a->x-6,a->y,violet,a->x+6,a->y,violet,2,.66f);
+            C2D_DrawLine(a->x,a->y-6,violet,a->x,a->y+6,violet,2,.66f);
+        }
+    }else if(charging){
+        for(int i=0;i<d.bolts;i++){
+            float angle=joshBoltAngle(a,i),vx=cosf(angle),vy=sinf(angle);
+            for(int k=1;k<5;k++){
+                float start=k*12.f;
+                if(!lineOfSight(a->x,a->y,a->x+vx*(start+6),a->y+vy*(start+6)))break;
+                C2D_DrawLine(a->x+vx*start,a->y+vy*start,violet,a->x+vx*(start+6),a->y+vy*(start+6),gold,1.5f,.66f);
+            }
+        }
+        dunMagicRing(a->x,a->y,14+progress*5,gold,2);
+    }
+}
 static void dunBossHud(void){
     if(currentMap!=DUNGEON_MAP||!g.zombies[0].active||!g.zombies[0].prophet)return;
     Zombie *z=&g.zombies[0];bool second=g.dungeon.phase==DUNGEON_FIGHT2;
@@ -121,4 +159,10 @@ static void dunBossHud(void){
     dunRect(64,26,.79f,272,4,dunCol(66,43,77));
     dunRect(64,26,.80f,272*clampf((float)z->hp/z->maxHp,0,1),4,second?dunCol(183,79,238):dunCol(224,177,96));
     drawText(second?"JOSH - ASCENDED PROPHET":"JOSH - THE PROPHET",69,9,.52f,dunCol(242,223,166));
+    JoshAttack *a=&g.joshAttack;
+    if(a->stage==JOSH_WARNING){
+        dunRect(83,37,.78f,234,19,C2D_Color32(27,21,39,230));
+        drawText(joshMoveName(a->move),89,39,.42f,dunCol(255,213,135));
+        dunRect(89,52,.80f,222*clampf(1-a->remaining/a->total,0,1),2,dunCol(220,110,255));
+    }
 }

@@ -118,6 +118,20 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==84:
+        from sprite_refresh import robe,base_actor
+        _,atlas=special[67]
+        for rr in range(12):
+            for cc in range(22):
+                blit(a,atlas[3 if rr==0 or cc in (0,21) else 1 if 8<=cc<=13 else 0],cc*6,rr*5,6,5,0)
+        for yy in range(10,57):
+            for xx in range(2,126):
+                dd=(xx-64)**2+(yy-31)**2
+                if 19**2<=dd<=21**2 or 8**2<=dd<=9**2:p(a,xx,yy,(228,175,99))
+        blit(a,robe(0,32,False,False,"josh"),56,23,16,16,0)
+        blit(a,base_actor(35),89,39,14,14,0,"PLAYER")
+        rect(a,28,2,72,8,(43,25,60));tiny(a,33,4,"ECLIPSE RING",(244,196,123))
+        return a
     if era==83:
         # Throne-room continuity: occupied altar is visible during Josh's warning.
         from sprite_refresh import altar_scott,robe

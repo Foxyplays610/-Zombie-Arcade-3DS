@@ -552,6 +552,13 @@
       "desc": "Fixed Scott and the west-wall altar appearing too late. Both now remain visible throughout the throne-room introduction and rescue decision.",
       "commit": "CONT744",
       "sourceIndex": 83
+    },
+    {
+      "version": 74.5,
+      "title": "THE PROPHET'S WRATH",
+      "desc": "Josh now casts telegraphed magical volleys, consecration pulses and marked sigils. His ascended phase adds Astral Crown and Eclipse Ring. No new levels.",
+      "commit": "JOSH745",
+      "sourceIndex": 84
     }
   ],
   "maps": {
