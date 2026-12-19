@@ -198,3 +198,7 @@ The shared Dungeon stage uses Cathedral tiles, the expanded cast atlas and game 
 ### The Altar (v74.3)
 
 Shared west-wall altar renderer with a new non-graphic captive sprite and a three-by-two solid tile footprint. The existing rescue decision still controls Josh’s transformation.
+
+### Altar Continuity (v74.4)
+
+The shared cinematic room now renders the altar in both views with the camera offset. A frame-by-frame host regression covers the introduction, rescue prompt and empty altar in the second-phase scene.

@@ -545,6 +545,13 @@
       "desc": "Moved Scott from the cage to the west-wall ritual altar in both the cinematic and playable room. Preserved the rescue choice and both Josh phases.",
       "commit": "ALTAR743",
       "sourceIndex": 82
+    },
+    {
+      "version": 74.4,
+      "title": "THE DUNGEON - ALTAR CONTINUITY",
+      "desc": "Fixed Scott and the west-wall altar appearing too late. Both now remain visible throughout the throne-room introduction and rescue decision.",
+      "commit": "CONT744",
+      "sourceIndex": 83
     }
   ],
   "maps": {

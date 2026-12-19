@@ -66,6 +66,8 @@ jobs:
 
       - name: Test dungeon encounter choice and phase logic
         run: cc -std=c11 -Wall -Wextra tools/test_dungeon.c -o /tmp/test-za-dungeon && /tmp/test-za-dungeon
+      - name: Test cinematic altar continuity
+        run: cc -std=c11 -Wall -Wextra tools/test_dungeon_scene.c -lm -o /tmp/test-za-dungeon-scene && /tmp/test-za-dungeon-scene
       - name: Test remastered sprite atlases and cinematic subtitle layer
         run: python3 tools/test_sprite_refresh.py
 

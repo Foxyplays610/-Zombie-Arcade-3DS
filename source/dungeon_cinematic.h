@@ -57,7 +57,7 @@ static void dunRoom(float cam,bool ritual,bool occupied){
      * The same remastered Cathedral tiles are used in playable rooms. */
     for(int r=0;r<12;r++)for(int c=0;c<20;c++){
         int id=(r==0||c==0||c==19||r==11)?3:((r==1&&(c==3||c==16))?4:0);
-        if((c==4||c==15)&&(r==4||r==8)&&!(ritual&&c==4&&r==4))id=5;
+        if((c==4||c==15)&&(r==4||r==8)&&!(c==4&&r==4))id=5;
         if((c==5||c==14)&&(r==2||r==6||r==10))id=9;
         dunSceneTile(id,c*20,r*20-cam);
     }
@@ -84,8 +84,10 @@ static void dunRoom(float cam,bool ritual,bool occupied){
             float a=k*PI_F/4,b=(k+1)*PI_F/4;u32 col=dunCol(170,105,208);
             C2D_DrawLine(200+cosf(a)*42,100+sinf(a)*32,col,200+cosf(b)*42,100+sinf(b)*32,col,2,.24f);
         }
-        dunAltar(20,81,66,40,.28f,occupied);
     }
+    // Scott and his altar are present throughout both introduction views.
+    // Apply the camera offset in the throne room just like other furniture.
+    dunAltar(20,81-cam,66,40,.28f,occupied);
 }
 static void dunIntroTop(void){
     float t=g.dungeon.time;bool choice=g.state==ST_DUNGEON_CHOICE;
@@ -103,7 +105,7 @@ static void dunIntroTop(void){
         return;
     }
     float pan=1-dunEase((t-6.3f)/3.1f),cam=45*pan;
-    dunRoom(cam,false,false);
+    dunRoom(cam,false,true);
     float walk=dunEase(t/3.6f),py=185-66*walk;
     float zY=py+29-cam;
     if(t<DUN_SHOT_ONE)dunActor(154,zY,40,2,t>=3.6f);

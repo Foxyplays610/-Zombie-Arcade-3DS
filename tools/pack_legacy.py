@@ -118,6 +118,20 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==83:
+        # Throne-room continuity: occupied altar is visible during Josh's warning.
+        from sprite_refresh import altar_scott,robe
+        _,atlas=special[67]
+        for rr in range(12):
+            for cc in range(22):
+                blit(a,atlas[3 if rr==0 or cc in (0,21) else 1 if 8<=cc<=13 else 0],cc*6,rr*5,6,5,0)
+        rect(a,51,5,26,8,(112,81,59));rect(a,57,7,14,6,(94,46,110))
+        rect(a,6,20,25,17,(115,104,123));rect(a,8,22,21,12,(64,42,83))
+        blit(a,altar_scott(32),8,19,21,21,0)
+        blit(a,robe(0,32,False,False,"josh"),57,23,15,15,0)
+        rect(a,2,45,124,17,(158,112,71));rect(a,3,46,122,15,(30,25,41))
+        tiny(a,7,48,"JOSH",(240,188,99));tiny(a,7,55,"A WARNING...",(235,229,220))
+        return a
     if era==82:
         # Ritual chamber with the relocated west-wall altar and rescue prompt.
         from sprite_refresh import altar_scott,robe,base_actor

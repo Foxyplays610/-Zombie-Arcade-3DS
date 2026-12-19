@@ -79,3 +79,7 @@ The Dungeon introduction now uses a gameplay-style overhead camera, remastered c
 ### v74.3 — The Dungeon: The Altar
 
 Scott is now at the west-wall ritual altar in the cinematic and playable room; the old ritual cage is removed. Drake’s partner’s cage and both boss outcomes remain unchanged.
+
+### v74.4 — The Dungeon: Altar Continuity
+
+Scott and the west-wall altar now appear during the entire throne-room introduction, including Josh’s warning, and remain in place for the rescue choice.
