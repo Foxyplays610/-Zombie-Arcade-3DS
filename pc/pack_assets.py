@@ -5,7 +5,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-import pack_dirt_road, pack_hospital, pack_art32, pack_yard, pack_ground_zero, pack_fusion, pack_cathedral, pack_legacy, pack_pixel_font, pack_weapons
+import pack_forest, pack_dirt_road, pack_hospital, pack_art32, pack_yard, pack_ground_zero, pack_fusion, pack_cathedral, pack_legacy, pack_pixel_font, pack_weapons
 
 gen = ROOT / 'pc/generated'
 assets = ROOT / 'pc/dist/assets'
@@ -26,6 +26,7 @@ def make(name, fn, symbol):
 make('art32', lambda p: pack_art32.make_png(ROOT/'source/art32.h',p), 'artTextureData')
 make('yard', pack_yard.make_png, 'yardTextureData')
 make('ground_zero', pack_ground_zero.build_png, 'groundZeroTextureData')
+make('forest', pack_forest.build_png, 'forestTextureData')
 make('dirt_road', pack_dirt_road.build_png, 'dirtRoadTextureData')
 make('traveler_map', lambda p: Image.open(ROOT/'assets/traveler_map.png').save(p), 'travelerMapTextureData')
 make('fusion', pack_fusion.build_png, 'fusionTextureData')

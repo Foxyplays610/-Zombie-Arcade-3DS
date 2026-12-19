@@ -12,7 +12,8 @@ Campaign: main chapter exits open at the start of wave 10.
 The Highway links Outskirts to Abandoned Yard; its east exit opens at wave 5.
 Yard exits north to the Dirt Road, whose north exit opens at wave 5.
 Avoid green contamination puddles and continue to Ground Zero.
-Ground Zero links directly to Hollow Cathedral; Level Select is unchanged.
+Ground Zero exits east into the Forest, with a wave-five east exit to
+Hollow Cathedral. Level Select is unchanged.
 
 Controls:
 WASD - movement

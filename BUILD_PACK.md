@@ -12,7 +12,7 @@ This file is the handoff document for any AI assistant or developer continuing t
 - Repository: https://github.com/Foxyplays610/-Zombie-Arcade-3DS
 - Main branch: main
 
-An original top-down zombie survival shooter. The game currently has four selectable main chapters and two transit maps (Highway and Dirt Road), pixel-art assets, player movement, directional shooting, melee weapons, zombies, pickups/powerups, waves, score saving, and HOME Menu icon/banner packaging.
+An original top-down zombie survival shooter. The game currently has four selectable main chapters and three transit maps (Highway, Dirt Road and Forest), pixel-art assets, player movement, directional shooting, melee weapons, zombies, pickups/powerups, waves, score saving, and HOME Menu icon/banner packaging.
 
 ## Current build downloads
 
@@ -173,3 +173,8 @@ existing map IDs, leg IDs and saves; when the user describes more sub-levels,
 extend the illustrated map and leg registry alongside the campaign topology.
 The archive's v72 illustration uses a small compressed RGB thumbnail of the
 approved artwork. The world overview itself is not a playable map.
+
+The Forest (map ID 6) connects Ground Zero east at wave 10 to Hollow Cathedral
+via its own east gate at wave 5. Its art uses the shared four-grade forest atlas.
+The old direct leg ID 4 is retired but remains readable in ZT01; new leg IDs 5
+and 6 record the two actual forest transitions. Never reuse the retired ID.

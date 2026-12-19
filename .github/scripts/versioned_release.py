@@ -16,7 +16,7 @@ VERSIONED_NAME = re.compile(r"zombiearcade-v[0-9]+(?:\.[0-9]+)*(?:\.cia|\.3dsx|-
 def metadata():
     current = json.loads(Path("assets/legacy_history.json").read_text(encoding="utf-8"))["entries"][-1]
     version = f"{float(current['version']):.1f}"
-    return version, current["title"].title(), current["desc"]
+    return version, current["title"].title().replace("'S", "'s"), current["desc"]
 
 
 def names(version):

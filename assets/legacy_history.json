@@ -507,7 +507,7 @@
     {
       "version": 72,
       "title": "THE TRAVELER'S MAP",
-      "desc": "Added a world overview in Context and gameplay, with illustrated landmarks, gold traveled roads, a current-location marker and persistent travel history.",
+      "desc": "Added the Traveler's Map, persistent gold travel routes, a location marker and the forest sub-level linking Ground Zero to Hollow Cathedral.",
       "commit": "TRAVMAP",
       "sourceIndex": 77
     }

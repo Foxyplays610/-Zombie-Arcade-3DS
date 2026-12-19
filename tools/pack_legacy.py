@@ -132,6 +132,8 @@ def preview(e,maps,art,special,root):
             for k in range(steps+1):p(a,round(x+(nx-x)*k/steps),round(y+(ny-y)*k/steps),(255,214,86))
         circle(a,76,14,2,(255,214,86));p(a,76,14,(42,38,20))
         for x in range(88,113,4):p(a,x,15,(188,189,174))
+        circle(a,97,15,2,(188,189,174));p(a,97,15,(42,38,20))
+        rect(a,85,5,26,7,(20,29,22));tiny(a,87,7,"FOREST",(217,216,195))
         rect(a,3,3,61,9,(20,29,22));tiny(a,6,5,"TRAVELER MAP",(255,222,141))
         return a
     if era==76:

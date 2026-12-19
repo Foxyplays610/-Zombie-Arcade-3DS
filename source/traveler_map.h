@@ -8,6 +8,8 @@
 #include <string.h>
 #define TRAVEL_MAP_CAPACITY 32
 #define TRAVEL_NO_LOCATION 255
+// Preserve the earlier v72 direct journey without claiming new forest travel.
+#define TRAVEL_RETIRED_DIRECT_LEG 4
 typedef struct {uint32_t visited,traversed;unsigned char last;} TravelArchive;
 typedef struct {short x,y;} TravelPoint;
 typedef struct {int map;TravelPoint marker;const char *name;} TravelPlace;
@@ -18,6 +20,7 @@ static const TravelPlace travelerPlaces[]={
     {1,{249,161},"ABANDONED YARD"},
     {DIRT_ROAD_MAP,{235,111},"THE DIRT ROAD"},
     {2,{236,55},"GROUND ZERO"},
+    {FOREST_MAP,{304,59},"THE FOREST"},
     {3,{356,55},"HOLLOW CATHEDRAL"}
 };
 /* Split each physical transit road into separately traveled halves. */
@@ -25,14 +28,16 @@ static const TravelPoint highwayWest[]={{74,171},{81,169},{90,165},{98,164},{106
 static const TravelPoint highwayEast[]={{145,174},{156,175},{168,177},{176,177},{183,174},{190,170},{198,168},{205,169},{214,170}};
 static const TravelPoint dirtSouth[]={{214,170},{216,164},{216,158},{221,155},{227,152},{231,147},{232,141},{229,136},{223,132},{220,127},{222,121},{228,118},{234,115},{235,111}};
 static const TravelPoint dirtNorth[]={{235,111},{232,107},{226,103},{225,98},{229,94},{237,90},{240,86},{238,81},{234,76},{234,73},{238,66},{237,62},{236,59}};
-static const TravelPoint cathedralPath[]={{269,54},{279,54},{287,56},{295,59},{304,59},{313,55},{321,54},{328,56},{338,57},{348,57}};
+static const TravelPoint forestWest[]={{269,54},{279,54},{287,56},{295,59},{304,59}};
+static const TravelPoint forestEast[]={{304,59},{313,55},{321,54},{328,56},{338,57},{348,57}};
 #define TRAVEL_LEG(id,a,b,p) {id,a,b,p,sizeof(p)/sizeof((p)[0])}
 static const TravelLeg travelerLegs[]={
     TRAVEL_LEG(0,0,HIGHWAY_MAP,highwayWest),
     TRAVEL_LEG(1,HIGHWAY_MAP,1,highwayEast),
     TRAVEL_LEG(2,1,DIRT_ROAD_MAP,dirtSouth),
     TRAVEL_LEG(3,DIRT_ROAD_MAP,2,dirtNorth),
-    TRAVEL_LEG(4,2,3,cathedralPath)
+    TRAVEL_LEG(5,2,FOREST_MAP,forestWest),
+    TRAVEL_LEG(6,FOREST_MAP,3,forestEast)
 };
 #undef TRAVEL_LEG
 #define TRAVEL_PLACE_COUNT (sizeof travelerPlaces/sizeof travelerPlaces[0])
@@ -76,6 +81,7 @@ static inline bool travelLoad(const char *path,TravelArchive *a){
     if(n.last==TRAVEL_NO_LOCATION&&(n.visited||n.traversed))return false;
     for(unsigned i=0;i<TRAVEL_LEG_COUNT;i++)if(travelTraversed(&n,travelerLegs[i].id)&&
         (!travelVisited(&n,travelerLegs[i].from)||!travelVisited(&n,travelerLegs[i].to)))return false;
+    if(travelTraversed(&n,TRAVEL_RETIRED_DIRECT_LEG)&&(!travelVisited(&n,2)||!travelVisited(&n,3)))return false;
     *a=n;return true;
 }
 static inline bool travelWrite(const char *path,const TravelArchive *a){

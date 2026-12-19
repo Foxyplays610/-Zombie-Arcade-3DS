@@ -69,6 +69,7 @@ static void drawTravelerTop(void){
     travelerLabel("ABANDONED YARD",248,185,travelVisited(&travelArchive,1));
     travelerLabel("THE DIRT ROAD",278,105,travelVisited(&travelArchive,DIRT_ROAD_MAP));
     travelerLabel("GROUND ZERO",237,62,travelVisited(&travelArchive,2));
+    travelerLabel("THE FOREST",304,34,travelVisited(&travelArchive,FOREST_MAP));
     travelerLabel("HOLLOW CATHEDRAL",352,66,travelVisited(&travelArchive,3));
     const TravelPlace *active=travelPlace(travelerMarkerMap());
     if(active)travelerPin(active->marker.x,active->marker.y);
@@ -106,6 +107,7 @@ static void drawTravelerBottom(void){
     drawText(buf,13,139,.46f,white);
     hudRect(13,151,294,7,hudCol(49,62,64));
     if(travelLegCount(&travelArchive))C2D_DrawRectSolid(13,151,.23f,294.f*travelLegCount(&travelArchive)/TRAVEL_LEG_COUNT,7,gold);
-    drawText(travelerReturn==ST_PLAY?"GAME PAUSED WHILE VIEWING MAP":"LEVEL SELECT DOES NOT MARK ROADS",13,172,.36f,muted);
+    drawText(travelerReturn==ST_PLAY?"GAME PAUSED WHILE VIEWING MAP":"LEVEL SELECT DOES NOT MARK ROADS",13,166,.36f,muted);
+    if(travelTraversed(&travelArchive,TRAVEL_RETIRED_DIRECT_LEG))drawText("EARLIER DIRECT TRIP RECORDED",13,178,.36f,muted);
     contextBackButton(travelerReturn==ST_PLAY?"B: BACK TO GAME":"B: BACK TO CONTEXT");
 }

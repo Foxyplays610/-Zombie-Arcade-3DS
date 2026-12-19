@@ -5,13 +5,14 @@ static float travelProgress(void){
     float p=clampf(travelElapsed/TRAVEL_SECONDS,0,1);
     return travelPrepared?p:fminf(p,.23f);
 }
-static const char *const travelTips[6][2]={
+static const char *const travelTips[7][2]={
     {"Sneak past infected when you can.","Quiet shoes reduce your footsteps."},
     {"Search roadside supply crates.","Run upgrades travel with you."},
     {"Flashlights reveal the road ahead.","Use the minimap to find the exit."},
     {"Reload before leaving a quiet area.","Walls and wrecks block projectiles."},
     {"The exit opens at the target wave.","You can stay longer or move on."},
-    {"Green pools build contamination.","Step onto dry ground to recover."}
+    {"Green pools build contamination.","Step onto dry ground to recover."},
+    {"Tree trunks block line of sight.","Search clearings for supplies."}
 };
 static void drawTravelTop(void){
     float p=travelProgress();u32 white=hudCol(233,235,217),gold=hudCol(255,217,88),muted=hudCol(141,170,174);
@@ -22,7 +23,7 @@ static void drawTravelTop(void){
     bootCenter(LEVEL_NAMES[travelDestination],400,45,1.06f,gold);
     hudPanel(27,88,346,58,false);
     drawText("FIELD TIP",38,96,.43f,gold);
-    const char *const *tip=travelTips[travelDestination==DIRT_ROAD_MAP?5:travelTip<0?0:travelTip%5];
+    const char *const *tip=travelTips[travelDestination==FOREST_MAP?6:travelDestination==DIRT_ROAD_MAP?5:travelTip<0?0:travelTip%5];
     drawText(tip[0],38,113,.44f,white);drawText(tip[1],38,126,.44f,muted);
     const float left=43,right=357,y=188;
     hudPanel(left-3,y-3,right-left+6,17,false);

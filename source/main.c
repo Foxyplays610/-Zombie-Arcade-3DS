@@ -26,6 +26,7 @@
 #include "yard_texture.h"
 #include "ground_zero_texture.h"
 #include "dirt_road_texture.h"
+#include "forest_texture.h"
 #include "fusion_texture.h"
 #include "weapon_texture.h"
 #include "divine_texture.h"
@@ -58,18 +59,21 @@
 #define MAIN_LEVELS 4
 #define HIGHWAY_MAP 4
 #define DIRT_ROAD_MAP 5
-#define TOTAL_MAPS 6
+#define FOREST_MAP 6
+#define TOTAL_MAPS 7
 #define HIGHWAY_COLS 72
 #define HIGHWAY_ROWS 22
 #define DIRT_COLS 32
 #define DIRT_ROWS 46
+#define FOREST_COLS 64
+#define FOREST_ROWS 30
 static char MAPS[TOTAL_MAPS][MAP_ROWS][MAP_COLS+1];
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
 #define MAIN_MENU_COUNT 8
 static bool safeBarricaded=false;
 static float barricadeHp=0;
-static int mapCols(void){return currentMap==0?MAP_COLS:currentMap==HIGHWAY_MAP?HIGHWAY_COLS:currentMap==DIRT_ROAD_MAP?DIRT_COLS:BASE_MAP_COLS;}
-static int mapRows(void){return currentMap==0?MAP_ROWS:currentMap==HIGHWAY_MAP?HIGHWAY_ROWS:currentMap==DIRT_ROAD_MAP?DIRT_ROWS:BASE_MAP_ROWS;}
+static int mapCols(void){return currentMap==0?MAP_COLS:currentMap==HIGHWAY_MAP?HIGHWAY_COLS:currentMap==DIRT_ROAD_MAP?DIRT_COLS:currentMap==FOREST_MAP?FOREST_COLS:BASE_MAP_COLS;}
+static int mapRows(void){return currentMap==0?MAP_ROWS:currentMap==HIGHWAY_MAP?HIGHWAY_ROWS:currentMap==DIRT_ROAD_MAP?DIRT_ROWS:currentMap==FOREST_MAP?FOREST_ROWS:BASE_MAP_ROWS;}
 #define SAFE_COL 8
 #define SAFE_ROW 24
 static int safeCol(void){return currentMap==1?49:SAFE_COL;}
@@ -198,12 +202,12 @@ static void buildYard(void){
 #include "traveler_map.h"
 static void buildMaps(void) {
     for(int m=0;m<TOTAL_MAPS;m++) {
-        int cols=m==0?TOWN_COLS:m==HIGHWAY_MAP?HIGHWAY_COLS:m==DIRT_ROAD_MAP?DIRT_COLS:BASE_MAP_COLS,rows=m==0?TOWN_ROWS:m==HIGHWAY_MAP?HIGHWAY_ROWS:m==DIRT_ROAD_MAP?DIRT_ROWS:BASE_MAP_ROWS;
+        int cols=m==0?TOWN_COLS:m==HIGHWAY_MAP?HIGHWAY_COLS:m==DIRT_ROAD_MAP?DIRT_COLS:m==FOREST_MAP?FOREST_COLS:BASE_MAP_COLS,rows=m==0?TOWN_ROWS:m==HIGHWAY_MAP?HIGHWAY_ROWS:m==DIRT_ROAD_MAP?DIRT_ROWS:m==FOREST_MAP?FOREST_ROWS:BASE_MAP_ROWS;
         for(int y=0;y<MAP_ROWS;y++) {
             for(int x=0;x<MAP_COLS;x++) MAPS[m][y][x]=m==0&&y>=TOWN_ROWS?'~':(x==0||y==0||x>=cols-1||y>=rows-1)?'#':'.';
             MAPS[m][y][MAP_COLS]=0;
         }
-        if(m==0){buildOutskirts();buildHospital();}else if(m==1)buildYard();else if(m==2)buildGroundZero();else if(m==3)buildCathedral();else if(m==HIGHWAY_MAP)buildHighway();else buildDirtRoad();
+        if(m==0){buildOutskirts();buildHospital();}else if(m==1)buildYard();else if(m==2)buildGroundZero();else if(m==3)buildCathedral();else if(m==HIGHWAY_MAP)buildHighway();else if(m==DIRT_ROAD_MAP)buildDirtRoad();else buildForest();
     }
     buildRouteGates();
 }
@@ -223,7 +227,7 @@ static void toggleSound(void){
 }
 static bool secretRoomOpen=false;
 static bool survivalMode=false;
-static const char *LEVEL_NAMES[TOTAL_MAPS]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO","HOLLOW CATHEDRAL","THE HIGHWAY","THE DIRT ROAD"};
+static const char *LEVEL_NAMES[TOTAL_MAPS]={"THE OUTSKIRTS","ABANDONED YARD","GROUND ZERO","HOLLOW CATHEDRAL","THE HIGHWAY","THE DIRT ROAD","THE FOREST"};
 static bool mapTileBlocked(int col,int row) {
     if (col < 0 || col >= mapCols() || row < 0 || row >= mapRows()) return true;
     char tile = MAPS[currentMap][row][col];
@@ -681,6 +685,7 @@ static void searchContainer(void) {
     if(!reward){reward=2+rand()%8;
     // District-specific caches distinguish the police station, market and gas.
     if(currentMap==HIGHWAY_MAP)reward=(col>=46?LOOT_AMMO:(rand()%2?LOOT_MEDKIT:LOOT_BANDAGE));
+    else if(currentMap==FOREST_MAP)reward=col>=FOREST_COLS/2?LOOT_AMMO:(rand()%2?LOOT_MEDKIT:LOOT_BANDAGE);
     else if(currentMap==DIRT_ROAD_MAP)reward=col>=DIRT_COLS/2?LOOT_AMMO:(rand()%2?LOOT_MEDKIT:LOOT_BANDAGE);
     else if(currentMap==0&&hospitalInside(col,row))reward=rand()%2?LOOT_MEDKIT:LOOT_BANDAGE;
     else if(currentMap==0&&row<13&&col>=33&&col<=53){
@@ -728,7 +733,7 @@ static void searchContainer(void) {
 /* Stage-local state is discarded when traveling, but the current run stays
  * intact: no second starter kit, no loss of health, buffs, score or inventory. */
 static void enterStage(int map,bool traveling){
-    currentMap=map;g.level=map==HIGHWAY_MAP?1:map==DIRT_ROAD_MAP?2:map;
+    currentMap=map;g.level=map==HIGHWAY_MAP?1:map==DIRT_ROAD_MAP?2:map==FOREST_MAP?3:map;
     routeGateOpen=false;routeCacheMap=-1;secretRoomOpen=false;safeBarricaded=false;barricadeHp=0;
     pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
     g.state=ST_PLAY;g.wave=0;g.toSpawn=0;g.spawnT=0;g.waveDelay=1.f;
@@ -742,6 +747,7 @@ static void enterStage(int map,bool traveling){
     for(int p=0;p<GZ_POOL_COUNT;p++)g.fusionPools[p].a=g.fusionPools[p].b=-1;
     if(map==HIGHWAY_MAP){g.px=3.5f*TILE_SIZE;g.py=11.5f*TILE_SIZE;g.face=0;}
     else if(map==DIRT_ROAD_MAP){g.px=(DIRT_COLS*.5f+.5f)*TILE_SIZE;g.py=(DIRT_ROWS-3.5f)*TILE_SIZE;g.face=-PI_F*.5f;}
+    else if(map==FOREST_MAP){g.px=3.5f*TILE_SIZE;g.py=(FOREST_ROWS/2+.5f)*TILE_SIZE;g.face=0;}
     else if(traveling&&map==2){g.px=27.5f*TILE_SIZE;g.py=32.5f*TILE_SIZE;g.face=-PI_F*.5f;}
     else if(traveling){g.px=2.5f*TILE_SIZE;g.py=18.5f*TILE_SIZE;g.face=0;}
     else{g.px=27.5f*TILE_SIZE;g.py=(map==0?18.5f:31.5f)*TILE_SIZE;g.face=map>=2?-PI_F*.5f:0;}
@@ -1571,6 +1577,7 @@ static inline bool onScreen(float x,float y,float margin) {
 #include "hospital_render.h"
 #include "fusion_render.h"
 #include "dirt_road_render.h"
+#include "forest_render.h"
 #include "route_render.h"
 static int artTile(int row,int col,char t) {
     unsigned hash=(unsigned)(row*73+col*151+row*col*11+currentMap*19);
@@ -1628,7 +1635,11 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         int gi=currentMap==2&&gzArtReady?gzTile(t):-1;
         int yi=currentMap==1&&yardArtReady?yardTile(row,col,t):-1;
         int hi=currentMap==0&&hospitalArtReady?hospitalTile(col,row,t):-1;
-        if(currentMap==DIRT_ROAD_MAP&&(t==DIRT_TILE||t=='n'))drawDirtTile(col,row,t);
+        if(currentMap==FOREST_MAP){
+            drawForestTile(col,row,t);
+            if(t=='T'||t=='#'||t=='C')artDraw(t=='C'?artTile(row,col,t):ART_TREE,col*20,row*20,.12f,20,20,NULL);
+        }
+        else if(currentMap==DIRT_ROAD_MAP&&(t==DIRT_TILE||t=='n'))drawDirtTile(col,row,t);
         else if(hi>=0)hospitalDraw(hi,col*20,row*20,.10f);
         else if(ci>=0)catDraw(ci,col*20,row*20,.10f,20,NULL);
         else if(gi>=0)gzDraw(gi,col*20,row*20,.10f,20,NULL);
@@ -1873,6 +1884,12 @@ static void drawArena(void) {
         char tile = MAPS[currentMap][row][col];
         float x = col * TILE_SIZE, y = row * TILE_SIZE;
         if(tile==EXIT_TILE){drawGateTile(col,row);continue;}
+        if(currentMap==FOREST_MAP){
+            drawForestTile(col,row,tile);
+            if(tile=='T'||tile=='#'){C2D_DrawCircleSolid(x+10,y+10,.12f,9,C2D_Color32(26,55,32,255));C2D_DrawCircleSolid(x+8,y+8,.13f,6,C2D_Color32(61,99,51,255));}
+            else if(tile=='C')drawPixelCrate(x,y);
+            continue;
+        }
         if(currentMap==DIRT_ROAD_MAP&&(tile==DIRT_TILE||tile=='n')){drawDirtTile(col,row,tile);continue;}
         if(currentMap==0&&tile=='~'){C2D_DrawRectSolid(x,y,.1f,20,20,C2D_Color32(12,17,24,255));}
         else if(currentMap==0&&(tile=='h'||tile=='p'||tile=='u'||tile=='w'||tile=='b'||tile=='f'||tile=='d')){
@@ -2242,6 +2259,7 @@ static u32 mapColor(char t,int row,int col){
     if(t=='a')return hudCol(127,77,151);if(t=='e')return hudCol(92,85,105);
     if(t=='C')return g.openedCrates[row][col]?hudCol(96,81,62):hudCol(235,171,72);
     if(t==DIRT_TILE)return hudCol(144,111,74);
+    if(currentMap==FOREST_MAP)return t=='T'||t=='#'?hudCol(29,62,39):hudCol(78,112,65);
     if(t=='O')return hudCol(233,205,106);if(t=='n')return hudCol(100,160,75);if(t=='N')return hudCol(81,105,98);if(t=='l'||t=='Y')return hudCol(88,130,123);
     if(t=='E')return safeBarricaded?hudCol(209,133,72):hudCol(106,217,153);
     if(t=='A')return secretRoomOpen?hudCol(105,205,193):hudCol(223,103,76);
@@ -2305,7 +2323,7 @@ static void drawMapPanel(void){
     }
     C2D_DrawCircleSolid(x0+(g.px/20-c0)*cell,y0+(g.py/20-r0)*cell,.27f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
-    drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":currentMap==DIRT_ROAD_MAP?"DIRT ROAD":"GROUND ZERO",lx,77,.50f,gold);
+    drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":currentMap==DIRT_ROAD_MAP?"DIRT ROAD":currentMap==FOREST_MAP?"FOREST":"GROUND ZERO",lx,77,.50f,gold);
     drawText("WHITE: YOU",lx,92,.38f,c);
     if(currentMap==0){
         drawText(upper?"TEAL: STAIRS DOWN":"EAST: HOSPITAL",lx,104,.36f,hudCol(151,214,206));
@@ -2322,9 +2340,10 @@ static void drawMapPanel(void){
     }else if(currentMap==3){drawText("PURPLE: NAVE",lx,104,.34f,hudCol(181,129,213));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText("WAVE 5: PRIEST",lx,128,.34f,c);}
     if(currentMap==HIGHWAY_MAP){drawText("EAST: YARD",lx,104,.36f,c);drawText("WAVE 5: EXIT",lx,116,.36f,gold);}
     if(currentMap==DIRT_ROAD_MAP){drawText("NORTH: GROUND ZERO",lx,104,.32f,c);drawText("GREEN: FALLOUT",lx,116,.34f,hudCol(160,213,121));drawText("TAN: DIRT TRACK",lx,128,.34f,gold);}
+    if(currentMap==FOREST_MAP){drawText("EAST: CATHEDRAL",lx,104,.34f,c);drawText("GREEN: WOODS",lx,116,.34f,hudCol(160,213,121));drawText("TAN: TRAIL",lx,128,.34f,gold);}
     if(routeNext(currentMap)>=0)drawText(routeGateOpen?"YELLOW: EXIT":routeIsTransit(currentMap)?"EXIT: WAVE 5":"EXIT: WAVE 10",lx,141,.34f,gold);
     else if(currentMap!=0)drawText("GOLD  LOOT",lx,141,.39f,gold);
-    drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":"GRAY  WALLS",lx,153,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
+    drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":currentMap==FOREST_MAP?"DARK: TREES":"GRAY  WALLS",lx,153,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
     hudPanel(204,168,108,23,true);
     drawText("WORLD MAP >",211,175,.42f,gold);
 }
@@ -2605,6 +2624,7 @@ static void drawStatusPanel(void){
         if(!shown) {
             if(currentMap==1){drawText(secretRoomOpen?"LOCKUP OPEN: DISPATCH":"LOCKUP OPENS WAVE 3",108,162,.36f,gold);drawText("RAILS: LOUD WITHOUT SHOES",108,178,.34f,muted);}
             else if(currentMap==HIGHWAY_MAP){drawText("HIGHWAY TO THE YARD",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
+            else if(currentMap==FOREST_MAP){drawText("FOREST TO CATHEDRAL",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
             else if(currentMap==DIRT_ROAD_MAP){drawText("DIRT ROAD TO GROUND ZERO",108,162,.36f,gold);drawText(routeGateOpen?"EXIT OPEN: NORTH":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
             else if(currentMap>=2){snprintf(buf,sizeof buf,"LOGS: %d/5",archivedLevelCount(currentMap));drawText(buf,108,162,.39f,gold);drawText(currentMap==3?"PURPLE ORDER":secretRoomOpen?"ARCHIVE UNSEALED":"ARCHIVE OPENS WAVE 3",108,178,.34f,muted);}
             else{snprintf(buf,sizeof buf,"TOWN NOTES: %d/5",archivedLevelCount(0));drawText(buf,108,162,.39f,gold);drawText(playerUpper()?"HOSPITAL / FLOOR 2":hospitalInside((int)(g.px/20),(int)(g.py/20))?"HOSPITAL / FLOOR 1":"HOSPITAL: EAST DISTRICT",108,178,.34f,muted);}
@@ -2695,7 +2715,7 @@ int main(void) {
     fxInitLightMasks();
     artReady=initArt();
     yardArtReady=artReady&&initYardArt();
-    gzArtReady=initGroundZeroArt();dirtArtReady=initDirtRoadArt();catArtReady=initCathedralArt();hospitalArtReady=initHospitalArt();
+    gzArtReady=initGroundZeroArt();dirtArtReady=initDirtRoadArt();forestArtReady=initForestArt();catArtReady=initCathedralArt();hospitalArtReady=initHospitalArt();
     divineArtReady=initDivineArt();
     legacyArtReady=initLegacyArt();
     travelerMapReady=initTravelerMap();
@@ -2728,7 +2748,7 @@ int main(void) {
 
 #ifdef ZA_PC
     if(pcSmokeRequested()){
-        if(!artReady||!yardArtReady||!gzArtReady||!dirtArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!travelerMapReady||!fusionArtReady||!weaponArtReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
+        if(!artReady||!yardArtReady||!gzArtReady||!dirtArtReady||!forestArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!travelerMapReady||!fusionArtReady||!weaponArtReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
         TravelArchive savedTravel=travelArchive;travelArchive=travelEmpty();
         // Empty Context map before the first run: no fabricated current location.
         openTravelerMap(ST_CONTEXT);
@@ -2763,7 +2783,7 @@ int main(void) {
         g.damageUpgrade=3;g.owned[G_SHOTGUN]=true;g.gun=G_SHOTGUN;g.mag[G_SHOTGUN]=4;g.ammo[G_SHOTGUN]=19;
         g.shield=true;g.fireAmmo=12;g.timer[PU_SPEED]=5;g.bullets[0].active=true;g.zombies[0].active=true;
         g.openedCrates[5][6]=true;
-        const int trip[]={0,HIGHWAY_MAP,1,DIRT_ROAD_MAP,2};
+        const int trip[]={0,HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP};
         for(unsigned leg=0;leg<sizeof trip/sizeof trip[0];leg++){
             int map=trip[leg],dest=routeNext(map),ec=routeExitCol(map),er=routeExitRow(map);
             if(currentMap!=map){fprintf(stderr,"Unexpected travel stage\n");return 10;}
@@ -2813,6 +2833,15 @@ int main(void) {
                 if(updateContamination(3.f)||g.shield||g.lives!=lives){fprintf(stderr,"Puddle damage/shield failed\n");return 21;}
                 g.px=px;g.py=py;g.invuln=inv;g.damageFlash=flash;g.exposure=0;
                 g.lives=lives;g.combo=combo;g.shield=shield;updateCamera();
+                for(int mode=LIGHT_DAY;mode<=LIGHT_NIGHT;mode+=2){
+                    lightingMode=(LightingMode)mode;bottomTab=2;
+                    C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+                }
+            }
+            if(dest==FOREST_MAP){
+                if(g.px!=70||g.py!=(FOREST_ROWS/2+.5f)*20||g.level!=3||mapCols()!=FOREST_COLS||mapRows()!=FOREST_ROWS||routeHasContamination(currentMap)){
+                    fprintf(stderr,"Forest entry failed\n");return 32;
+                }
                 for(int mode=LIGHT_DAY;mode<=LIGHT_NIGHT;mode+=2){
                     lightingMode=(LightingMode)mode;bottomTab=2;
                     C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
@@ -2869,7 +2898,7 @@ int main(void) {
             g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
-        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 6 maps, all 5 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
+        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 7 maps, all 6 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
 #endif
@@ -3109,6 +3138,7 @@ int main(void) {
     if (yardArtReady) C3D_TexDelete(&yardTexture);
     if (gzArtReady) C3D_TexDelete(&gzTexture);
     if (dirtArtReady) C3D_TexDelete(&dirtTexture);
+    if (forestArtReady) C3D_TexDelete(&forestTexture);
     if(catArtReady) C3D_TexDelete(&catTexture);
     if(hospitalArtReady) C3D_TexDelete(&hospitalTexture);
     if (divineArtReady) C3D_TexDelete(&divineTexture);

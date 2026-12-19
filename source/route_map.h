@@ -3,17 +3,18 @@
 #define EXIT_TILE '>'
 #define DIRT_TILE 'm'
 static bool routeGateOpen=false;
-static bool routeIsTransit(int map){return map==HIGHWAY_MAP||map==DIRT_ROAD_MAP;}
+static bool routeIsTransit(int map){return map==HIGHWAY_MAP||map==DIRT_ROAD_MAP||map==FOREST_MAP;}
 static bool routeHasContamination(int map){return map==2||map==DIRT_ROAD_MAP;}
 static bool routeExitNorth(int map){return map==1||map==DIRT_ROAD_MAP;}
 static int routeNext(int map){
-    switch(map){case 0:return HIGHWAY_MAP;case HIGHWAY_MAP:return 1;case 1:return DIRT_ROAD_MAP;case DIRT_ROAD_MAP:return 2;case 2:return 3;default:return -1;}
+    switch(map){case 0:return HIGHWAY_MAP;case HIGHWAY_MAP:return 1;case 1:return DIRT_ROAD_MAP;case DIRT_ROAD_MAP:return 2;case 2:return FOREST_MAP;case FOREST_MAP:return 3;default:return -1;}
 }
 static int routeUnlockWave(int map){return routeNext(map)<0?0:routeIsTransit(map)?5:10;}
-static int routeExitRow(int map){return routeExitNorth(map)?0:map==HIGHWAY_MAP?11:18;}
+static int routeExitRow(int map){return routeExitNorth(map)?0:map==HIGHWAY_MAP?11:map==FOREST_MAP?FOREST_ROWS/2:18;}
 static int routeExitCol(int map){
     if(map==1)return 27; // end of freight avenue
     if(map==DIRT_ROAD_MAP)return DIRT_COLS/2;
+    if(map==FOREST_MAP)return FOREST_COLS-1;
     return (map==0?TOWN_COLS:map==HIGHWAY_MAP?HIGHWAY_COLS:BASE_MAP_COLS)-1;
 }
 static bool routeShouldOpen(int map,int wave){return routeNext(map)>=0&&wave>=routeUnlockWave(map);}
@@ -78,6 +79,36 @@ static void buildDirtRoad(void){
     MAPS[m][5][10]='C';MAPS[m][42][22]='C';
     for(unsigned i=0;i<DIRT_PUDDLE_COUNT;i++)
         mapRect(m,dirtPuddles[i][0],dirtPuddles[i][1],dirtPuddles[i][2],dirtPuddles[i][3],'n');
+}
+/* A gently curving east-west forest trail, with wide bypass lanes and
+ * open supply clearings. No radiation or map-specific enemies. */
+static int forestCenter(int col){
+    if(col<8)return FOREST_ROWS/2;
+    if(col<20)return FOREST_ROWS/2-(col-8)/3;
+    if(col<32)return FOREST_ROWS/2-4+(col-20)/2;
+    if(col<44)return FOREST_ROWS/2+2;
+    if(col<56)return FOREST_ROWS/2+2-(col-44)/5;
+    return FOREST_ROWS/2;
+}
+static const int forestClearings[][2]={{13,21},{24,5},{40,24},{53,8}};
+static void buildForest(void){
+    const int m=FOREST_MAP;
+    for(int c=1;c<FOREST_COLS-1;c++){
+        int r=forestCenter(c);
+        mapRect(m,c,r-3,c,r+3,DIRT_TILE);
+    }
+    // Stagger tree trunks, leaving at least one walkable tile between them.
+    for(int r=2;r<FOREST_ROWS-2;r+=3)for(int c=2;c<FOREST_COLS-2;c+=3){
+        int x=c+((r+c)%2),y=r+((r*3+c)%2);
+        if(MAPS[m][y][x]=='.'&&abs(y-forestCenter(x))>4)
+            MAPS[m][y][x]='T';
+    }
+    for(unsigned i=0;i<sizeof forestClearings/sizeof forestClearings[0];i++){
+        int c=forestClearings[i][0],r=forestClearings[i][1];
+        mapRect(m,c-2,r-2,c+2,r+2,DIRT_TILE);
+        MAPS[m][r][c]='C';
+    }
+    // Boundary is a continuous treeline, with the east gate cut into it.
 }
 static void buildRouteGates(void){
     for(int m=0;m<TOTAL_MAPS;m++)if(routeNext(m)>=0){

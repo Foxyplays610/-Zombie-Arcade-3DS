@@ -102,9 +102,9 @@ int main(int argc,char **argv){
  for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7)&&y<TOWN_ROWS*20);}
  for(int map=1;map<4;map++){currentMap=map;assert(mapRows()==36&&mapCols()==56);}
  // Route gates retain physical walls until the specified opening wave.
- const int routeMaps[]={0,HIGHWAY_MAP,1,DIRT_ROAD_MAP,2}, routeGoals[]={HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,3};
- int roadConnected=0,dirtConnected=0;
- for(int i=0;i<5;i++){
+ const int routeMaps[]={0,HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP}, routeGoals[]={HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP,3};
+ int roadConnected=0,dirtConnected=0,forestConnected=0;
+ for(int i=0;i<6;i++){
     currentMap=routeMaps[i];int c=routeExitCol(currentMap),r=routeExitRow(currentMap);
     assert(routeNext(currentMap)==routeGoals[i]);
     assert(!routeShouldOpen(currentMap,routeUnlockWave(currentMap)-1));
@@ -121,8 +121,8 @@ int main(int argc,char **argv){
     assert(!routeAtExit(currentMap,x+(north?60:0),y+(north?0:60),north?0:1,north?-1:0));
     assert(bulletHitsWall(x,y,north?x:x+40,north?-20:y));
     secretRoomOpen=true;
-    g.px=currentMap==0?550:currentMap==HIGHWAY_MAP?70:currentMap==DIRT_ROAD_MAP?330:50;
-    g.py=currentMap==0?370:currentMap==HIGHWAY_MAP?230:currentMap==DIRT_ROAD_MAP?850:370;
+    g.px=currentMap==0?550:(currentMap==HIGHWAY_MAP||currentMap==FOREST_MAP)?70:currentMap==DIRT_ROAD_MAP?330:50;
+    g.py=currentMap==0?370:currentMap==HIGHWAY_MAP?230:currentMap==FOREST_MAP?FOREST_ROWS/2*20+10:currentMap==DIRT_ROAD_MAP?850:370;
     refreshRouteGuide();assert(routeDist[(int)(g.py/20)][(int)(g.px/20)]!=65535);
     float tx,ty;routeGuideTarget(&tx,&ty);assert(isfinite(tx)&&isfinite(ty));
     if(currentMap==0){
@@ -139,6 +139,24 @@ int main(int argc,char **argv){
        for(int j=0;j<400;j++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));assert(dist2(x,y,g.px,g.py)>=105*105);}
        for(unsigned k=0;k<HIGHWAY_WRECK_COUNT;k++)for(int rr=0;rr<2;rr++)for(int cc=0;cc<4;cc++)
            assert(mapTileBlocked(highwayWrecks[k][0]+cc,highwayWrecks[k][1]+rr));
+    }
+    if(currentMap==FOREST_MAP){
+       assert(mapCols()==FOREST_COLS&&mapRows()==FOREST_ROWS&&!routeHasContamination(currentMap));
+       assert(MAPS[currentMap][(int)(g.py/20)][(int)(g.px/20)]==DIRT_TILE);
+       pathDirty=true;refreshPaths(0);
+       int trees=0,crates=0;
+       for(int rr=0;rr<mapRows();rr++)for(int cc=0;cc<mapCols();cc++){
+          char tile=MAPS[currentMap][rr][cc];assert(tile!='n');
+          if(tile=='T'){assert(mapTileBlocked(cc,rr));trees++;}
+          if(tile=='C'){
+             assert(mapTileBlocked(cc,rr));crates++;
+             assert(pathDist[rr][cc-1]!=65535||pathDist[rr][cc+1]!=65535);
+          }
+          if(mapBlockedBody(cc*20+10,rr*20+10,7))continue;
+          assert(pathDist[rr][cc]!=65535&&routeDist[rr][cc]!=65535);forestConnected++;
+       }
+       assert(trees>80&&crates==4);
+       for(int j=0;j<400;j++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));assert(dist2(x,y,g.px,g.py)>=105*105);}
     }
     if(currentMap==DIRT_ROAD_MAP){
        assert(mapCols()==32&&mapRows()==46&&routeHasContamination(currentMap));
@@ -167,7 +185,7 @@ int main(int argc,char **argv){
     }
  }
  // Every world-map leg is exactly one real campaign transition, not an
- // invented third transit or a direct Level Select shortcut.
+ // invented transit or a direct Level Select shortcut.
  for(unsigned i=0;i<TRAVEL_LEG_COUNT;i++){
     const TravelLeg *leg=&travelerLegs[i];assert(routeNext(leg->from)==leg->to);
  }
@@ -178,7 +196,7 @@ int main(int argc,char **argv){
  }
  assert(routeNext(3)==-1&&!routeShouldOpen(3,100));
  routeGateOpen=false;currentMap=0;
- printf("Routes: five gated links, both transit waves 5, north gates, %d connected highway tiles, %d connected dirt tiles; 800 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected);
+ printf("Routes: six gated links, all three transit waves 5, north gates, %d connected highway tiles, %d connected dirt tiles, %d connected forest tiles; 1200 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected,forestConnected);
  printf("Outskirts: %d connected walkable tiles, all five notes, both stairs, zombie transfers, collision, 800 spawns and camera bounds passed.\n",n);
  if(argc>1){FILE *f=fopen(argv[1],"w");assert(f);for(int y=0;y<MAP_ROWS;y++)fprintf(f,"%s\n",MAPS[0][y]);fclose(f);}
  if(argc>2){FILE *f=fopen(argv[2],"w");assert(f);for(int y=0;y<HIGHWAY_ROWS;y++)fprintf(f,"%s\n",MAPS[HIGHWAY_MAP][y]);fclose(f);}

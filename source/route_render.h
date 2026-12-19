@@ -23,6 +23,7 @@ static void drawGateTile(int col,int row){
     bool north=routeExitNorth(currentMap);
     // Preserve the road surface and rotate both gate panels and arrows.
     if(currentMap==DIRT_ROAD_MAP)drawDirtTile(col,row,DIRT_TILE);
+    else if(currentMap==FOREST_MAP)drawForestTile(col,row,DIRT_TILE);
     else if(artReady)artDraw(ART_ROAD0,x,y,.10f,20,20,NULL);
     else C2D_DrawRectSolid(x,y,.1f,20,20,C2D_Color32(53,64,72,255));
     if(!routeGateOpen){
