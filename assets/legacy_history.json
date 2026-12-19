@@ -503,6 +503,13 @@
       "desc": "Added the Dirt Road, northbound gates, radioactive puddles, a wave-five transit exit and a chronological Context story timeline.",
       "commit": "DIRTROAD",
       "sourceIndex": 76
+    },
+    {
+      "version": 72,
+      "title": "THE TRAVELER'S MAP",
+      "desc": "Added a world overview in Context and gameplay, with illustrated landmarks, gold traveled roads, a current-location marker and persistent travel history.",
+      "commit": "TRAVMAP",
+      "sourceIndex": 77
     }
   ],
   "maps": {

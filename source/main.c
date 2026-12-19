@@ -32,6 +32,7 @@
 #include "cathedral_texture.h"
 #include "legacy_texture.h"
 #include "hospital_texture.h"
+#include "traveler_map_texture.h"
 #include "legacy_history.h"
 
 #define TOP_W 400
@@ -194,6 +195,7 @@ static void buildYard(void){
 #include "outskirts_map.h"
 #include "lore_catalog.h"
 #include "route_map.h"
+#include "traveler_map.h"
 static void buildMaps(void) {
     for(int m=0;m<TOTAL_MAPS;m++) {
         int cols=m==0?TOWN_COLS:m==HIGHWAY_MAP?HIGHWAY_COLS:m==DIRT_ROAD_MAP?DIRT_COLS:BASE_MAP_COLS,rows=m==0?TOWN_ROWS:m==HIGHWAY_MAP?HIGHWAY_ROWS:m==DIRT_ROAD_MAP?DIRT_ROWS:BASE_MAP_ROWS;
@@ -378,7 +380,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
@@ -443,6 +445,29 @@ typedef struct {
 } Game;
 
 static Game g;
+static TravelArchive travelArchive={0,0,TRAVEL_NO_LOCATION};
+static State travelerReturn=ST_CONTEXT;
+static bool travelArchiveDirty=false;
+#define TRAVEL_SAVE_PATH ZA_SAVE_PATH("zombiearcade.travel")
+static void writeTravelArchive(void){
+    if(!travelArchiveDirty)return;
+#ifdef ZA_PC
+    if(pcSmokeRequested())return;
+#endif
+    ZA_SAVE_DIR();
+    if(travelWrite(TRAVEL_SAVE_PATH,&travelArchive))travelArchiveDirty=false;
+}
+static void visitTravelLocation(int map){
+    if(travelVisit(&travelArchive,map))travelArchiveDirty=true;
+    writeTravelArchive();
+}
+static void openTravelerMap(State back){
+    travelerReturn=back;g.state=ST_WORLD_MAP;audioPlaySfx(SFX_MENU_CONFIRM);
+}
+static void closeTravelerMap(void){
+    g.state=travelerReturn;audioPlaySfx(SFX_MENU_CONFIRM);
+}
+
 static unsigned short fusionRecord[FUSION_RECIPE_COUNT];
 static ContextArchive loreArchive;
 static bool loreArchiveDirty=false;
@@ -514,7 +539,10 @@ static int bottomTab=0,indexBasePage=0,indexFusionPage=0;
 static int indexCategory=0,indexCultPage=0;
 static int contextSelection=0,contextNoteSelection=0,divineSelection=0,legacySelection=0;
 #define CONTEXT_NOTE_PER_PAGE 5
-#define CONTEXT_SECTION_COUNT 4
+#define CONTEXT_SECTION_COUNT 5
+#define CONTEXT_ROW_Y 42
+#define CONTEXT_ROW_H 30
+#define CONTEXT_ROW_BOX 28
 static void indexStep(int direction){
     int *page=indexCategory==2?&indexCultPage:indexCategory==1?&indexFusionPage:&indexBasePage;
     int count=indexCategory==2?CULT_PAGES:indexCategory==1?BESTIARY_FUSION_PAGES:BESTIARY_BASE_PAGES;
@@ -737,7 +765,8 @@ static void resetRunAt(int map){
     enterStage(map,false);
     indexBasePage=indexFusionPage=indexCultPage=0;indexCategory=0;
 }
-static void resetGame(void){resetRunAt(selectedLevel);}
+static void startRunAt(int map){resetRunAt(map);visitTravelLocation(map);}
+static void resetGame(void){startRunAt(selectedLevel);}
 #define TRAVEL_SECONDS 2.6f
 static int travelDestination=-1,travelOrigin=-1,travelTip=-1;
 static bool travelPrepared=false;
@@ -754,7 +783,10 @@ static void advanceTravel(float dt){
     if(!travelPrepared&&travelElapsed>=.60f){
         enterStage(travelDestination,true);travelPrepared=true;g.state=ST_LOADING;
     }
-    if(travelPrepared&&travelElapsed>=TRAVEL_SECONDS){g.state=ST_PLAY;travelDestination=-1;}
+    if(travelPrepared&&travelElapsed>=TRAVEL_SECONDS){
+        if(travelTransition(&travelArchive,travelOrigin,travelDestination))travelArchiveDirty=true;
+        writeTravelArchive();g.state=ST_PLAY;travelDestination=-1;
+    }
 }
 static void syncRouteGate(void){
     bool open=routeShouldOpen(currentMap,g.wave);
@@ -2274,25 +2306,27 @@ static void drawMapPanel(void){
     C2D_DrawCircleSolid(x0+(g.px/20-c0)*cell,y0+(g.py/20-r0)*cell,.27f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
     drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":currentMap==DIRT_ROAD_MAP?"DIRT ROAD":"GROUND ZERO",lx,77,.50f,gold);
-    drawText("WHITE: YOU",lx,96,.38f,c);
+    drawText("WHITE: YOU",lx,92,.38f,c);
     if(currentMap==0){
-        drawText(upper?"TEAL: STAIRS DOWN":"EAST: HOSPITAL",lx,112,.36f,hudCol(151,214,206));
-        drawText("GOLD: NOTES",lx,128,.36f,gold);
-        char buf[30];snprintf(buf,sizeof buf,"NOTES %d/5",archivedLevelCount(0));drawText(buf,lx,144,.36f,c);
-        if(otherFloor&&g.toSpawn==0&&alive<=3){snprintf(buf,sizeof buf,"%s: %d",upper?"GROUND":"FLOOR 2",otherFloor);drawText(buf,lx,164,.36f,hudCol(241,116,105));}
-        else drawText(upper?"TEAL: STAIRS":"TEAL: STAIRS",lx,164,.34f,hudCol(151,214,206));
+        drawText(upper?"TEAL: STAIRS DOWN":"EAST: HOSPITAL",lx,104,.36f,hudCol(151,214,206));
+        drawText("GOLD: NOTES",lx,116,.36f,gold);
+        char buf[30];snprintf(buf,sizeof buf,"NOTES %d/5",archivedLevelCount(0));drawText(buf,lx,128,.36f,c);
+        if(otherFloor&&g.toSpawn==0&&alive<=3){snprintf(buf,sizeof buf,"%s: %d",upper?"GROUND":"FLOOR 2",otherFloor);drawText(buf,lx,141,.36f,hudCol(241,116,105));}
+        else drawText(upper?"TEAL: STAIRS":"TEAL: STAIRS",lx,141,.34f,hudCol(151,214,206));
     }else if(currentMap==1){
-        drawText("RUST / BLUE: CARGO",lx,112,.33f,hudCol(190,129,105));
-        drawText("GREEN: OFFICE",lx,128,.35f,hudCol(160,213,121));
-        drawText("NORTH: DIRT ROAD",lx,144,.33f,hudCol(205,177,121));
+        drawText("RUST / BLUE: CARGO",lx,104,.33f,hudCol(190,129,105));
+        drawText("GREEN: OFFICE",lx,116,.35f,hudCol(160,213,121));
+        drawText("NORTH: DIRT ROAD",lx,128,.33f,hudCol(205,177,121));
     }else if(currentMap==2){
-        drawText("GREEN: FALLOUT",lx,112,.34f,hudCol(160,213,121));drawText("YELLOW: LOGS",lx,128,.34f,gold);drawText(secretRoomOpen?"ARCHIVE OPEN":"WAVE 3: ARCHIVE",lx,144,.33f,c);
-    }else if(currentMap==3){drawText("PURPLE: NAVE",lx,112,.34f,hudCol(181,129,213));drawText("YELLOW: LOGS",lx,128,.34f,gold);drawText("WAVE 5: PRIEST",lx,144,.34f,c);}
-    if(currentMap==HIGHWAY_MAP){drawText("EAST: YARD",lx,112,.36f,c);drawText("WAVE 5: EXIT",lx,128,.36f,gold);}
-    if(currentMap==DIRT_ROAD_MAP){drawText("NORTH: GROUND ZERO",lx,112,.32f,c);drawText("GREEN: FALLOUT",lx,128,.34f,hudCol(160,213,121));drawText("TAN: DIRT TRACK",lx,144,.34f,gold);}
-    if(routeNext(currentMap)>=0)drawText(routeGateOpen?"YELLOW: EXIT":routeIsTransit(currentMap)?"EXIT: WAVE 5":"EXIT: WAVE 10",lx,164,.34f,gold);
-    else if(currentMap!=0)drawText("GOLD  LOOT",lx,164,.39f,gold);
-    drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":"GRAY  WALLS",lx,178,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
+        drawText("GREEN: FALLOUT",lx,104,.34f,hudCol(160,213,121));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText(secretRoomOpen?"ARCHIVE OPEN":"WAVE 3: ARCHIVE",lx,128,.33f,c);
+    }else if(currentMap==3){drawText("PURPLE: NAVE",lx,104,.34f,hudCol(181,129,213));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText("WAVE 5: PRIEST",lx,128,.34f,c);}
+    if(currentMap==HIGHWAY_MAP){drawText("EAST: YARD",lx,104,.36f,c);drawText("WAVE 5: EXIT",lx,116,.36f,gold);}
+    if(currentMap==DIRT_ROAD_MAP){drawText("NORTH: GROUND ZERO",lx,104,.32f,c);drawText("GREEN: FALLOUT",lx,116,.34f,hudCol(160,213,121));drawText("TAN: DIRT TRACK",lx,128,.34f,gold);}
+    if(routeNext(currentMap)>=0)drawText(routeGateOpen?"YELLOW: EXIT":routeIsTransit(currentMap)?"EXIT: WAVE 5":"EXIT: WAVE 10",lx,141,.34f,gold);
+    else if(currentMap!=0)drawText("GOLD  LOOT",lx,141,.39f,gold);
+    drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":"GRAY  WALLS",lx,153,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
+    hudPanel(204,168,108,23,true);
+    drawText("WORLD MAP >",211,175,.42f,gold);
 }
 static void drawInventory(void){
     char buf[64];u32 white=hudCol(237,235,215),gold=hudCol(244,194,109),muted=hudCol(152,171,170);
@@ -2423,21 +2457,23 @@ static void contextBackButton(const char *label){
 static void drawContextBottom(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169);
     char buf[64];hudPanel(5,7,310,31,false);drawText("CONTEXT",13,14,.79f,gold);
-    const char *names[CONTEXT_SECTION_COUNT]={"RECOVERED NOTES","ZOMBIE INDEX","CELESTIALS","LEGACY"};
+    const char *names[CONTEXT_SECTION_COUNT]={"RECOVERED NOTES","ZOMBIE INDEX","CELESTIALS","LEGACY","TRAVELER'S MAP"};
     for(int i=0;i<CONTEXT_SECTION_COUNT;i++){
-        int y=43+i*38;bool selected=contextSelection==i;
-        hudPanel(5,y,310,35,selected);hudPanel(12,y+3,32,29,false);
-        if(i==0){C2D_DrawRectSolid(20,y+5,.3f,16,24,muted);C2D_DrawRectSolid(22,y+7,.31f,12,20,hudCol(32,47,50));for(int k=0;k<3;k++)C2D_DrawRectSolid(24,y+10+k*4,.32f,8,1,gold);}
-        else if(i==1)hudArt(ART_NORMAL0,14,y+3,27);
-        else if(i==2){if(divineArtReady&&divineFound(&loreArchive)>0)divineDraw(divineUnlocked(&loreArchive,0)?0:1,13,y+3,.3f,27,NULL);else indexCenter("?",12,32,y+8,.75f,muted);}
-        else{C2D_DrawRectSolid(17,y+6,.3f,22,21,muted);C2D_DrawRectSolid(19,y+8,.31f,18,17,hudCol(30,40,54));C2D_DrawRectSolid(21,y+11,.32f,14,1,gold);C2D_DrawRectSolid(21,y+15,.32f,14,1,gold);C2D_DrawRectSolid(21,y+19,.32f,9,1,gold);}
-        drawText(names[i],52,y+3,.58f,selected?gold:white);
+        int y=CONTEXT_ROW_Y+i*CONTEXT_ROW_H;bool selected=contextSelection==i;
+        hudPanel(5,y,310,CONTEXT_ROW_BOX,selected);hudPanel(12,y+2,32,24,false);
+        if(i==0){C2D_DrawRectSolid(20,y+4,.3f,16,20,muted);C2D_DrawRectSolid(22,y+6,.31f,12,16,hudCol(32,47,50));for(int k=0;k<3;k++)C2D_DrawRectSolid(24,y+9+k*4,.32f,8,1,gold);}
+        else if(i==1)hudArt(ART_NORMAL0,17,y+3,22);
+        else if(i==2){if(divineArtReady&&divineFound(&loreArchive)>0)divineDraw(divineUnlocked(&loreArchive,0)?0:1,17,y+3,.3f,22,NULL);else indexCenter("?",12,32,y+5,.75f,muted);}
+        else if(i==3){C2D_DrawRectSolid(17,y+4,.3f,22,20,muted);C2D_DrawRectSolid(19,y+6,.31f,18,16,hudCol(30,40,54));for(int k=0;k<3;k++)C2D_DrawRectSolid(21,y+9+k*4,.32f,k<2?14:9,1,gold);}
+        else{C2D_DrawRectSolid(16,y+5,.3f,24,18,muted);C2D_DrawRectSolid(17,y+6,.31f,22,16,hudCol(46,66,49));C2D_DrawLine(20,y+19,gold,27,y+15,gold,1.6f,.32f);C2D_DrawLine(27,y+15,gold,35,y+9,gold,1.6f,.32f);C2D_DrawCircleSolid(35,y+9,.33f,2.5f,gold);}
+        drawText(names[i],52,y+2,.58f,selected?gold:white);
         if(i==0)snprintf(buf,sizeof buf,"%d / %d RECORDS",archivedLogCount(),LORE_LOG_COUNT);
         else if(i==1)snprintf(buf,sizeof buf,"%d / %d PROFILES",bestiaryFound(baseRecord,BESTIARY_BASE_COUNT)+bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT)+bestiaryFound(cultRecord,CULT_COUNT),BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT+CULT_COUNT);
         else if(i==2)snprintf(buf,sizeof buf,"%d / %d PROFILES",divineFound(&loreArchive),DIVINE_COUNT);
-        else snprintf(buf,sizeof buf,"V0.0 - V%d.0  |  %d ENTRIES",LEGACY_COUNT-1,LEGACY_COUNT);
-        drawText(buf,52,y+19,.36f,white);
-        if(selected)drawText(">",294,y+10,.58f,gold);
+        else if(i==3)snprintf(buf,sizeof buf,"V0.0 - V%d.0  |  %d ENTRIES",LEGACY_COUNT-1,LEGACY_COUNT);
+        else snprintf(buf,sizeof buf,"%d / %u LOCATIONS VISITED",travelVisitedCount(&travelArchive),(unsigned)TRAVEL_PLACE_COUNT);
+        drawText(buf,52,y+17,.36f,white);
+        if(selected)drawText(">",294,y+7,.58f,gold);
     }
     contextBackButton("B: BACK TO MAIN MENU");
 }
@@ -2454,9 +2490,10 @@ static void drawContextTop(void){
         if(counts[i])C2D_DrawRectSolid(32,y+15,.23f,336.f*counts[i]/totals[i],7,i==0?gold:green);
     }
     snprintf(buf,sizeof buf,"LEGACY: %d HISTORICAL ENTRIES",LEGACY_COUNT);drawText(buf,32,174,.49f,gold);
-    drawText("EVERY UPDATE FROM VERSION 0.0",32,192,.38f,muted);
+    snprintf(buf,sizeof buf,"TRAVELER'S MAP: %d / %u LOCATIONS",travelVisitedCount(&travelArchive),(unsigned)TRAVEL_PLACE_COUNT);drawText(buf,32,195,.42f,muted);
 }
 #include "legacy_render.h"
+#include "traveler_map_render.h"
 static void drawNotesBottom(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169),green=hudCol(160,213,158);
     char buf[96];
@@ -2587,6 +2624,7 @@ static void drawBottom(void){
     if(g.state==ST_NOTES){drawNotesBottom();return;}
     if(g.state==ST_DIVINE){drawDivineBottom();return;}
     if(g.state==ST_LEGACY){drawLegacyBottom();return;}
+    if(g.state==ST_WORLD_MAP){drawTravelerBottom();return;}
     if(g.state!=ST_PLAY){drawMenus();return;}
     char buf[64];u32 white=hudCol(235,233,211),gold=hudCol(245,195,105),muted=hudCol(151,176,177);
     hudPanel(5,5,310,30,false);
@@ -2629,6 +2667,7 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     else if(g.state==ST_NOTES)drawNotesTop();
     else if(g.state==ST_DIVINE)drawDivineTop();
     else if(g.state==ST_LEGACY)drawLegacyTop();
+    else if(g.state==ST_WORLD_MAP)drawTravelerTop();
     else {
         C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
         C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
@@ -2659,6 +2698,7 @@ int main(void) {
     gzArtReady=initGroundZeroArt();dirtArtReady=initDirtRoadArt();catArtReady=initCathedralArt();hospitalArtReady=initHospitalArt();
     divineArtReady=initDivineArt();
     legacyArtReady=initLegacyArt();
+    travelerMapReady=initTravelerMap();
     fusionArtReady=initFusionArt();
     weaponArtReady=initWeaponArt();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
@@ -2677,17 +2717,24 @@ int main(void) {
     loadFusionRecord();
     bestiaryBaseLoad(BASE_INDEX_SAVE_PATH,baseRecord);loadCultRecord();
     contextLoad(CONTEXT_SAVE_PATH,&loreArchive);
+    travelLoad(TRAVEL_SAVE_PATH,&travelArchive);
     loadSoundPref();
     audioInit();
     audioSetMusic(MUSIC_BOOT);
     audioSetEnabled(soundEnabled);
-    resetGame();
+    resetRunAt(selectedLevel); // setup only: do not record a visit until a player actually starts
     g.state = ST_BOOT;
     bootElapsed=0;
 
 #ifdef ZA_PC
     if(pcSmokeRequested()){
-        if(!artReady||!yardArtReady||!gzArtReady||!dirtArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!fusionArtReady||!weaponArtReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
+        if(!artReady||!yardArtReady||!gzArtReady||!dirtArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!travelerMapReady||!fusionArtReady||!weaponArtReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
+        TravelArchive savedTravel=travelArchive;travelArchive=travelEmpty();
+        // Empty Context map before the first run: no fabricated current location.
+        openTravelerMap(ST_CONTEXT);
+        if(travelerMarkerMap()!=TRAVEL_NO_LOCATION||travelVisitedCount(&travelArchive)!=0){fprintf(stderr,"Empty map has false visit\n");return 24;}
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        closeTravelerMap();g.state=ST_BOOT;
         // Sample each animated card and the exact automatic/skip boundaries.
         pcSetSceneLabel("STARTUP");
         const float bootSamples[]={0,.8f,1.5f,2.45f,3.4f,4.85f,5.8f,7.4f,8.f};
@@ -2708,7 +2755,8 @@ int main(void) {
                     C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);bottomTab=(map+j)%4;drawBottom();C3D_FrameEnd(0);}
             }
         }
-        selectedLevel=0;resetGame();
+        if(travelLegCount(&travelArchive)!=0){fprintf(stderr,"Level select marked a road\n");return 25;}
+        travelArchive=travelEmpty();selectedLevel=0;resetGame();
         // Travel must not reset the run, leak projectiles, auto-unlock early,
         // or alter Level Select. Drive the real edge check and loader.
         g.lives=2;g.score=12345;g.medkits=3;g.bandages=2;g.silencer=true;g.quietShoes=true;
@@ -2773,8 +2821,22 @@ int main(void) {
             if(dest==2&&(g.px!=550||g.py!=650)){
                 fprintf(stderr,"Ground Zero south entry failed\n");return 22;
             }
+            if(travelArchive.last!=dest||travelLegCount(&travelArchive)!=(int)leg+1||travelVisitedCount(&travelArchive)!=(int)leg+2){
+                fprintf(stderr,"Travel history did not follow real transition\n");return 26;
+            }
+            float mapX=g.px,mapY=g.py,runT=g.runTime;int wave=g.wave;
+            openTravelerMap(ST_PLAY);
+            if(g.state!=ST_WORLD_MAP||travelerMarkerMap()!=dest){fprintf(stderr,"In-game world map state failed\n");return 27;}
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+            closeTravelerMap();
+            if(g.state!=ST_PLAY||g.px!=mapX||g.py!=mapY||g.runTime!=runT||g.wave!=wave){fprintf(stderr,"World map changed run state\n");return 28;}
         }
         if(currentMap!=3||routeShouldOpen(3,100)||routeNext(3)!=-1){fprintf(stderr,"Unexpected new sublevel\n");return 17;}
+        openTravelerMap(ST_CONTEXT);
+        if(travelerMarkerMap()!=3){fprintf(stderr,"Context last-visited pin failed\n");return 29;}
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        closeTravelerMap();if(g.state!=ST_CONTEXT)return 30;
+        travelArchive=savedTravel;
         pcSetSceneLabel("ZOMBIE ARCADE");
         selectedLevel=0;resetGame();lightingMode=LIGHT_NIGHT;
         g.px=HOSP_STAIR_C*20+10;g.py=HOSP_STAIR_R*20+10;updateCamera();
@@ -2807,7 +2869,7 @@ int main(void) {
             g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
-        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 6 maps, all 5 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
+        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 6 maps, all 5 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
 #endif
@@ -2828,6 +2890,7 @@ int main(void) {
 #ifdef ZA_PC
             if(pcPressed(SDL_SCANCODE_I))bottomTab=bottomTab==1?0:1;
             if(pcPressed(SDL_SCANCODE_M))bottomTab=bottomTab==2?0:2;
+            if(pcPressed(SDL_SCANCODE_T)){bottomTab=2;openTravelerMap(ST_PLAY);}
             if(pcPressed(SDL_SCANCODE_J))bottomTab=bottomTab==3?0:3;
             if(pcPressed(SDL_SCANCODE_H)){if(g.medkits>0)useHeal(true);else useHeal(false);}
             if(pcPressed(SDL_SCANCODE_1))selectGun(0);
@@ -2841,11 +2904,12 @@ int main(void) {
                 if(touch.py>=197&&touch.py<234){int k=(touch.px-4)/79;if(k<0)k=0;if(k>3)k=3;bottomTab=k;}
                 else if(touch.py>=38&&touch.py<69&&touch.px>=236)searchPressed=true;
                 else if(touch.py>=38&&touch.py<69&&touch.px>=125&&touch.px<232)startReload();
+                else if(bottomTab==2&&touch.px>=204&&touch.px<312&&touch.py>=168&&touch.py<191)openTravelerMap(ST_PLAY);
                 else if(bottomTab==3)indexTouch(touch.px,touch.py);
                 else if(bottomTab==1&&touch.py>=73&&touch.py<117){selectGun((touch.px-6)/104);}
                 else if(bottomTab==1&&touch.py>=121&&touch.py<160)useHeal(touch.px<160);
             }
-            if(searchPressed)searchContainer();
+            if(searchPressed&&g.state==ST_PLAY)searchContainer();
         }
         circlePosition cp, cs;
         hidCircleRead(&cp);
@@ -2894,9 +2958,20 @@ int main(void) {
             }else{
                 if(down&KEY_DUP){contextSelection=(contextSelection+CONTEXT_SECTION_COUNT-1)%CONTEXT_SECTION_COUNT;audioPlaySfx(SFX_MENU);}
                 if(down&KEY_DDOWN){contextSelection=(contextSelection+1)%CONTEXT_SECTION_COUNT;audioPlaySfx(SFX_MENU);}
-                bool tapped=(down&KEY_TOUCH)&&touch.px>=5&&touch.px<315&&touch.py>=43&&touch.py<43+38*CONTEXT_SECTION_COUNT&&(touch.py-43)%38<35;
-                if(tapped)contextSelection=(touch.py-43)/38;
-                if((down&KEY_A)||tapped){g.state=contextSelection==0?ST_NOTES:contextSelection==1?ST_INDEX:contextSelection==2?ST_DIVINE:ST_LEGACY;audioPlaySfx(SFX_MENU_CONFIRM);}
+                bool tapped=(down&KEY_TOUCH)&&touch.px>=5&&touch.px<315&&touch.py>=CONTEXT_ROW_Y&&touch.py<CONTEXT_ROW_Y+CONTEXT_ROW_H*CONTEXT_SECTION_COUNT&&(touch.py-CONTEXT_ROW_Y)%CONTEXT_ROW_H<CONTEXT_ROW_BOX;
+                if(tapped)contextSelection=(touch.py-CONTEXT_ROW_Y)/CONTEXT_ROW_H;
+                if((down&KEY_A)||tapped){
+                    if(contextSelection==4)openTravelerMap(ST_CONTEXT);
+                    else{g.state=contextSelection==0?ST_NOTES:contextSelection==1?ST_INDEX:contextSelection==2?ST_DIVINE:ST_LEGACY;audioPlaySfx(SFX_MENU_CONFIRM);}
+                }
+            }
+        } else if(g.state==ST_WORLD_MAP){
+            if(before==ST_WORLD_MAP){
+                bool back=(down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234);
+#ifdef ZA_PC
+                back=back||pcPressed(SDL_SCANCODE_T);
+#endif
+                if(back)closeTravelerMap();
             }
         } else if(g.state==ST_LEGACY){
             if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);}
@@ -2964,7 +3039,7 @@ int main(void) {
             if(down&KEY_A){
 #endif
                 if(pauseSelection==0)g.state=ST_PLAY;
-                else if(pauseSelection==1)resetRunAt(currentMap);
+                else if(pauseSelection==1)startRunAt(currentMap);
                 else if(pauseSelection==2){toggleSound();}
                 else if(pauseSelection==3)lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);
                 else if(pauseSelection==4){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();}
@@ -2991,7 +3066,7 @@ int main(void) {
         if(before==ST_PLAY&&g.state!=ST_PLAY){writeBaseRecord();writeCultRecord();}
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING)?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         // The physical slider controls depth; 2DS and slider-zero use only
@@ -3012,7 +3087,7 @@ int main(void) {
         drawBottom();
 #ifdef ZA_PC
         pcSetPlaying(g.state==ST_PLAY);
-        pcSetSceneLabel(g.state==ST_BOOT?"STARTUP":g.state==ST_LOADING?"TRAVEL":g.state==ST_PLAY||g.state==ST_PAUSE?LEVEL_NAMES[currentMap]:"ZOMBIE ARCADE");
+        pcSetSceneLabel(g.state==ST_BOOT?"STARTUP":g.state==ST_LOADING?"TRAVEL":g.state==ST_WORLD_MAP?"TRAVELER'S MAP":g.state==ST_PLAY||g.state==ST_PAUSE?LEVEL_NAMES[currentMap]:"ZOMBIE ARCADE");
 #endif
         C3D_FrameEnd(0);
         fpsFrames++;
@@ -3023,7 +3098,7 @@ int main(void) {
     }
 
     writeBaseRecord();writeCultRecord();
-    writeContextRecord();
+    writeContextRecord();writeTravelArchive();
     audioFini();
     if (cstickAvailable) irrstExit();
     C2D_TextBufDelete(textBuf);
@@ -3038,6 +3113,7 @@ int main(void) {
     if(hospitalArtReady) C3D_TexDelete(&hospitalTexture);
     if (divineArtReady) C3D_TexDelete(&divineTexture);
     freeLegacyArt();
+    if(travelerMapReady)C3D_TexDelete(&travelerMapTexture);
     if (fusionArtReady) C3D_TexDelete(&fusionTexture);
     if (artReady) C3D_TexDelete(&artTexture);
     gfxSet3D(false);

@@ -47,7 +47,7 @@ jobs:
         run: |
           $stage = Join-Path $env:RUNNER_TEMP "zombiearcade-clean-test"
           Expand-Archive -Path "zombiearcade-windows.zip" -DestinationPath $stage -Force
-          foreach ($file in @("ZombieArcade.exe","SDL2.dll","SDL3.dll","assets/art32.rgba")) {
+          foreach ($file in @("ZombieArcade.exe","SDL2.dll","SDL3.dll","assets/art32.rgba","assets/traveler_map.rgba")) {
             if (!(Test-Path (Join-Path $stage $file))) { throw "ZIP missing $file" }
           }
           # A normal player has no MSYS2 toolchain in PATH. Test the final ZIP,

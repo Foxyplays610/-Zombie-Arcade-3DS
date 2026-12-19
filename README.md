@@ -46,6 +46,10 @@ Crates can yield run-only upgrades, guns, ammunition or healing supplies. The ba
 
 The eastern general hospital has a ground-floor treatment wing and upstairs patient rooms. Use D-pad Up (PC: E) on its staircase. Five Outskirts notes recount the first outbreak; collected records appear in Context. Recovered Notes presents a numbered story timeline, earliest events first across all maps, with gaps reserved for unrecovered records. Use Up/Down to read in order, Left/Right or L/R to change pages, or tap the page arrows. Existing unlocks are preserved.
 
+### Traveler's Map
+
+Open **Context > Traveler's Map** from the main menu, or open the local **Map** tab during a run and tap **World Map >** (PC shortcut: **T**). The world map pauses the run; B/Start or Escape returns to it. The original local minimap is still available. Illustrated landmarks show the four main chapters, the Highway and Dirt Road are the two named routes, and the gray dotted direct connection leads to Hollow Cathedral. Gold route legs represent actual completed transitions, and the pin marks the active location (or last recorded location from the menu). Direct Level Select marks the visited location, not the connected roads. Travel history is stored separately in `zombiearcade.travel` and persists across runs and restarts. Earlier versions have no travel file, so history starts empty rather than inventing past journeys.
+
 Travel shows a short loading screen with rotating field tips, an animated runner zombie and a progress bar. Walk through the indicated open boundary to travel.
 
 ## Build

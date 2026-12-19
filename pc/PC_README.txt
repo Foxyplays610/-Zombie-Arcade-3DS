@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v71.0. Standalone local single-player game.
+Based on the original 3DS v72.0. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
@@ -22,11 +22,14 @@ E - search / interact / read / stairs
 R - reload
 Q - cycle weapons; 1/2/3 - select weapon when unlocked
 F - flashlight
-I - inventory; M - map; J - index
+I - inventory; M - local map; J - index
+T - Traveler's Map (pauses play; T or Esc returns)
 H - heal (medkit if available, otherwise bandage)
 Esc - pause, resume or back
 F11 - toggle fullscreen
 Menus: click the right-side interface, or use arrows / Enter.
+Traveler's Map is also in Context. Gold routes record actual travel;
+Level Select does not mark roads. Travel history persists separately.
 Context / Recovered Notes: Up/Down reads the story in timeline order;
 Left/Right or the page arrows change pages. Unrecovered notes remain locked.
 Legacy: Page Up / Down jump 10, Home / End jump first / last.

@@ -27,6 +27,7 @@ make('art32', lambda p: pack_art32.make_png(ROOT/'source/art32.h',p), 'artTextur
 make('yard', pack_yard.make_png, 'yardTextureData')
 make('ground_zero', pack_ground_zero.build_png, 'groundZeroTextureData')
 make('dirt_road', pack_dirt_road.build_png, 'dirtRoadTextureData')
+make('traveler_map', lambda p: Image.open(ROOT/'assets/traveler_map.png').save(p), 'travelerMapTextureData')
 make('fusion', pack_fusion.build_png, 'fusionTextureData')
 make('hospital', pack_hospital.build_png, 'hospitalTextureData')
 make('cathedral', pack_cathedral.build_png, 'cathedralTextureData')

@@ -166,6 +166,16 @@ int main(int argc,char **argv){
        assert(seen[0][routeExitCol(currentMap)]);
     }
  }
+ // Every world-map leg is exactly one real campaign transition, not an
+ // invented third transit or a direct Level Select shortcut.
+ for(unsigned i=0;i<TRAVEL_LEG_COUNT;i++){
+    const TravelLeg *leg=&travelerLegs[i];assert(routeNext(leg->from)==leg->to);
+ }
+ for(int m=0;m<TOTAL_MAPS;m++){
+    assert(travelPlace(m));
+    int n=0;for(unsigned i=0;i<TRAVEL_LEG_COUNT;i++)n+=travelerLegs[i].from==m;
+    assert(n==(routeNext(m)>=0?1:0));
+ }
  assert(routeNext(3)==-1&&!routeShouldOpen(3,100));
  routeGateOpen=false;currentMap=0;
  printf("Routes: five gated links, both transit waves 5, north gates, %d connected highway tiles, %d connected dirt tiles; 800 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected);

@@ -109,7 +109,7 @@ def menu_preview(era,art):
                 rect(a,x+15,31,22,14,(99,51,130));rect(a,x+20,20,12,13,(198,153,130));rect(a,x+19,19,14,4,(52,39,43));rect(a,x+20,32,2,10,(179,144,91));rect(a,x+30,32,2,10,(179,144,91))
             tiny(a,x,55,name,gold)
     return a
-def preview(e,maps,art,special):
+def preview(e,maps,art,special,root):
     era=e["sourceIndex"];v=e["version"];rng=random.Random(301+v)
     a=canvas()
     # Faithful first-era color/radius from original code. No map.
@@ -117,6 +117,22 @@ def preview(e,maps,art,special):
         circle(a,64,32,2,(80,140,255))
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
+        return a
+    if era==77:
+        # Miniature of the actual approved world-map artwork, with a sample
+        # route showing travel from Outskirts to Ground Zero.
+        raw=zlib.decompress((root/"assets/traveler_map_preview.zrgb").read_bytes())
+        assert len(raw)==W*H*3
+        a=[list(raw[i:i+3]) for i in range(0,len(raw),3)]
+        points=[(24,46),(29,44),(34,44),(39,47),(46,47),(53,47),(58,46),(64,45),(69,45),
+                (69,42),(72,40),(74,38),(73,35),(70,34),(71,32),(75,30),(73,28),(72,26),
+                (76,24),(77,23),(76,20),(77,16)]
+        for (x,y),(nx,ny) in zip(points,points[1:]):
+            steps=max(abs(nx-x),abs(ny-y),1)
+            for k in range(steps+1):p(a,round(x+(nx-x)*k/steps),round(y+(ny-y)*k/steps),(255,214,86))
+        circle(a,76,14,2,(255,214,86));p(a,76,14,(42,38,20))
+        for x in range(88,113,4):p(a,x,15,(188,189,174))
+        rect(a,3,3,61,9,(20,29,22));tiny(a,6,5,"TRAVELER MAP",(255,222,141))
         return a
     if era==76:
         # Use the archived live dirt-road grid and the real terrain art.
@@ -283,7 +299,7 @@ def build(root,out):
         width,height=cols*W,rows_count*H
         rows=[bytearray(width*3) for _ in range(height)]
         for i,e in enumerate(group):
-            pixels=preview(e,maps,art,special)
+            pixels=preview(e,maps,art,special,root)
             raw=bytes(v for rgb in pixels for v in rgb)
             assert len(raw)==W*H*3 and raw not in seen, ("duplicate preview",e["version"])
             seen.add(raw)

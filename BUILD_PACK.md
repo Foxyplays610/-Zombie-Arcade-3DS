@@ -157,3 +157,19 @@ Update the expected storyline in `tools/test_outskirts.py` and verify
 chronology, unique permanent IDs, map placement, locked records, old
 saves and the celestial profiles. The Windows smoke test renders every
 timeline position locked and unlocked. Both platforms share this code.
+
+
+### Traveler's Map (v72.0)
+
+The approved pixel-art world overview is `assets/traveler_map.png` (400x240
+visible content in one 512x256 atlas, RGB565 on 3DS). `traveler_map.h` stores
+permanent location/leg IDs, coordinates and the independent ZT01 travel file.
+`traveler_map_render.h` draws labels and real travel history on top of the
+static art. It is available in Context and from the local map panel or PC T.
+The World Map is a pause state and must never advance the gameplay simulation.
+Only actual chapter/road transitions mark route legs. Level Select records a
+location visit only. Loading the game must not fabricate a visit. Preserve
+existing map IDs, leg IDs and saves; when the user describes more sub-levels,
+extend the illustrated map and leg registry alongside the campaign topology.
+The archive's v72 illustration uses a small compressed RGB thumbnail of the
+approved artwork. The world overview itself is not a playable map.

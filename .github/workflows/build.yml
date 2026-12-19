@@ -60,6 +60,9 @@ jobs:
       - name: Test Outskirts navigation and spawning
         run: python3 tools/test_outskirts.py
 
+      - name: Test Traveler Map persistence and route history
+        run: cc -std=c11 -Wall -Wextra tools/test_traveler_map.c -o /tmp/test-za-traveler && /tmp/test-za-traveler
+
       - name: Build 3DSX and installable CIA
         run: |
           make clean
