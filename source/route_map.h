@@ -1,19 +1,27 @@
 #pragma once
-/* Campaign topology is independent of Level Select. Only the Highway is a
- * transit sub-level; it is not a fifth selectable chapter. */
+/* Campaign topology is independent of the four selectable main chapters. */
 #define EXIT_TILE '>'
+#define DIRT_TILE 'm'
 static bool routeGateOpen=false;
+static bool routeIsTransit(int map){return map==HIGHWAY_MAP||map==DIRT_ROAD_MAP;}
+static bool routeHasContamination(int map){return map==2||map==DIRT_ROAD_MAP;}
+static bool routeExitNorth(int map){return map==1||map==DIRT_ROAD_MAP;}
 static int routeNext(int map){
-    switch(map){case 0:return HIGHWAY_MAP;case HIGHWAY_MAP:return 1;case 1:return 2;case 2:return 3;default:return -1;}
+    switch(map){case 0:return HIGHWAY_MAP;case HIGHWAY_MAP:return 1;case 1:return DIRT_ROAD_MAP;case DIRT_ROAD_MAP:return 2;case 2:return 3;default:return -1;}
 }
-static int routeUnlockWave(int map){return map==HIGHWAY_MAP?5:routeNext(map)>=0?10:0;}
-static int routeExitRow(int map){return map==HIGHWAY_MAP?11:18;}
-static int routeExitCol(int map){return (map==0?TOWN_COLS:map==HIGHWAY_MAP?HIGHWAY_COLS:BASE_MAP_COLS)-1;}
+static int routeUnlockWave(int map){return routeNext(map)<0?0:routeIsTransit(map)?5:10;}
+static int routeExitRow(int map){return routeExitNorth(map)?0:map==HIGHWAY_MAP?11:18;}
+static int routeExitCol(int map){
+    if(map==1)return 27; // end of freight avenue
+    if(map==DIRT_ROAD_MAP)return DIRT_COLS/2;
+    return (map==0?TOWN_COLS:map==HIGHWAY_MAP?HIGHWAY_COLS:BASE_MAP_COLS)-1;
+}
 static bool routeShouldOpen(int map,int wave){return routeNext(map)>=0&&wave>=routeUnlockWave(map);}
-static bool routeAtExit(int map,float x,float y,float moveX){
-    if(!routeGateOpen||routeNext(map)<0||moveX<=0)return false;
+static bool routeAtExit(int map,float x,float y,float moveX,float moveY){
+    if(!routeGateOpen||routeNext(map)<0)return false;
     int c=routeExitCol(map),r=routeExitRow(map);
-    return x>=(c+1)*TILE_SIZE-13 && y>=(r-1)*TILE_SIZE+7 && y<=(r+2)*TILE_SIZE-7;
+    if(routeExitNorth(map))return moveY<0&&y<=13&&x>=(c-1)*TILE_SIZE+7&&x<=(c+2)*TILE_SIZE-7;
+    return moveX>0&&x>=(c+1)*TILE_SIZE-13&&y>=(r-1)*TILE_SIZE+7&&y<=(r+2)*TILE_SIZE-7;
 }
 static const int highwayWrecks[][2]={{13,7},{26,12},{42,7},{54,12},{63,8}};
 #define HIGHWAY_WRECK_COUNT (sizeof highwayWrecks/sizeof highwayWrecks[0])
@@ -40,10 +48,41 @@ static void buildHighway(void){
     // Small concrete road dividers: no continuous wall across the road.
     mapRect(m,18,10,19,10,'H');mapRect(m,46,10,47,10,'H');
 }
+/* The dirt road travels from the southern industrial outskirts to the
+ * northern reactor approach. All puddles are walkable, avoidable hazards. */
+static int dirtCenter(int row){
+    if(row<9)return DIRT_COLS/2;
+    if(row<19)return DIRT_COLS/2+(row-9)/3;
+    if(row<31)return DIRT_COLS/2+3-(row-19)/3;
+    return DIRT_COLS/2;
+}
+static const int dirtPuddles[][4]={
+    {13,36,15,37},{19,31,21,32},{14,25,16,26},
+    {21,18,23,19},{15,12,16,14},{18,6,20,7}
+};
+#define DIRT_PUDDLE_COUNT (sizeof dirtPuddles/sizeof dirtPuddles[0])
+static void buildDirtRoad(void){
+    const int m=DIRT_ROAD_MAP;
+    for(int r=1;r<DIRT_ROWS-1;r++){
+        int c=dirtCenter(r);
+        mapRect(m,c-5,r,c+5,r,DIRT_TILE);
+        // Scattered treelines and short fence segments, never a closed ring.
+        if(r%5==2){MAPS[m][r][3+(r%3)]='T';MAPS[m][r][DIRT_COLS-5-(r%3)]='T';}
+        if(r%7==3){MAPS[m][r][c-7]='T';MAPS[m][r][c+7]='T';}
+    }
+    mapRect(m,7,8,7,12,'F');mapRect(m,25,23,25,28,'F');
+    mapRect(m,6,32,9,32,'F');mapRect(m,22,39,25,39,'F');
+    // Roadside supply pull-offs, with dirt approaches and reachable crates.
+    mapRect(m,7,16,11,20,DIRT_TILE);MAPS[m][18][8]='C';
+    mapRect(m,22,34,26,37,DIRT_TILE);MAPS[m][35][25]='C';
+    MAPS[m][5][10]='C';MAPS[m][42][22]='C';
+    for(unsigned i=0;i<DIRT_PUDDLE_COUNT;i++)
+        mapRect(m,dirtPuddles[i][0],dirtPuddles[i][1],dirtPuddles[i][2],dirtPuddles[i][3],'n');
+}
 static void buildRouteGates(void){
     for(int m=0;m<TOTAL_MAPS;m++)if(routeNext(m)>=0){
         int c=routeExitCol(m),r=routeExitRow(m);
-        // Keep the three-wide boundary exit marked in the same grid as walls.
-        for(int y=r-1;y<=r+1;y++)MAPS[m][y][c]=EXIT_TILE;
+        // Three-wide gates on the actual boundary; orientation is map-specific.
+        for(int i=-1;i<=1;i++)MAPS[m][r+(routeExitNorth(m)?0:i)][c+(routeExitNorth(m)?i:0)]=EXIT_TILE;
     }
 }

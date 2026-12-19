@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 71
+#define LEGACY_COUNT 72
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -76,6 +76,7 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"OUTBREAK ORIGINS","Expanded the Outskirts with a two-floor general hospital and five handwritten records about the first outbreak. Added an upstairs map and linked stairs.","294d8e94"},
     {"CINEMATIC STARTUP","Added an eight-second animated creator and development credit sequence, original First Light soundtrack, skippable title reveal and persistent sound preference.","fa2a7003"},
     {"THE OPEN ROAD","Connected chapters with wave-gated east exits and a runner-zombie loading screen. Added the Highway transit map, wave-five exit, route arrow and run carryover.","OPENROAD"},
+    {"THE DIRT ROAD","Added the Dirt Road between Abandoned Yard and Ground Zero. Northbound gates and radioactive puddles, with a wave-five transit exit.","DIRTROAD"},
 };
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;

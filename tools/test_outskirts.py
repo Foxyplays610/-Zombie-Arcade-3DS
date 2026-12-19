@@ -67,21 +67,27 @@ int main(int argc,char **argv){
  for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7)&&y<TOWN_ROWS*20);}
  for(int map=1;map<4;map++){currentMap=map;assert(mapRows()==36&&mapCols()==56);}
  // Route gates retain physical walls until the specified opening wave.
- const int routeMaps[]={0,HIGHWAY_MAP,1,2}, routeGoals[]={HIGHWAY_MAP,1,2,3};
- int roadConnected=0;
- for(int i=0;i<4;i++){
+ const int routeMaps[]={0,HIGHWAY_MAP,1,DIRT_ROAD_MAP,2}, routeGoals[]={HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,3};
+ int roadConnected=0,dirtConnected=0;
+ for(int i=0;i<5;i++){
     currentMap=routeMaps[i];int c=routeExitCol(currentMap),r=routeExitRow(currentMap);
     assert(routeNext(currentMap)==routeGoals[i]);
     assert(!routeShouldOpen(currentMap,routeUnlockWave(currentMap)-1));
     assert(routeShouldOpen(currentMap,routeUnlockWave(currentMap)));
+    bool north=routeExitNorth(currentMap);
+    float x=north?c*20+10:(c+1)*20-11,y=north?11:r*20+10;
+    assert(routeUnlockWave(currentMap)==(routeIsTransit(currentMap)?5:10));
+    assert(north==(currentMap==1||currentMap==DIRT_ROAD_MAP));
     routeGateOpen=false;assert(mapBlockedBody(c*20+10,r*20+10,7));
-    assert(!routeAtExit(currentMap,(c+1)*20-11,r*20+10,1));
+    assert(!routeAtExit(currentMap,x,y,north?0:1,north?-1:0));
     routeGateOpen=true;assert(!mapBlockedBody(c*20+10,r*20+10,7));
-    assert(routeAtExit(currentMap,(c+1)*20-11,r*20+10,1));
-    assert(!routeAtExit(currentMap,(c+1)*20-11,r*20+10,-1));
-    assert(!routeAtExit(currentMap,(c+1)*20-11,(r+3)*20+10,1));
-    assert(bulletHitsWall((c+1)*20-10,r*20+10,(c+1)*20+20,r*20+10));
-    secretRoomOpen=true;g.px=currentMap==0?550:currentMap==HIGHWAY_MAP?70:50;g.py=currentMap==0?370:currentMap==HIGHWAY_MAP?230:370;
+    assert(routeAtExit(currentMap,x,y,north?0:1,north?-1:0));
+    assert(!routeAtExit(currentMap,x,y,north?0:-1,north?1:0));
+    assert(!routeAtExit(currentMap,x+(north?60:0),y+(north?0:60),north?0:1,north?-1:0));
+    assert(bulletHitsWall(x,y,north?x:x+40,north?-20:y));
+    secretRoomOpen=true;
+    g.px=currentMap==0?550:currentMap==HIGHWAY_MAP?70:currentMap==DIRT_ROAD_MAP?330:50;
+    g.py=currentMap==0?370:currentMap==HIGHWAY_MAP?230:currentMap==DIRT_ROAD_MAP?850:370;
     refreshRouteGuide();assert(routeDist[(int)(g.py/20)][(int)(g.px/20)]!=65535);
     float tx,ty;routeGuideTarget(&tx,&ty);assert(isfinite(tx)&&isfinite(ty));
     if(currentMap==0){
@@ -99,13 +105,39 @@ int main(int argc,char **argv){
        for(unsigned k=0;k<HIGHWAY_WRECK_COUNT;k++)for(int rr=0;rr<2;rr++)for(int cc=0;cc<4;cc++)
            assert(mapTileBlocked(highwayWrecks[k][0]+cc,highwayWrecks[k][1]+rr));
     }
+    if(currentMap==DIRT_ROAD_MAP){
+       assert(mapCols()==32&&mapRows()==46&&routeHasContamination(currentMap));
+       assert(!mapBlockedBody(g.px,g.py,7)&&MAPS[currentMap][(int)(g.py/20)][(int)(g.px/20)]==DIRT_TILE);
+       pathDirty=true;refreshPaths(0);
+       int hazard=0;
+       for(int rr=0;rr<mapRows();rr++)for(int cc=0;cc<mapCols();cc++){
+          if(mapBlockedBody(cc*20+10,rr*20+10,7))continue;
+          assert(pathDist[rr][cc]!=65535&&routeDist[rr][cc]!=65535);dirtConnected++;
+          if(MAPS[currentMap][rr][cc]=='n'){hazard++;assert(!validSpawnTile(cc,rr));}
+       }
+       assert(hazard>=20);
+       for(int j=0;j<400;j++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));assert(MAPS[currentMap][(int)(y/20)][(int)(x/20)]!='n');assert(dist2(x,y,g.px,g.py)>=105*105);}
+       // A dry path connects the south spawn to the north gate, no puddle crossing required.
+       bool seen[MAP_ROWS][MAP_COLS]={0};int q[MAP_ROWS*MAP_COLS],head=0,tail=0;
+       int sc=(int)(g.px/20),sr=(int)(g.py/20);seen[sr][sc]=true;q[tail++]=sr*MAP_COLS+sc;
+       while(head<tail){
+          int v=q[head++],cc=v%MAP_COLS,rr=v/MAP_COLS;
+          const int dx[]={1,-1,0,0},dy[]={0,0,1,-1};
+          for(int k=0;k<4;k++){int nc=cc+dx[k],nr=rr+dy[k];
+             if(nc<0||nc>=mapCols()||nr<0||nr>=mapRows()||seen[nr][nc]||MAPS[currentMap][nr][nc]=='n'||mapBlockedBody(nc*20+10,nr*20+10,7))continue;
+             seen[nr][nc]=true;q[tail++]=nr*MAP_COLS+nc;
+          }
+       }
+       assert(seen[0][routeExitCol(currentMap)]);
+    }
  }
  assert(routeNext(3)==-1&&!routeShouldOpen(3,100));
  routeGateOpen=false;currentMap=0;
- printf("Routes: four gated links, Highway wave 5, %d connected highway tiles, 400 highway spawns; upper-floor arrow passed.\n",roadConnected);
+ printf("Routes: five gated links, both transit waves 5, north gates, %d connected highway tiles, %d connected dirt tiles; 800 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected);
  printf("Outskirts: %d connected walkable tiles, all five notes, both stairs, zombie transfers, collision, 800 spawns and camera bounds passed.\n",n);
  if(argc>1){FILE *f=fopen(argv[1],"w");assert(f);for(int y=0;y<MAP_ROWS;y++)fprintf(f,"%s\n",MAPS[0][y]);fclose(f);}
  if(argc>2){FILE *f=fopen(argv[2],"w");assert(f);for(int y=0;y<HIGHWAY_ROWS;y++)fprintf(f,"%s\n",MAPS[HIGHWAY_MAP][y]);fclose(f);}
+ if(argc>3){FILE *f=fopen(argv[3],"w");assert(f);for(int y=0;y<DIRT_ROWS;y++)fprintf(f,"%.*s\n",DIRT_COLS,MAPS[DIRT_ROAD_MAP][y]);fclose(f);}
 }
 '''
 with tempfile.TemporaryDirectory() as d:

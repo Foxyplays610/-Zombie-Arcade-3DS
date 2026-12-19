@@ -15,7 +15,7 @@ typedef struct {
 static FxBeam beam;
 static unsigned beamRevision;
 static struct {
-    bool valid,door,archive;
+    bool valid,door,archive,gate;
     int map,rays;
     float x,y,face;
 } beamKey;
@@ -56,9 +56,9 @@ static void fxPrepareBeam(void){
     if(!beam.on||fxNightAmount<=.001f)return;
     if(beamKey.valid&&beamKey.x==g.px&&beamKey.y==g.py&&beamKey.face==g.face&&
        beamKey.map==currentMap&&beamKey.rays==beam.n&&beamKey.door==safeBarricaded&&
-       beamKey.archive==secretRoomOpen)return;
+       beamKey.archive==secretRoomOpen&&beamKey.gate==routeGateOpen)return;
     beamKey.valid=true;beamKey.x=g.px;beamKey.y=g.py;beamKey.face=g.face;
-    beamKey.map=currentMap;beamKey.rays=beam.n;beamKey.door=safeBarricaded;beamKey.archive=secretRoomOpen;
+    beamKey.map=currentMap;beamKey.rays=beam.n;beamKey.door=safeBarricaded;beamKey.archive=secretRoomOpen;beamKey.gate=routeGateOpen;
     beamRevision++;
     beam.dx=cosf(g.face);beam.dy=sinf(g.face);
     for(int i=0;i<beam.n;i++){

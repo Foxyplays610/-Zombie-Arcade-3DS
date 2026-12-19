@@ -12,7 +12,7 @@ This file is the handoff document for any AI assistant or developer continuing t
 - Repository: https://github.com/Foxyplays610/-Zombie-Arcade-3DS
 - Main branch: main
 
-An original top-down zombie survival shooter. The game currently has four selectable main chapters and one Highway transit map, pixel-art assets, player movement, directional shooting, melee weapons, zombies, pickups/powerups, waves, score saving, and HOME Menu icon/banner packaging.
+An original top-down zombie survival shooter. The game currently has four selectable main chapters and two transit maps (Highway and Dirt Road), pixel-art assets, player movement, directional shooting, melee weapons, zombies, pickups/powerups, waves, score saving, and HOME Menu icon/banner packaging.
 
 ## Current build downloads
 

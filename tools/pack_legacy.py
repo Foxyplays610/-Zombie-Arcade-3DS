@@ -9,6 +9,7 @@ import pack_yard as yard
 import pack_ground_zero as gz
 import pack_cathedral as cat
 import pack_hospital as hospital
+import pack_dirt_road as dirt
 
 W,H=128,64
 def canvas(color=(25,25,35)):
@@ -116,6 +117,25 @@ def preview(e,maps,art,special):
         circle(a,64,32,2,(80,140,255))
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
+        return a
+    if era==76:
+        # Use the archived live dirt-road grid and the real terrain art.
+        a=canvas((26,45,39));grid=maps["76"];ox,oy=7,16
+        tiles=[t.bytes() for t in dirt.tiles()]
+        for rr in range(12):
+            for cc in range(22):
+                r,c=oy+rr,ox+cc;t=grid[r][c];x,y=cc*6,rr*5
+                if t=='n':blit(a,tiles[3],x,y,6,5,1)
+                elif t=='m':
+                    center=16 if r<9 else 16+(r-9)//3 if r<19 else 19-(r-19)//3 if r<31 else 16
+                    delta=abs(c-center)
+                    blit(a,tiles[1 if delta==2 else 2 if delta>=4 else 0],x,y,6,5,1)
+                else:blit(a,art[{"T":63,"F":62,"#":62,"C":22}.get(t,0)],x,y,6,5,1)
+        blit(a,art[35],55,42,9,9,1,"PLAYER")
+        blit(a,art[44],79,17,8,9,1,"RUNNER")
+        rect(a,4,3,52,10,(20,29,34));tiny(a,8,5,"NORTH EXIT",(255,224,58))
+        rect(a,65,5,2,11,(255,224,58));rect(a,62,8,8,2,(255,224,58))
+        p(a,66,4,(255,224,58))
         return a
     if era==75:
         # A reconstruction of the real Highway grid, with road markings and

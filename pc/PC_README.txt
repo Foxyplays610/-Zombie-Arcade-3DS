@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v70.0. Standalone local single-player game.
+Based on the original 3DS v71.0. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
@@ -8,9 +8,11 @@ No emulator, Nintendo hardware or ROM is needed.
 
 Startup: Enter / Escape / click the terminal to skip the introduction.
 
-Campaign: follow the yellow arrow to the open eastern exit at wave 10.
-The Highway connects Outskirts to Abandoned Yard and opens at wave 5.
-The next two chapters connect directly; Level Select remains unchanged.
+Campaign: main chapter exits open at the start of wave 10.
+The Highway links Outskirts to Abandoned Yard; its east exit opens at wave 5.
+Yard exits north to the Dirt Road, whose north exit opens at wave 5.
+Avoid green contamination puddles and continue to Ground Zero.
+Ground Zero links directly to Hollow Cathedral; Level Select is unchanged.
 
 Controls:
 WASD - movement

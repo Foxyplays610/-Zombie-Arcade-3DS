@@ -496,6 +496,13 @@
       "desc": "Connected chapters with wave-gated east exits and a runner-zombie loading screen. Added the Highway transit map, wave-five exit, route arrow and run carryover.",
       "commit": "OPENROAD",
       "sourceIndex": 75
+    },
+    {
+      "version": 71,
+      "title": "THE DIRT ROAD",
+      "desc": "Added the Dirt Road between Abandoned Yard and Ground Zero. Northbound gates and radioactive puddles, with a wave-five transit exit.",
+      "commit": "DIRTROAD",
+      "sourceIndex": 76
     }
   ],
   "maps": {
@@ -1036,6 +1043,54 @@
       "#...T.........T.........T.........T.........T.ssCsssssssssCss...T......#",
       "#........T.........T.........T.........T......sssssssssssssss........T.#",
       "########################################################################"
+    ],
+    "76": [
+      "###############>>>##############",
+      "#..........mmmmmmmmmmm.........#",
+      "#....T.....mmmmmmmmmmm...T.....#",
+      "#........T.mmmmmmmmmmm.T.......#",
+      "#..........mmmmmmmmmmm.........#",
+      "#.........Cmmmmmmmmmmm.........#",
+      "#..........mmmmmmmnnnm.........#",
+      "#...T......mmmmmmmnnnm....T....#",
+      "#......F...mmmmmmmmmmm.........#",
+      "#......F...mmmmmmmmmmm.........#",
+      "#......F.T.mmmmmmmmmmm.T.......#",
+      "#......F...mmmmmmmmmmm.........#",
+      "#..T...F....mmmnnmmmmmm....T...#",
+      "#...........mmmnnmmmmmm........#",
+      "#...........mmmnnmmmmmm........#",
+      "#............mmmmmmmmmmm.......#",
+      "#......mmmmm.mmmmmmmmmmm.......#",
+      "#....T.mmmmm.mmmmmmmmmmm.T.....#",
+      "#......mCmmm..mmmmmmmnnnm......#",
+      "#......mmmmm..mmmmmmmnnnm......#",
+      "#......mmmmm..mmmmmmmmmmm......#",
+      "#.............mmmmmmmmmmm......#",
+      "#...T........mmmmmmmmmmm..T....#",
+      "#............mmmmmmmmmmm.F.....#",
+      "#..........T.mmmmmmmmmmm.F.....#",
+      "#...........mmnnnmmmmmm..F.....#",
+      "#...........mmnnnmmmmmm..F.....#",
+      "#..T........mmmmmmmmmmm..F.T...#",
+      "#..........mmmmmmmmmmm...F.....#",
+      "#..........mmmmmmmmmmm.........#",
+      "#..........mmmmmmmmmmm.........#",
+      "#........T.mmmmmmmmnnn.T.......#",
+      "#....TFFFF.mmmmmmmmnnn...T.....#",
+      "#..........mmmmmmmmmmm.........#",
+      "#..........mmmmmmmmmmmmmmmm....#",
+      "#..........mmmmmmmmmmmmmmCm....#",
+      "#..........mmnnnmmmmmmmmmmm....#",
+      "#...T......mmnnnmmmmmmmmmmm....#",
+      "#........T.mmmmmmmmmmm.T.......#",
+      "#..........mmmmmmmmmmmFFFF.....#",
+      "#..........mmmmmmmmmmm.........#",
+      "#..........mmmmmmmmmmm.........#",
+      "#..T.......mmmmmmmmmmmC....T...#",
+      "#..........mmmmmmmmmmm.........#",
+      "#..........mmmmmmmmmmm.........#",
+      "################################"
     ]
   }
 }

@@ -30,7 +30,7 @@ static void refreshRouteGuide(void){
 static int routeGuideTarget(float *tx,float *ty){
     refreshRouteGuide();
     int c=(int)(g.px/20),r=(int)(g.py/20),ec=routeExitCol(currentMap),er=routeExitRow(currentMap);
-    *tx=ec*20+19;*ty=er*20+10;
+    *tx=ec*20+(routeExitNorth(currentMap)?10:19);*ty=er*20+(routeExitNorth(currentMap)?1:10);
     if(c<0||c>=mapCols()||r<0||r>=mapRows())return 0;
     if(currentMap==0&&playerUpper()&&c==HOSP_STAIR_C&&r==HOSP_STAIR_R+HOSP_OFFSET){*tx=g.px;*ty=g.py+20;return 1;}
     if(safeBarricaded&&safeInterior(c,r)&&routeDist[r][c]==65535){*tx=safeCol()*20+10;*ty=safeRow()*20+10;return 2;}
