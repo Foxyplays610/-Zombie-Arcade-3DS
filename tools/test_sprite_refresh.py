@@ -1,7 +1,7 @@
 """Validate baked art dimensions, animation identities, alpha and mirrors."""
 import argparse, pathlib, struct, tempfile,zlib
 import pack_art32,pack_sprite_extra,pack_cathedral,pack_fusion,pack_ground_zero,pack_weapons
-from sprite_refresh import base_actor,dungeon_cells,pickup_icon,material_finish
+from sprite_refresh import base_actor,dungeon_cells,pickup_icon,material_finish,player_designed_walker
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def decode(path):
     b=path.read_bytes();i=8;data=b'';wh=None
@@ -21,6 +21,15 @@ def check_sprite(raw,n):
 def main():
     a=argparse.ArgumentParser();a.add_argument('--weapons',type=pathlib.Path,default=ROOT/'assets/weapons.png');args=a.parse_args()
     base=[base_actor(i) for i in range(29,59)]
+    for i in range(29,59):
+        current=base_actor(i);prior=base_actor(i,historical=True)
+        assert (current!=prior)==(41<=i<=43)
+    for frame in range(3):
+        walker=player_designed_walker(frame)
+        assert walker==base_actor(41+frame)
+        for x in (13,17):
+            assert walker[(8*32+x)*4:(8*32+x)*4+4]==bytes((237,99,78,255))
+        assert any(walker[j:j+4]==bytes((39,111,127,255)) for j in range(0,len(walker),4))
     actors=dungeon_cells();icons=[pickup_icon(i) for i in range(12)]
     for group,n in [(base,32),(actors,64),(icons,32)]:
         assert len(set(group))==len(group)
@@ -29,6 +38,10 @@ def main():
         td=pathlib.Path(td);p=td/'atlas.png'
         pack_art32.make_png(ROOT/'source/art32.h',p);w,h,raw=decode(p);assert (w,h)==(512,512)
         for i,expected in enumerate(base,29):assert cell(raw,w,i%8*32,i//8*32,32)==expected
+        for frame in range(3):
+            for grade in range(4):
+                i=41+frame;x=i%8*32+(grade%2)*256;y=i//8*32+(grade//2)*256
+                assert cell(raw,w,x,y,32)[3::4]==base_actor(i)[3::4]
         pack_sprite_extra.build_png(p);w,h,raw=decode(p);assert (w,h)==(256,256)
         for i,sprite in enumerate(actors):assert cell(raw,w,i%4*64,i//4*64 if i<8 else 192,64)==sprite
         for i,sprite in enumerate(icons):assert cell(raw,w,i%8*32,128+i//8*32,32)==sprite

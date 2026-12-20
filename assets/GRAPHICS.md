@@ -23,3 +23,6 @@ The beam uses exact ray/grid intersections, interpolated ray brightness, broader
 ## Balanced performance revision
 
 The former Enhanced profile becomes Balanced, preserving existing preferences. Both profiles reuse one 128×64 light mask, with four-pixel overscan for stereo; ray geometry and masks are reused when their inputs are unchanged. The mask evaluates at most 8,192 texels per rebuild (previous Enhanced: 32,768 per eye), skipping blocks outside the beam. Render-only exact tile traversal reduces repeated segment tests and uses the same tile-blocking rules as gameplay. A shared 32×32 soft gradient texture replaces twelve-triangle glow/fog rings and multiple ellipse shadows. Bloom and dust density are bounded. An FPS readout on the bottom HUD helps compare Standard, Balanced, and optional stereo. Game update timing, controls, and saved scores are unchanged. Actual frame rates must be measured on a console.
+
+## Creator-drawn Walker (v75.2)
+The hand-drawn 32×32 source by Foxyplays610 is preserved at user_sprites/walker_original.png. The in-game adaptation keeps its visual identity, and aligns its eye pixels and size with the existing render path. It adds no textures, draw calls or per-frame work.

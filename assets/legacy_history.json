@@ -580,6 +580,13 @@
       "desc": "Both Josh endings now include a relic charge, muffled magical boom during blackout, and a glowing red arcane aftermath. No changes to rescue, loot or progression.",
       "commit": "CURSE751",
       "sourceIndex": 87
+    },
+    {
+      "version": 75.2,
+      "title": "THE WALKER REDESIGN",
+      "desc": "The first hand-drawn Walker by Foxyplays610 has been adapted to three 32-pixel walking frames in the existing style, with all four lighting grades. Other enemies and gameplay are unchanged.",
+      "commit": "WALKER752",
+      "sourceIndex": 88
     }
   ],
   "maps": {

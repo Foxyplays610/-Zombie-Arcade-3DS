@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 83
+#define LEGACY_COUNT 84
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -88,9 +88,10 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"COMBAT EFFECTS","Optional pixel hit and defeat effects, with a persistent Combat Effects toggle on the title and pause menus. Capped presentation-only effects; gameplay unchanged.","FX746"},
     {"THE PROPHET'S LAST WORDS","Josh now drops a collectible cult relic at half health. A new altar ritual and branching ending reveal Drake's northern city. Story inventory and survival waves remain intact.","LASTWORDS75"},
     {"THE CURSE RELEASED","Both Josh endings now include a relic charge, muffled magical boom during blackout, and a glowing red arcane aftermath. No changes to rescue, loot or progression.","CURSE751"},
+    {"THE WALKER REDESIGN","The first hand-drawn Walker by Foxyplays610 has been adapted to three 32-pixel walking frames in the existing style, with all four lighting grades. Other enemies and gameplay are unchanged.","WALKER752"},
 };
 /* Archive slots remain stable while patch releases get their own labels. */
-static double legacyDisplayVersion(int index){return index==75?74.1:index==76?74.2:index==77?74.3:index==78?74.4:index==79?74.5:index==80?74.6:index==82?75.1:index>80?index-6:index;}
+static double legacyDisplayVersion(int index){return index==75?74.1:index==76?74.2:index==77?74.3:index==78?74.4:index==79?74.5:index==80?74.6:index==82?75.1:index==83?75.2:index>80?index-6:index;}
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;
 }

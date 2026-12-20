@@ -118,6 +118,19 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==88:
+        from sprite_refresh import base_actor
+        # Original concept's cream, green and teal palette is preserved in
+        # the three animation cells. Show the actual current art in Legacy.
+        a=canvas((27,37,42))
+        for i in range(3):
+            x=15+i*36
+            rect(a,x,15,32,32,(43,56,57))
+            blit(a,base_actor(41+i),x,15,32,32,0,"NORMAL")
+        rect(a,2,2,124,9,(19,24,30))
+        tiny(a,5,4,"WALKER REDESIGN",(244,194,109))
+        tiny(a,18,55,"FOXYPLAYS610 ART",(172,201,181))
+        return a
     if era==87:
         from sprite_refresh import base_actor
         _,atlas=special[67]
@@ -222,7 +235,7 @@ def preview(e,maps,art,special,root):
             for cc in range(22):
                 blit(a,atlas[3 if rr==0 or cc in (0,21) else 1 if 8<=cc<=13 else 0],cc*6,rr*5,6,5,0)
         for i,x,y,w in [(29,52,40,21),(41,14,14,19),(44,34,27,17),(47,86,22,24),(50,107,35,18)]:
-            blit(a,base_actor(i),x,y,w,w,0,"PLAYER" if i==29 else "NORMAL")
+            blit(a,base_actor(i,historical=True),x,y,w,w,0,"PLAYER" if i==29 else "NORMAL")
         blit(a,robe(0,32,False,False,"josh"),57,13,24,24,0)
         rect(a,2,2,93,9,(19,23,27));tiny(a,5,4,"SPRITE REFRESH",(244,194,109))
         return a

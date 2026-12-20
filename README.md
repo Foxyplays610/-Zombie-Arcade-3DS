@@ -101,3 +101,6 @@ New persistent **Combat Effects** toggle on the main and pause menus (off by def
 
 ### v75.1 — The Curse Released
 Both Josh endings feature a relic activation, a muffled magical boom during the blackout and red arcane energy with crystal fragments when the scene returns. Rescue and loot progression are unchanged.
+
+### v75.2 — The Walker Redesign
+The first enemy sprite drawn by Foxyplays610 has been adapted into the game's 32-pixel, three-frame Walker animation. Its pale shirt, green skin, teal trousers and reaching pose carry through all lighting grades. All other zombies and gameplay are unchanged.

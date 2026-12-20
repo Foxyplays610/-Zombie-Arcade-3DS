@@ -214,3 +214,6 @@ Midpoint, phase transition and ending scenes are gated once per run. Story inven
 
 ### v75.1 — The Curse Released
 Both ending branches share a deterministic charge and afterglow renderer. The new original magic SFX is pre-generated at build time, cached in immutable PCM, and triggered once at 23.1 seconds during the blackout. Existing rescue, item and skip behavior is preserved.
+
+### v75.2 — The Walker Redesign
+Original creator artwork: assets/user_sprites/walker_original.png. The overhead adaptation is player_designed_walker in tools/sprite_refresh.py. Only cells 41–43 are replaced; both PC and 3DS use the same atlas packer. Historical v74.1 preview retains its original sprites.

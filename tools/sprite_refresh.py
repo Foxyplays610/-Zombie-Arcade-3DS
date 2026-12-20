@@ -130,7 +130,58 @@ def crawler():
     for x,y in ((4,23),(15,22),(24,21)):t.rect(x,y,4,3,INK);t.rect(x,y,3,1,shade(c,16))
     return t.bytes()
 
-def base_actor(i):
+# Foxyplays610's first hand-drawn Walker (assets/user_sprites/walker_original.png).
+# Reinterpreted at the existing 32px scale and overhead three-quarter angle.
+# Keep the cream top, green skin, rose hair accent, blue-green pants, black
+# shoes and signature reaching pose. Eye pixels match the runtime night anchors.
+def player_designed_walker(frame=0):
+    t=Canvas()
+    step=(0,1,-1)[frame]
+    green=(115,173,65);cream=(188,174,149);denim=(39,111,127)
+    pink=(205,144,177);eye=(237,99,78)
+    # Slender alternating legs; preserve the blue trousers from the drawing.
+    for x,dy,dx in ((11,-step,-step),(17,step,step)):
+        ankle=28+dy
+        t.poly([(x,21),(x+5,21),(x+4+dx,ankle+1),(x-1+dx,ankle+1)],INK)
+        t.poly([(x+.8,22),(x+4,22),(x+3.3+dx,ankle),(x+dx,ankle)],denim)
+        t.line(x+1,23,x+1+dx,ankle-.3,shade(denim,30),1)
+        t.poly([(x-1+dx,ankle),(x+4+dx,ankle),(x+5+dx,ankle+2),(x+5+dx,ankle+3),(x-1+dx,ankle+3)],INK)
+        t.rect(x+dx,ankle+1,4,1,(57,65,70))
+    # Loose, faded cream shirt, small shoulders and a tucked hem.
+    t.poly([(11,12),(14,11),(19,11),(22,13),(23,17),(21,20),(20,23),(12,23),(10,20),(9,17)],INK)
+    t.poly([(12,13),(15,12),(19,12),(21,14),(22,17),(20,20),(19,22),(13,22),(11,20),(10,17)],cream)
+    t.poly([(12,14),(15,13),(15,17),(13,21),(12,20),(11,17)],shade(cream,29))
+    t.poly([(19,13),(21,14),(22,17),(20,20),(19,22),(17,22),(18,18)],shade(cream,-43))
+    t.line(13,21,19,21,shade(cream,-26),.8)
+    t.line(16,17,14,19,shade(cream,-23),.9)
+    t.rect(12,22,8,1,shade(denim,-22))
+    # Reach toward the camera: green hands in front of the shoulders,
+    # staggered rather than simply dangling at each side.
+    for side,dy in ((-1,step*.7),(1,-step*.7)):
+        sx=11 if side<0 else 21
+        ex=8 if side<0 else 24
+        sy=14;ey=18+dy
+        t.line(sx,sy,ex,ey,INK,5.5)
+        t.line(sx,sy+.5,ex,ey,shade(cream,-17 if side>0 else 11),3.6)
+        t.line(ex,ey-1,ex-side*1.5,ey+4,INK,5.5)
+        t.line(ex,ey-.5,ex-side*1.5,ey+3.5,green,3.7)
+        t.line(ex-.7,ey+.2,ex-side*1.5-.7,ey+2.8,shade(green,30),1)
+        t.rect(ex-side*1.5-1.6,ey+2.8,3,1.5,shade(green,-24))
+    # Lopsided head, pink crown, green skin and red eyes from the drawing.
+    t.poly([(12,2),(18,2),(21,4),(22,7),(21,11),(19,14),(13,14),(10,11),(10,5)],INK)
+    t.poly([(12,3),(18,3),(20,4),(21,7),(20,11),(18,13),(13,13),(11,10),(11,5)],green)
+    t.poly([(12,4),(15,4),(15,7),(13,10),(12,10),(11,8)],shade(green,31))
+    t.poly([(19,5),(20,6),(21,8),(20,11),(18,13),(16,12),(18,9)],shade(green,-35))
+    t.poly([(12,3),(14,2),(18,3),(18,5),(16,6),(14,5),(12,5)],pink)
+    t.rect(13,3,3,1,shade(pink,35));t.rect(16,4,2,1,shade(pink,-30))
+    for x in (13,17):
+        t.rect(x-1,7,3,3,shade(green,-67));t.rect(x,8,2,1,eye)
+    t.rect(15,9,1,2,shade(green,24))
+    t.rect(14,11,4,1,INK);t.rect(15,11,1,1,shade(cream,18))
+    return t.bytes()
+
+def base_actor(i,historical=False):
+    if 41<=i<=43 and not historical:return player_designed_walker(i-41)
     if 29<=i<=40:return humanoid('player',(i-29)%3,(i-29)//3)
     if 41<=i<=55:return humanoid(('walker','runner','tank','spitter','boss')[(i-41)//3],(i-41)%3)
     if i==56:return crawler()
