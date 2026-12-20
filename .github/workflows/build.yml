@@ -54,6 +54,9 @@ jobs:
           command -v makerom
           command -v bannertool
 
+      - name: Test shared title and settings hitboxes
+        run: cc -std=c11 -Wall -Wextra tools/test_menu_ui.c -o /tmp/test-za-menu && /tmp/test-za-menu
+
       - name: Test startup timeline and rendering budget
         run: cc -std=c11 -Wall -Wextra tools/test_boot.c -lm -o /tmp/test-za-boot && /tmp/test-za-boot
 

@@ -594,6 +594,13 @@
       "desc": "Foxyplays610's Spitter art gains animated belly pulses, a raised head, a spore-pop sound and falling green particles on release. The original projectile timing, speed and damage are unchanged.",
       "commit": "SPITTER753",
       "sourceIndex": 89
+    },
+    {
+      "version": 76.0,
+      "title": "THE RUSTIC MENU",
+      "desc": "A weathered wooden title and brass menu plates replace the old layout. A dedicated Settings tab groups every toggle, including survival, sound, lighting, graphics, display and combat effects. The pause menu shares it.",
+      "commit": "RUSTIC76",
+      "sourceIndex": 90
     }
   ],
   "maps": {

@@ -220,3 +220,7 @@ Original creator artwork: assets/user_sprites/walker_original.png. The overhead 
 
 ### v75.3 — The Spitter Redesign
 The original creator artwork is assets/user_sprites/spitter_original.png. Normal frames replace art cells 50–52; three attack poses use the 12 previously empty 32px cells of sprite_extra, with four lighting grades each. A presentation-only 0.75-second charge, 0.20-second release and bounded particle ring reuse the original spit cooldown. Sound assets are synthesized at build time and cached.
+
+### v76.0 — The Rustic Menu
+
+Shared menu_ui.h defines navigation and touch geometry; menu_render.h draws deterministic, bounded original pixel-art menu plates, skyline and settings detail. ST_SETTINGS returns to its originating title/pause menu without resetting the active run. All former title/pause toggles are accessible from Settings; Survival Mode applies to the next run. No new game assets or texture allocations; existing preference file formats and runtime lighting semantics are preserved. New menu hitbox tests run in the 3DS CI, and the Windows smoke test renders every settings option and checks state restoration.

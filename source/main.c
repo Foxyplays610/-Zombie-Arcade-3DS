@@ -71,10 +71,7 @@
 #define FOREST_ROWS 30
 static char MAPS[TOTAL_MAPS][MAP_ROWS][MAP_COLS+1];
 static int currentMap=0, selectedLevel=0, menuSelection=0, pauseSelection=0;
-#define MAIN_MENU_COUNT 9
-#define PAUSE_MENU_COUNT 8
-#define MENU_ROW_HEIGHT 14
-#define PAUSE_ROW_HEIGHT 18
+#include "menu_ui.h"
 static bool safeBarricaded=false;
 static float barricadeHp=0;
 static int mapCols(void){return currentMap==0?MAP_COLS:currentMap==HIGHWAY_MAP?HIGHWAY_COLS:currentMap==DIRT_ROAD_MAP?DIRT_COLS:currentMap==FOREST_MAP?FOREST_COLS:BASE_MAP_COLS;}
@@ -408,7 +405,9 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT, ST_DUNGEON_MID, ST_DUNGEON_END } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT, ST_DUNGEON_MID, ST_DUNGEON_END, ST_SETTINGS } State;
+static State settingsReturn=ST_TITLE;
+static int settingsSelection=0;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
@@ -2421,49 +2420,16 @@ static void terminalBg(void){
     C2D_DrawRectSolid(0,0,.03f,320,3,hudCol(179,137,77));
     C2D_DrawRectSolid(0,237,.03f,320,3,hudCol(96,76,49));
 }
+#include "menu_render.h"
 static void drawMenus(void){
-    u32 white=hudCol(234,231,211),gold=hudCol(245,196,111),muted=hudCol(156,177,177);
-    char lightOption[32];snprintf(lightOption,sizeof(lightOption),"LIGHTING: %s",LIGHT_MODES[lightingMode]);
-    const char *fxOption=enhancedGraphics?"FX: BALANCED":"FX: STANDARD";
-    const char *combatOption=combatEffectsEnabled?"COMBAT EFFECTS: ON":"COMBAT EFFECTS: OFF";
-    #ifdef ZA_PC
-    const char *stereoOption=pcFullScreen()?"WINDOW: FULLSCREEN":"WINDOW: WINDOWED";
-#else
-    const char *stereoOption=stereoEnabled?"3D: SLIDER":"3D: OFF";
-#endif
+    u32 white=hudCol(234,231,211),gold=hudCol(245,196,111);
     hudPanel(5,7,310,225,false);
-    if(g.state==ST_TITLE){
-        drawText("ZOMBIE ARCADE",13,12,.79f,gold);
-        const char *items[MAIN_MENU_COUNT]={"START GAME","CONTEXT",survivalMode?"SURVIVAL: ON":"SURVIVAL: OFF","SELECT LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption,combatOption};
-        for(int i=0;i<MAIN_MENU_COUNT;i++){
-            if(i==menuSelection)hudPanel(11,34+i*MENU_ROW_HEIGHT,188,MENU_ROW_HEIGHT,true);
-            drawText(items[i],17,pixelFontReady?35+i*MENU_ROW_HEIGHT:34+i*MENU_ROW_HEIGHT,pixelFontReady?.54f:.40f,i==menuSelection?gold:white);
-        }
-        hudPanel(206,34,101,126,false);hudArt(ART_PLAYER0_0,219,42,72);
-        drawText("SELECTED LEVEL",212,117,.30f,muted);
-        drawText(LEVEL_NAMES[selectedLevel],210,136,.32f,gold);
-        drawText("CIRCLE PAD: MOVE | ABXY: FIRE",15,169,.42f,white);
-        drawText("UP: SEARCH  DOWN: RELOAD",15,185,.42f,white);
-        drawText("LEFT: GUN  RIGHT: LIGHT  L/R: MELEE",15,201,.38f,white);
-        drawText("D-PAD: SELECT / A: CONFIRM",15,218,.36f,gold);
-    }else if(g.state==ST_PAUSE){
-        drawText("PAUSED",13,12,.79f,gold);
-        const char *items[PAUSE_MENU_COUNT]={"RESUME","RESTART LEVEL",soundEnabled?"SOUND: ON":"SOUND: OFF",lightOption,fxOption,stereoOption,combatOption,"MAIN MENU"};
-        for(int i=0;i<PAUSE_MENU_COUNT;i++){
-            if(i==pauseSelection)hudPanel(11,39+i*PAUSE_ROW_HEIGHT,205,PAUSE_ROW_HEIGHT,true);
-            drawText(items[i],18,pixelFontReady?41+i*PAUSE_ROW_HEIGHT:40+i*PAUSE_ROW_HEIGHT,pixelFontReady?.56f:.46f,i==pauseSelection?gold:white);
-        }
-        hudArt(ART_BOSS0,224,60,76);
-        drawText("START: RESUME",16,193,.47f,white);
-        drawText("D-PAD: SELECT / A: CONFIRM",16,215,.39f,muted);
-    }else{
-        drawText("GAME OVER",14,15,.85f,hudCol(246,111,91));char buf[64];
-        snprintf(buf,sizeof buf,"SCORE %d",g.score);drawText(buf,15,62,.72f,white);
-        snprintf(buf,sizeof buf,"WAVE %d",g.wave);drawText(buf,15,92,.58f,gold);
-        if(g.newRank>=0){snprintf(buf,sizeof buf,"HIGH SCORE: #%d",g.newRank+1);drawText(buf,15,119,.52f,gold);}
-        hudArt(ART_NORMAL0,196,66,94);
-        drawText("SELECT / A: TRY AGAIN",14,199,.53f,white);
-    }
+    drawText("GAME OVER",14,15,.85f,hudCol(246,111,91));char buf[64];
+    snprintf(buf,sizeof buf,"SCORE %d",g.score);drawText(buf,15,62,.72f,white);
+    snprintf(buf,sizeof buf,"WAVE %d",g.wave);drawText(buf,15,92,.58f,gold);
+    if(g.newRank>=0){snprintf(buf,sizeof buf,"HIGH SCORE: #%d",g.newRank+1);drawText(buf,15,119,.52f,gold);}
+    hudArt(ART_NORMAL0,196,66,94);
+    drawText("SELECT / A: TRY AGAIN",14,199,.53f,white);
 }
 static u32 mapColor(char t,int row,int col){
     if(t==EXIT_TILE)return routeGateOpen?hudCol(255,225,70):hudCol(154,98,61);
@@ -2866,6 +2832,7 @@ static void drawBottom(void){
     if(g.state==ST_LOADING){drawTravelBottom();return;}
     if(g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END){dunSceneBottom();return;}
     if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
+    if(g.state==ST_TITLE||g.state==ST_PAUSE||g.state==ST_SETTINGS){drawRusticMenuBottom();return;}
     terminalBg();
     if(g.state==ST_INDEX){drawIndexMenuBottom();return;}
     if(g.state==ST_CONTEXT){drawContextBottom();return;}
@@ -2920,20 +2887,32 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     else if(g.state==ST_DIVINE)drawDivineTop();
     else if(g.state==ST_LEGACY)drawLegacyTop();
     else if(g.state==ST_WORLD_MAP)drawTravelerTop();
-    else {
-        C2D_DrawRectSolid(0,0,0.1f,TOP_W,TOP_H,C2D_Color32(12,18,28,255));
-        C2D_DrawRectSolid(0,170,0.2f,TOP_W,70,C2D_Color32(65,18,25,255));
-        drawText("ZOMBIE",pixelFontReady?(TOP_W-pixelTextWidth("ZOMBIE",2.3f))*.5f:72,46,pixelFontReady?2.3f:1.5f,C2D_Color32(90,220,245,255));
-        drawText("ARCADE",pixelFontReady?(TOP_W-pixelTextWidth("ARCADE",2.3f))*.5f:102,94,pixelFontReady?2.3f:1.5f,C2D_Color32(255,85,75,255));
+    else if(g.state==ST_SETTINGS)drawRusticSettingsTop();
+    else drawRusticTitleTop();
+}
+
+static void openSettings(State from){settingsReturn=from;settingsSelection=0;g.state=ST_SETTINGS;}
+static void closeSettings(void){g.state=settingsReturn;audioPlaySfx(SFX_MENU_CONFIRM);}
+static void applySetting(int item){
+    switch(item){
+    case SET_MODE:survivalMode=!survivalMode;break;
+    case SET_SOUND:toggleSound();break;
+    case SET_LIGHT:lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);break;
+    case SET_GRAPHICS:enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();break;
+    case SET_DISPLAY:
 #ifdef ZA_PC
-        const char *edition="PC SURVIVAL";
+        pcToggleFullscreen();
 #else
-        const char *edition="3DS SURVIVAL";
+        stereoEnabled=!stereoEnabled;saveGraphicsPrefs();
 #endif
-        drawText(edition,pixelFontReady?(TOP_W-pixelTextWidth(edition,.70f))*.5f:120,145,pixelFontReady?.70f:0.55f,C2D_Color32(230,230,230,255));
-        for(int i=0;i<5;i++)C2D_DrawCircleSolid(45+i*75,205,0.3f,5,C2D_Color32(80+i*22,160,75,255));
+        break;
+    case SET_COMBAT:toggleCombatEffects();break;
+    default:return;
     }
-    fxWorld=false;fxRaisedTile=false;fxEye=0;
+    audioPlaySfx(SFX_MENU_CONFIRM);
+}
+static void stepSelectedLevel(void){
+    selectedLevel=selectedLevel==3?DUNGEON_MAP:selectedLevel==DUNGEON_MAP?0:selectedLevel+1;
 }
 
 int main(void) {
@@ -3228,11 +3207,36 @@ int main(void) {
             if(!pass)for(int p=LORE_LOG_COUNT-1;p>=0;p--)contextUnlock(&loreArchive,loreLog(loreTimelineIndex(p))->archiveId);
         }
         loreArchive=savedArchive;contextNoteSelection=0;
-        State testStates[]={ST_TITLE,ST_PAUSE,ST_CONTEXT,ST_NOTES,ST_INDEX,ST_DIVINE,ST_LEGACY,ST_LOG,ST_DEATH,ST_OVER};
+        State testStates[]={ST_TITLE,ST_PAUSE,ST_SETTINGS,ST_CONTEXT,ST_NOTES,ST_INDEX,ST_DIVINE,ST_LEGACY,ST_LOG,ST_DEATH,ST_OVER};
         for(unsigned i=0;i<sizeof testStates/sizeof testStates[0];i++){
             g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
+        // Settings must keep a paused run intact and restore the origin.
+        int priorScore=g.score,priorWave=g.wave;
+        for(int origin=0;origin<2;origin++){
+            State from=origin?ST_PAUSE:ST_TITLE;g.state=from;openSettings(from);
+            if(g.state!=ST_SETTINGS||settingsReturn!=from||settingsSelection!=0)return 100;
+            for(int i=0;i<SETTINGS_COUNT;i++){
+                settingsSelection=i;
+                C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+            }
+            closeSettings();
+            if(g.state!=from||g.score!=priorScore||g.wave!=priorWave)return 101;
+        }
+        bool prevMode=survivalMode,prevSound=soundEnabled,prevGraphics=enhancedGraphics,prevEffects=combatEffectsEnabled;
+        LightingMode prevLight=lightingMode;
+        applySetting(SET_MODE);if(survivalMode==prevMode)return 102;applySetting(SET_MODE);
+        applySetting(SET_SOUND);if(soundEnabled==prevSound)return 103;applySetting(SET_SOUND);
+        applySetting(SET_GRAPHICS);if(enhancedGraphics==prevGraphics)return 104;applySetting(SET_GRAPHICS);
+        applySetting(SET_COMBAT);if(combatEffectsEnabled==prevEffects)return 105;applySetting(SET_COMBAT);
+        for(int i=0;i<LIGHT_COUNT;i++)applySetting(SET_LIGHT);
+        if(lightingMode!=prevLight||survivalMode!=prevMode||soundEnabled!=prevSound||enhancedGraphics!=prevGraphics||combatEffectsEnabled!=prevEffects)return 106;
+        int priorLevel=selectedLevel;selectedLevel=0;
+        for(int i=0;i<5;i++)stepSelectedLevel();
+        if(selectedLevel!=0)return 107;
+        selectedLevel=priorLevel;
+        puts("Rustic menu: all six rows, settings return to title/pause, preference toggles, lighting and level cycling passed.");
         // Stress a dense cathedral scene, both eye positions, and real defeat
         // record updates. This is a draw-count regression, not a hardware FPS claim.
         resetRunAt(3);g.px=550;g.py=370;updateCamera();lightingMode=LIGHT_NIGHT;enhancedGraphics=true;g.wave=12;
@@ -3255,9 +3259,9 @@ int main(void) {
         unsigned fxCount=pcFrameDrawCount();C3D_FrameEnd(0);
         if(fxCount<bothCount||fxCount>bothCount+COMBAT_BURST_CAP*6*2)return 79;
         combatClear(&combatEffects);
-        g.state=ST_PAUSE;pauseSelection=6;
+        g.state=ST_PAUSE;pauseSelection=PAUSE_SETTINGS;
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
-        g.state=ST_TITLE;menuSelection=8;
+        g.state=ST_TITLE;menuSelection=MENU_SETTINGS;
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         g.state=ST_PLAY;menuSelection=pauseSelection=0;
         unsigned short previousCult=cultRecord[0];cultRecord[0]=0;
@@ -3271,7 +3275,7 @@ int main(void) {
         cultRecord[0]=previousCult;cultDirty=false;
         fprintf(stderr,"Combat effects: bounded stereo draw budget, both menus and one defeat pulse passed.\n");
         fprintf(stderr,"Cathedral stereo stress: %u left-eye draw submissions, %u total, shared beam; duplicate kill guard passed.\n",leftCount,bothCount);
-        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 8 maps, all 7 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 10 menus, atlases and lighting; render errors=%d\n",errors);
+        int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 8 maps, all 7 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 11 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
 #endif
@@ -3358,26 +3362,26 @@ int main(void) {
             else if(g.state==ST_DUNGEON_END&&(skip||g.dungeon.time>=DUNGEON_END_SECONDS))dungeonFinishEnd();
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
-            if(down&KEY_DUP){menuSelection=(menuSelection+MAIN_MENU_COUNT-1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_DDOWN){menuSelection=(menuSelection+1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
-            bool tapped=(down&KEY_TOUCH)&&touch.px>=11&&touch.px<199&&touch.py>=34&&touch.py<34+MAIN_MENU_COUNT*MENU_ROW_HEIGHT;
-            if(tapped)menuSelection=(touch.py-34)/MENU_ROW_HEIGHT;
-            if((down&KEY_A)||tapped){
-                if(menuSelection==0){resetGame();audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==1){g.state=ST_CONTEXT;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==2){survivalMode=!survivalMode;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==3){selectedLevel=selectedLevel==3?DUNGEON_MAP:selectedLevel==DUNGEON_MAP?0:selectedLevel+1;audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==4){toggleSound();}
-                else if(menuSelection==5){lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==6){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();audioPlaySfx(SFX_MENU_CONFIRM);}
-                else if(menuSelection==7){
-#ifdef ZA_PC
-                    pcToggleFullscreen();
-#else
-                    stereoEnabled=!stereoEnabled;saveGraphicsPrefs();
-#endif
-                    audioPlaySfx(SFX_MENU_CONFIRM);
-                }else if(menuSelection==8){toggleCombatEffects();audioPlaySfx(SFX_MENU_CONFIRM);}
+            if(down&KEY_DUP){menuSelection=menuWrap(menuSelection,-1,MAIN_MENU_COUNT);audioPlaySfx(SFX_MENU);}
+            if(down&KEY_DDOWN){menuSelection=menuWrap(menuSelection,1,MAIN_MENU_COUNT);audioPlaySfx(SFX_MENU);}
+            int tapped=(down&KEY_TOUCH)?mainMenuRowAt(touch.px,touch.py):-1;
+            if(tapped>=0)menuSelection=tapped;
+            if((down&KEY_A)||tapped>=0){
+                if(menuSelection==MENU_START)resetGame();
+                else if(menuSelection==MENU_LEVEL)stepSelectedLevel();
+                else if(menuSelection==MENU_CONTEXT)g.state=ST_CONTEXT;
+                else if(menuSelection==MENU_SETTINGS)openSettings(ST_TITLE);
+                audioPlaySfx(SFX_MENU_CONFIRM);
+            }
+        } else if(g.state==ST_SETTINGS){
+            if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&settingsBackAt(touch.px,touch.py))){
+                closeSettings();
+            }else{
+                if(down&KEY_DUP){settingsSelection=menuWrap(settingsSelection,-1,SETTINGS_COUNT);audioPlaySfx(SFX_MENU);}
+                if(down&KEY_DDOWN){settingsSelection=menuWrap(settingsSelection,1,SETTINGS_COUNT);audioPlaySfx(SFX_MENU);}
+                int tapped=(down&KEY_TOUCH)?settingsRowAt(touch.px,touch.py):-1;
+                if(tapped>=0)settingsSelection=tapped;
+                if((down&(KEY_A|KEY_DRIGHT))||tapped>=0)applySetting(settingsSelection);
             }
         } else if(g.state==ST_CONTEXT){
             if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197&&touch.py<234)){
@@ -3455,31 +3459,19 @@ int main(void) {
                 if((down&KEY_TOUCH)&&indexTouch(touch.px,touch.py))audioPlaySfx(SFX_MENU);
             }
         } else if(g.state==ST_PAUSE) {
-            if(down&KEY_START)g.state=ST_PLAY;
-            if(down&KEY_DUP){pauseSelection=(pauseSelection+PAUSE_MENU_COUNT-1)%PAUSE_MENU_COUNT;audioPlaySfx(SFX_MENU);}
-            if(down&KEY_DDOWN){pauseSelection=(pauseSelection+1)%PAUSE_MENU_COUNT;audioPlaySfx(SFX_MENU);}
-#ifdef ZA_PC
-            bool pauseTapped=(down&KEY_TOUCH)&&touch.px>=11&&touch.px<216&&touch.py>=39&&touch.py<39+PAUSE_MENU_COUNT*PAUSE_ROW_HEIGHT;
-            if(pauseTapped)pauseSelection=(touch.py-39)/PAUSE_ROW_HEIGHT;
-            if((down&KEY_A)||pauseTapped){
-#else
-            if(down&KEY_A){
-#endif
-                if(pauseSelection==0)g.state=ST_PLAY;
-                else if(pauseSelection==1)startRunAt(currentMap);
-                else if(pauseSelection==2){toggleSound();}
-                else if(pauseSelection==3)lightingMode=(LightingMode)((lightingMode+1)%LIGHT_COUNT);
-                else if(pauseSelection==4){enhancedGraphics=!enhancedGraphics;saveGraphicsPrefs();}
-                else if(pauseSelection==5){
-#ifdef ZA_PC
-                    pcToggleFullscreen();
-#else
-                    stereoEnabled=!stereoEnabled;saveGraphicsPrefs();
-#endif
+            if(down&(KEY_START|KEY_B))g.state=ST_PLAY;
+            else{
+                if(down&KEY_DUP){pauseSelection=menuWrap(pauseSelection,-1,PAUSE_MENU_COUNT);audioPlaySfx(SFX_MENU);}
+                if(down&KEY_DDOWN){pauseSelection=menuWrap(pauseSelection,1,PAUSE_MENU_COUNT);audioPlaySfx(SFX_MENU);}
+                int tapped=(down&KEY_TOUCH)?mainMenuRowAt(touch.px,touch.py):-1;
+                if(tapped>=0)pauseSelection=tapped;
+                if((down&KEY_A)||tapped>=0){
+                    if(pauseSelection==PAUSE_RESUME)g.state=ST_PLAY;
+                    else if(pauseSelection==PAUSE_RESTART)startRunAt(currentMap);
+                    else if(pauseSelection==PAUSE_SETTINGS)openSettings(ST_PAUSE);
+                    else g.state=ST_TITLE;
+                    audioPlaySfx(SFX_MENU_CONFIRM);
                 }
-                else if(pauseSelection==6)toggleCombatEffects();
-                else g.state=ST_TITLE;
-                audioPlaySfx(SFX_MENU_CONFIRM);
             }
         } else if(g.state==ST_DEATH){
             g.deathTime+=1.0f/60.0f;
@@ -3494,7 +3486,7 @@ int main(void) {
         if(before==ST_PLAY&&g.state!=ST_PLAY)flushDefeatRecords();
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||(g.state==ST_SETTINGS&&settingsReturn==ST_PAUSE)||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         // The physical slider controls depth; 2DS and slider-zero use only

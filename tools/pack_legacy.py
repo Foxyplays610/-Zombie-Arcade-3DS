@@ -118,6 +118,25 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==90:
+        # Historical reconstruction of the weathered menu and its settings plate.
+        a=canvas((57,42,32))
+        for y in range(0,H,12):
+            rect(a,0,y,W,1,(105,77,52))
+            for j in range(7):
+                rect(a,(y*17+j*21)%W,y+4+(j*7)%6,11+(j%3)*3,1,(77,54,39))
+        rect(a,2,2,60,60,(99,69,42));rect(a,4,4,56,56,(50,35,27))
+        tiny(a,20,6,"ZOMBIE",(241,218,176));tiny(a,20,13,"ARCADE",(215,140,77))
+        for i,name in enumerate(["START","LEVEL","CONTEXT","SETTINGS"]):
+            yy=23+i*9
+            rect(a,7,yy,50,7,(113,82,49) if i==3 else (75,52,35))
+            tiny(a,10,yy+1,name,(241,218,176))
+        rect(a,65,2,61,60,(107,83,60));rect(a,67,4,57,56,(42,37,32))
+        tiny(a,75,6,"SETTINGS",(241,218,176))
+        for i,name in enumerate(["MODE","SOUND","CYCLE","FX","3D","COMBAT"]):
+            yy=15+i*7
+            tiny(a,70,yy,name,(241,218,176));rect(a,111,yy+2,8,2,(227,169,97))
+        return a
     if era==89:
         from sprite_refresh import base_actor,spitter_attack_cells
         a=canvas((27,37,42))
