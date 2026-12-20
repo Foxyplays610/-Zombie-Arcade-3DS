@@ -217,3 +217,6 @@ Both ending branches share a deterministic charge and afterglow renderer. The ne
 
 ### v75.2 — The Walker Redesign
 Original creator artwork: assets/user_sprites/walker_original.png. The overhead adaptation is player_designed_walker in tools/sprite_refresh.py. Only cells 41–43 are replaced; both PC and 3DS use the same atlas packer. Historical v74.1 preview retains its original sprites.
+
+### v75.3 — The Spitter Redesign
+The original creator artwork is assets/user_sprites/spitter_original.png. Normal frames replace art cells 50–52; three attack poses use the 12 previously empty 32px cells of sprite_extra, with four lighting grades each. A presentation-only 0.75-second charge, 0.20-second release and bounded particle ring reuse the original spit cooldown. Sound assets are synthesized at build time and cached.

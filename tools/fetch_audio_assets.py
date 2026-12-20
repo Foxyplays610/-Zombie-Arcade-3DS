@@ -86,6 +86,21 @@ def synth_magic():
         out.append(round(24000*edge*(body+resonance+shimmer)))
     return out
 
+def synth_spore():
+    """Short cartoony airy spore pop, generated offline."""
+    n=int(RATE*.30)
+    out=[];seed=8251;filtered=0.0
+    for i in range(n):
+        t=i/RATE
+        seed=(1664525*seed+1013904223)&0xffffffff
+        noise=(seed/4294967295)*2-1
+        filtered=.78*filtered+.22*noise
+        pop=.45*math.sin(2*math.pi*(155*t+36*(1-math.exp(-26*t))/26))*math.exp(-20*t)
+        air=.85*filtered*math.exp(-12*t)
+        edge=min(1.,t/.006,(n-1-i)/(RATE*.023))
+        out.append(round(23000*(pop+air)*edge))
+    return out
+
 def emit(name, data):
     lines = [f"static const int16_t audio_{name}[] = {{"]
     for i in range(0, len(data), 16):
@@ -101,6 +116,7 @@ for name, filename in SOURCES.items():
 for name in ("ui_hover", "ui_confirm"):
     chunks.append(emit(name, synth_ui(name)))
 chunks.append(emit("magic_boom", synth_magic()))
+chunks.append(emit("spore_pop", synth_spore()))
 out = ROOT / "source" / "audio_assets.h"
 out.write_text("/* CC0 recorded SFX converted to mono PCM16/22050 Hz. UI tones are original. */\n#pragma once\n#include <stdint.h>\n\n" + "\n\n".join(chunks) + "\n")
 print("Converted CC0 recorded SFX and generated compact 3DS PCM arrays")

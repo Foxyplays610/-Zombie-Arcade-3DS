@@ -1,7 +1,7 @@
 """Validate baked art dimensions, animation identities, alpha and mirrors."""
 import argparse, pathlib, struct, tempfile,zlib
 import pack_art32,pack_sprite_extra,pack_cathedral,pack_fusion,pack_ground_zero,pack_weapons
-from sprite_refresh import base_actor,dungeon_cells,pickup_icon,material_finish,player_designed_walker
+from sprite_refresh import base_actor,dungeon_cells,pickup_icon,material_finish,player_designed_walker,player_designed_spitter,spitter_attack_cells,spitter_attack_xy
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def decode(path):
     b=path.read_bytes();i=8;data=b'';wh=None
@@ -23,13 +23,24 @@ def main():
     base=[base_actor(i) for i in range(29,59)]
     for i in range(29,59):
         current=base_actor(i);prior=base_actor(i,historical=True)
-        assert (current!=prior)==(41<=i<=43)
+        assert (current!=prior)==(41<=i<=43 or 50<=i<=52)
     for frame in range(3):
         walker=player_designed_walker(frame)
         assert walker==base_actor(41+frame)
         for x in (13,17):
             assert walker[(8*32+x)*4:(8*32+x)*4+4]==bytes((237,99,78,255))
         assert any(walker[j:j+4]==bytes((39,111,127,255)) for j in range(0,len(walker),4))
+    poses=spitter_attack_cells()
+    assert len(set(poses))==3
+    for f in range(3):
+        assert player_designed_spitter(f)==base_actor(50+f)
+        for x in (13,17):
+            assert base_actor(50+f)[(8*32+x)*4:(8*32+x)*4+4]==bytes((237,99,78,255))
+    for i,pose in enumerate(poses):
+        check_sprite(pose,32)
+        for x in (13,17):
+            y=8-(2 if i==2 else 1)
+            assert pose[(y*32+x)*4:(y*32+x)*4+4]==bytes((237,99,78,255))
     actors=dungeon_cells();icons=[pickup_icon(i) for i in range(12)]
     for group,n in [(base,32),(actors,64),(icons,32)]:
         assert len(set(group))==len(group)
@@ -45,6 +56,12 @@ def main():
         pack_sprite_extra.build_png(p);w,h,raw=decode(p);assert (w,h)==(256,256)
         for i,sprite in enumerate(actors):assert cell(raw,w,i%4*64,i//4*64 if i<8 else 192,64)==sprite
         for i,sprite in enumerate(icons):assert cell(raw,w,i%8*32,128+i//8*32,32)==sprite
+        for pose,pix in enumerate(poses,1):
+            for grade in range(4):
+                x,y=spitter_attack_xy(grade,pose)
+                actual=cell(raw,w,x,y,32)
+                expected=b"".join(pack_art32.grade_pixel(pix[i*4:i*4+4],grade,"SPITTER",i%32,i//32) for i in range(1024))
+                assert actual==expected
         for module,size,count,start in [(pack_cathedral,256,5,11),(pack_ground_zero,256,2,14),(pack_fusion,512,45,0)]:
             module.build_png(p);w,h,raw=decode(p);assert (w,h)==(size,size)
             side=size//64;cells=[cell(raw,w,i%side*32,i//side*32,32) for i in range(start,start+count)]

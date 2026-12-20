@@ -114,7 +114,7 @@ static inline void ndspChnSetPaused(int i,bool v){(void)i;(void)v;}
 static inline void ndspChnWaveBufClear(int i){queued[i]=NULL;}
 static inline void ndspChnWaveBufAdd(int i,ndspWaveBuf *b){queued[i]=b->data_vaddr;queues++;}
 ''')
-    (d/'audio_assets.h').write_text('\n'.join(f'static const int16_t audio_{n}[]={{1000,-2000,3000}};\n#define AUDIO_{n.upper()}_SAMPLES 3' for n in ('zombie_death','gunshot','melee','zombie_groan','zombie_alt','ui_hover','ui_confirm','magic_boom')))
+    (d/'audio_assets.h').write_text('\n'.join(f'static const int16_t audio_{n}[]={{1000,-2000,3000}};\n#define AUDIO_{n.upper()}_SAMPLES 3' for n in ('zombie_death','gunshot','melee','zombie_groan','zombie_alt','ui_hover','ui_confirm','magic_boom','spore_pop')))
     (d/'music_assets.h').write_text('#define MUSIC_RATE 22050\n'+'\n'.join(f'static const int16_t music_{n}[]={{10,20,30}};\n#define MUSIC_{n.upper()}_SAMPLES 3' for n in ('menu','outskirts','pause','yard','boot')))
     audio_test=r'''
 #include <assert.h>
@@ -124,17 +124,17 @@ static inline void ndspChnWaveBufAdd(int i,ndspWaveBuf *b){queued[i]=b->data_vad
 unsigned allocs,frees,flushes,queues;
 float gain[8],rate[8];const void *queued[8];
 int main(void){
- audioInit();assert(allocs==13&&flushes==13);
+ audioInit();assert(allocs==14&&flushes==14);
  unsigned a=allocs,f=flushes,q=queues;
  audioPlaySfx(SFX_KILL);const void *first=queued[1];
  assert(first&&fabsf(gain[1]-.62f)<.001f&&rate[1]==22050);
  audioPlaySfx(SFX_KILL);assert(queued[2]==first&&queued[1]==first);
- for(int i=0;i<1000;i++)audioPlaySfx(i%13);
+ for(int i=0;i<1000;i++)audioPlaySfx(i%14);
  assert(allocs==a&&flushes==f&&queues==q+1002);
  assert(((const int16_t*)first)[0]==1000&&((const int16_t*)first)[1]==-2000);
  q=queues;audioSetEnabled(false);audioPlaySfx(SFX_KILL);assert(queues==q);
  audioFini();assert(frees==allocs);
- puts("SFX: eight shared immutable clips, 1002 plays without new allocations or cache uploads, independent gain and proper teardown passed.");
+ puts("SFX: nine shared immutable clips, 1002 plays without new allocations or cache uploads, independent gain and proper teardown passed.");
 }
 '''
     run(d,'audio_test.c',audio_test)

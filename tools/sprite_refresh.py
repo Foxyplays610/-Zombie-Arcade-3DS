@@ -180,8 +180,64 @@ def player_designed_walker(frame=0):
     t.rect(14,11,4,1,INK);t.rect(15,11,1,1,shade(cream,18))
     return t.bytes()
 
+# Creator's second sprite: a round green Spitter, turquoise trousers,
+# a brown belt and brass buckle. Attack poses share the normal 32px anchor.
+def player_designed_spitter(frame=0,pose=0):
+    t=Canvas()
+    green=(115,173,65);teal=(64,181,181);pink=(205,144,177)
+    eye=(237,99,78);dark=(25,34,35);step=(0,1,-1)[frame] if pose==0 else 0
+    for x,dy,dx in ((11,-step,-step),(17,step,step)):
+        ankle=28+dy
+        t.poly([(x,23),(x+5,23),(x+4+dx,ankle+1),(x-1+dx,ankle+1)],INK)
+        t.poly([(x+1,24),(x+4,24),(x+3+dx,ankle),(x+dx,ankle)],teal)
+        t.line(x+1,25,x+1+dx,ankle-.2,shade(teal,-35),1)
+        t.rect(x-1+dx,ankle,6,3,INK);t.rect(x+dx,ankle+1,4,1,(59,67,71))
+    # The torso expands/contracts in place without changing collision.
+    rx=(7.8,10.3,5.6,6.6)[pose]
+    t.oval(16,18.8,rx+1,7,INK)
+    t.oval(16,18.8,rx,6.1,shade(green,-17))
+    t.oval(15,18.2,rx*.82,5.5,green)
+    t.oval(14,17,rx*.57,3.2,shade(green,20))
+    t.line(16+rx*.65,16.4,16+rx*.47,21.6,shade(green,-42),1.3)
+    t.rect(11,23,10,2,(88,63,27))
+    t.rect(15,23,3,2,(218,169,65));t.rect(16,23,1,1,(255,224,126))
+    # Thin arms against the round body; shoulders remain narrower than a Tank.
+    for x,side,dy in ((9,-1,-step*.7),(23,1,step*.7)):
+        hx=x+side*(1 if pose==1 else 0)
+        t.line(x,13,hx,20+dy,INK,5)
+        t.line(x,13.5,hx,19.7+dy,shade(green,4 if side<0 else -21),3)
+        t.oval(hx,21+dy,2.4,2.6,INK)
+        t.oval(hx,21+dy,1.5,1.6,green)
+    # Tilt the head toward the sky for each charge pose.
+    lift=2 if pose==3 else 1 if pose else 0
+    def poly(points,c):t.poly([(x,y-lift) for x,y in points],c)
+    def rect(x,y,w,h,c):t.rect(x,y-lift,w,h,c)
+    poly([(12,3),(19,3),(22,6),(22,11),(20,14),(12,14),(10,11),(10,6)],INK)
+    poly([(12,4),(19,4),(21,6),(21,11),(19,13),(13,13),(11,10),(11,6)],green)
+    poly([(12,4),(15,4),(17,6),(16,7),(13,6),(12,7)],pink)
+    rect(12,4,3,1,shade(pink,30));rect(20,6,1,5,shade(green,-32))
+    for x in (13,17):
+        rect(x-1,7,3,3,shade(green,-65));rect(x,8,2,1,eye)
+    rect(15,9,1,1,shade(green,23))
+    # A simple dark cartoon mouth, wider on release. No injury details.
+    if pose:
+        rect(13,10,6,3,dark);rect(15,12,2,1,(139,225,103))
+        if pose==3:rect(14,11,4,2,(173,240,118))
+    else:
+        rect(13,11,6,2,dark);rect(14,11,3,1,(184,203,153))
+    return t.bytes()
+
+def spitter_attack_cells():
+    return [player_designed_spitter(0,p) for p in (1,2,3)]
+
+def spitter_attack_xy(grade,pose):
+    # 4 unused pickup cells + 8 unused cells next to larger cast poses.
+    i=(pose-1)*4+grade
+    return ((i+4)*32,160) if i<4 else ((4+(i-4)%4)*32,192+((i-4)//4)*32)
+
 def base_actor(i,historical=False):
     if 41<=i<=43 and not historical:return player_designed_walker(i-41)
+    if 50<=i<=52 and not historical:return player_designed_spitter(i-50)
     if 29<=i<=40:return humanoid('player',(i-29)%3,(i-29)//3)
     if 41<=i<=55:return humanoid(('walker','runner','tank','spitter','boss')[(i-41)//3],(i-41)%3)
     if i==56:return crawler()

@@ -117,7 +117,7 @@ static void fxAtmosphere(void){
 typedef struct {float x1,x2,y,w,h;int alpha;} FxEyePair;
 static FxEyePair fxEyes[MAX_ZOMBIES];
 static int fxEyeCount;
-static void fxQueueZombieEyes(const Zombie *z,float body,float centerY,bool fallback,float bob){
+static void fxQueueZombieEyes(const Zombie *z,float body,float centerY,bool fallback,float bob,int spitPose){
     if(fxNightAmount<.26f||fxEyeCount>=MAX_ZOMBIES)return;
     float sight=fxNightZombieSight(z->x,z->y);
     if(sight<=.015f)return;
@@ -131,6 +131,7 @@ static void fxQueueZombieEyes(const Zombie *z,float body,float centerY,bool fall
         else if(z->kind==Z_CRAWLER){left=19;right=24;row=13;rows=2;}
         else if(z->kind==Z_SCREAMER){row=7;rows=2;}
         else if(z->kind==Z_ARMORED){left=12;right=18;row=9;n=3;rows=2;}
+        row-=spitterHeadLift(spitPose);
         x1=z->x-16*p+left*p;x2=z->x-16*p+right*p;
         y=centerY-16*p-2+row*p;w=n*p;h=rows*p;
     }else{

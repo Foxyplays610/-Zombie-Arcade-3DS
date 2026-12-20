@@ -232,6 +232,8 @@ static void toggleSound(void){
     if(f){fputc(soundEnabled?1:0,f);fclose(f);}
 }
 #include "combat_effects.h"
+#include "spitter_anim.h"
+static SpitterEffects spitterEffects;
 static bool combatEffectsEnabled=false;
 static CombatEffects combatEffects;
 #define COMBAT_PREF_PATH ZA_SAVE_PATH("zombiearcade.combatfx")
@@ -427,7 +429,7 @@ typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
 typedef struct {const char *name;int mag,maxReserve,damage,pellets;float cool,reload;} GunDef;
 static const GunDef GUNS[G_COUNT]={{"PISTOL",12,180,1,1,.18f,.70f},{"SHOTGUN",6,60,1,5,.65f,1.10f},{"SMG",24,240,1,1,.085f,.85f}};
 #define BAG_CAP 6
-typedef struct { float x, y, vx, vy; bool active, pierce, fire, hostile; int damage;u32 hit[(MAX_ZOMBIES+31)/32]; } Bullet;
+typedef struct { float x, y, vx, vy, spitVisual; bool active, pierce, fire, hostile; int damage;u32 hit[(MAX_ZOMBIES+31)/32]; } Bullet;
 static bool bulletFirstHit(Bullet *b,int slot){
     u32 bit=1u<<(slot&31);
     if(b->hit[slot>>5]&bit)return false;
@@ -436,7 +438,8 @@ static bool bulletFirstHit(Bullet *b,int slot){
 static void bulletResetHitSlot(Bullet *b,int slot){
     b->hit[slot>>5]&=~(1u<<(slot&31));
 }
-typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle,regenCd,hitT; int fusionId,cultRank; bool prophet; } Zombie;
+typedef struct { float x, y; int hp, maxHp; bool active, alerted; float wa, wt, burn, burnTick, spitCd, groanCd, alertTimer,screamCd,screamFx; int armor; bool boss; ZombieKind kind; unsigned special,specialNext; float specialT,specialCd,specialAngle,regenCd,hitT; int fusionId,cultRank; bool prophet; float spitFlash; int spitPose; } Zombie;
+static bool ordinarySpitter(const Zombie *z){return z->kind==Z_SPITTER&&!z->boss&&!z->cultRank&&!z->prophet;}
 typedef struct {int a,b;float elapsed,flash;} FusionPool;
 typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weapon dropWeapon; } Pickup;
 
@@ -789,7 +792,7 @@ static void searchContainer(void) {
 static void enterStage(int map,bool traveling){
     currentMap=map;g.level=map==HIGHWAY_MAP?1:map==DIRT_ROAD_MAP?2:map==FOREST_MAP?3:map==DUNGEON_MAP?4:map;
     g.dungeon=(DungeonStory){0};
-    combatClear(&combatEffects);
+    combatClear(&combatEffects);spitterClear(&spitterEffects);
     routeGateOpen=false;routeCacheMap=-1;secretRoomOpen=false;safeBarricaded=false;barricadeHp=0;
     pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
     g.state=ST_PLAY;g.wave=0;g.toSpawn=0;g.spawnT=0;g.waveDelay=1.f;
@@ -1170,6 +1173,7 @@ static bool updateContamination(float dt){
 // ---------------------------------------------------------------- simulation
 static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     if(combatEffectsEnabled)combatTick(&combatEffects,dt);
+    spitterTick(&spitterEffects,dt);
     animClock += dt;
     g.lightClock += dt;
     if(g.lightClock>=160.0f) g.lightClock-=160.0f;
@@ -1247,6 +1251,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         float nextX=b->x+b->vx*dt, nextY=b->y+b->vy*dt;
         if (bulletHitsWall(oldX,oldY,nextX,nextY)) { b->active=false; continue; }
         b->x=nextX; b->y=nextY;
+        if(b->spitVisual>0)b->spitVisual=fmaxf(0,b->spitVisual-dt);
         if (b->x < -5 || b->x > mapCols()*TILE_SIZE + 5 || b->y < -5 || b->y > mapRows()*TILE_SIZE + 5) { b->active = false; continue; }
         if (b->hostile) {
             if (dist2(b->x,b->y,g.px,g.py) < 11.0f*11.0f && g.invuln <= 0) {
@@ -1292,6 +1297,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         Zombie *z = &g.zombies[i];
         if (!z->active) continue;
         z->hitT=fmaxf(0,z->hitT-dt);
+        z->spitPose=SPIT_WALK;z->spitFlash=fmaxf(0,z->spitFlash-dt);
         if (stopped) continue; // time stopped: frozen in place and harmless (but still damageable)
 
         if (z->burn > 0) {
@@ -1394,15 +1400,23 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         } else if (z->groanCd <= 0.0f) z->groanCd = 0.5f;
         if (!z->prophet&&(z->kind==Z_SPITTER||z->cultRank==5||(fusionFlags&FF_SPIT))&&z->alerted&&chase>0&&g.confuse<=0&&d<125.0f&&d>38.0f&&lineOfSight(z->x,z->y,g.px,g.py)) {
             z->spitCd -= dt;
+            bool custom=ordinarySpitter(z);
+            if(custom)z->spitPose=spitterChargePose(z->spitCd);
             if (z->spitCd <= 0) {
+                bool spawned=false;
                 int count=(z->cultRank==5||(fusionFlags&FF_VOLLEY))?3:1;
                 float angle=atan2f(dy,dx);
                 for(int shot=0;shot<count;shot++){
                     float aim=angle+(shot-(count-1)*.5f)*.20f;
                     for(int k=0;k<MAX_BULLETS;k++)if(!g.bullets[k].active){
-                        g.bullets[k]=(Bullet){.x=z->x,.y=z->y,.vx=cosf(aim)*155,.vy=sinf(aim)*155,.active=true,.hostile=true};
-                        break;
+                        g.bullets[k]=(Bullet){.x=z->x,.y=z->y,.vx=cosf(aim)*155,.vy=sinf(aim)*155,.active=true,.hostile=true,.spitVisual=custom?SPITTER_ORB_LIFT_SECONDS:0};
+                        spawned=true;break;
                     }
+                }
+                if(custom&&spawned){
+                    z->spitFlash=SPITTER_RELEASE_SECONDS;
+                    spitterEmit(&spitterEffects,z->x,z->y,dx/d,dy/d);
+                    audioPlaySfx(SFX_SPORE_POP);
                 }
                 z->spitCd=z->cultRank==5?2.0f:hybrid?hybrid->cooldown:2.8f;
             }
@@ -1747,6 +1761,18 @@ static void drawCombatBursts(void){
             float r=5+12*p;
             C2D_DrawCircleSolid(b->x,b->y,.34f,r,C2D_Color32(164,110,100,(int)(40*t)));
             C2D_DrawRectSolid(b->x-r*.45f,b->y-1,.46f,r*.9f,2,gold);
+        }
+    }
+}
+
+static void drawSporeBursts(void){
+    for(unsigned i=0;i<SPORE_BURST_CAP;i++){
+        const SporeBurst *b=&spitterEffects.burst[i];
+        if(b->life<=0||!onScreen(b->x,b->y,35)||!fxActorVisible(b->x,b->y))continue;
+        for(int k=0;k<SPORE_PARTICLES;k++){
+            SporeParticle p=spitterParticle(b,k);
+            u32 c=C2D_Color32(115+k*20,226,82+k*9,(int)(220*p.alpha));
+            C2D_DrawRectSolid(p.x,p.y,.46f,p.size,p.size,c);
         }
     }
 }
@@ -2206,7 +2232,10 @@ static void drawArena(void) {
         float stride = animClock * (z->kind == Z_RUNNER ? 17.0f : z->kind == Z_TANK || z->boss ? 6.5f : 10.5f) + i * 0.73f;
         float step = sinf(stride);
         float bob = fabsf(step) * (z->kind == Z_TANK || z->boss ? 1.0f : 1.7f);
-        if(!z->prophet)fxQueueZombieEyes(z,body,z->y-((frozen||stopped)?0:bob*.5f),!artReady,bob);
+        int spitPose=ordinarySpitter(z)&&artReady&&spriteExtraReady&&!frozen&&!stopped&&g.confuse<=0?
+            (z->spitFlash>0?SPIT_RELEASE:z->spitPose):SPIT_WALK;
+        if(spitPose!=SPIT_WALK)bob=0;
+        if(!z->prophet)fxQueueZombieEyes(z,body,z->y-((frozen||stopped)?0:bob*.5f),!artReady,bob,spitPose);
         if(z->prophet){dunPerson(z->x,z->y+13-bob, g.dungeon.phase==DUNGEON_FIGHT2?42:34,.39f,g.dungeon.phase==DUNGEON_FIGHT2?5:1,false);}
         else if (artReady) {
             int base=zombieArt(z->kind,z->boss);
@@ -2217,6 +2246,7 @@ static void drawArena(void) {
             if(fusionArtReady&&(z->kind==Z_CONFLUX||z->kind==Z_TITAN))fusionDraw(z->fusionId,z->x-25*body*.5f,z->y-25*body*.5f-2-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
             else if(z->cultRank&&catArtReady)catDraw(10+z->cultRank,z->x-12.5f*body,z->y-12.5f*body-2-bob*.5f,.39f,25*body,effect?&tint:NULL);
             else if(gzArtReady&&!z->boss&&gzIsMutant(z->kind))gzDrawMutant(z->kind,z->x,z->y-((frozen||stopped)?0:bob*.5f),.39f,25*body,effect?&tint:NULL);
+            else if(spitPose!=SPIT_WALK)spitterAttackDraw(spitPose,z->x,z->y,.39f,25.f*body,effect?&tint:NULL);
             else drawArtActor(base+frame,z->x,z->y-((frozen||stopped)?0:bob*0.5f),0.39f,25.0f*body,effect?&tint:NULL);
         } else {
         drawPixelSprite(z->x,z->y-1.0f*body-bob,0.39f,1.42f*body,ZOMBIE_PIXELS,12,palette);
@@ -2260,7 +2290,7 @@ static void drawArena(void) {
         Bullet *b = &g.bullets[i];
         if (!b->active || !onScreen(b->x,b->y,8)||!fxActorVisible(b->x,b->y)) continue;
         fxProjectileTrail(b);
-        if (b->hostile) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 4.0f, currentMap==DUNGEON_MAP&&g.dungeon.phase!=DUNGEON_DONE?dunCol(209,112,255):C2D_Color32(90, 255, 80, 255));
+        if (b->hostile) C2D_DrawCircleSolid(b->x, b->y-SPITTER_ORB_LIFT*b->spitVisual/SPITTER_ORB_LIFT_SECONDS, 0.45f, 4.0f, currentMap==DUNGEON_MAP&&g.dungeon.phase!=DUNGEON_DONE?dunCol(209,112,255):C2D_Color32(90, 255, 80, 255));
         else if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
                 b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
@@ -2313,7 +2343,7 @@ static void drawArena(void) {
     }
         drawHeldWeapon(playerBob);
         }
-    drawCombatBursts();
+    drawCombatBursts();drawSporeBursts();
     // Restore only after every world-space actor, including the survivor and melee,
     // has been drawn. Restoring earlier detached the player from the camera.
     if(currentMap==DUNGEON_MAP)dunDrawJoshMagic();

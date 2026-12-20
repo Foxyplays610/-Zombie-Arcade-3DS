@@ -118,6 +118,17 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==89:
+        from sprite_refresh import base_actor,spitter_attack_cells
+        a=canvas((27,37,42))
+        for i,pix in enumerate([base_actor(50)]+spitter_attack_cells()):
+            x=2+i*31
+            blit(a,pix,x,15,30,30,0,"SPITTER")
+        for x,y in [(106,27),(110,31),(117,32),(122,38)]:
+            rect(a,x,y,2,2,(148,230,97))
+        rect(a,2,2,124,9,(19,24,30));tiny(a,5,4,"SPITTER REDESIGN",(244,194,109))
+        tiny(a,11,55,"CHARGE AND SPORE",(172,201,181))
+        return a
     if era==88:
         from sprite_refresh import base_actor
         # Original concept's cream, green and teal palette is preserved in

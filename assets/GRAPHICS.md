@@ -26,3 +26,6 @@ The former Enhanced profile becomes Balanced, preserving existing preferences. B
 
 ## Creator-drawn Walker (v75.2)
 The hand-drawn 32×32 source by Foxyplays610 is preserved at user_sprites/walker_original.png. The in-game adaptation keeps its visual identity, and aligns its eye pixels and size with the existing render path. It adds no textures, draw calls or per-frame work.
+
+## Creator-drawn Spitter (v75.3)
+A 32px round-body Spitter follows the creator's sketch. Three attack poses in existing free atlas cells alternate belly expansion and contraction, with a lifted head and aligned night eyes. The shot uses a short visual lift from the mouth without changing collision, and a fixed-size ring of green spore particles expires on the ground. The existing atlas dimensions and other sprites remain unchanged.

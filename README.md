@@ -104,3 +104,6 @@ Both Josh endings feature a relic activation, a muffled magical boom during the 
 
 ### v75.2 — The Walker Redesign
 The first enemy sprite drawn by Foxyplays610 has been adapted into the game's 32-pixel, three-frame Walker animation. Its pale shirt, green skin, teal trousers and reaching pose carry through all lighting grades. All other zombies and gameplay are unchanged.
+
+### v75.3 — The Spitter Redesign
+The creator's Spitter receives a rounded green silhouette, teal trousers, animated charge-up, spore-pop sound and falling green spores. Projectile timing, speed, collision and damage are unchanged.
