@@ -21,7 +21,7 @@ static bool musicPlaying[MUSIC_COUNT];
 static MusicMode musicMode=MUSIC_MENU;
 // Each unique recording has one immutable DMA-safe copy, shared by
 // independent channel descriptors. Pitch and gain are set on the channel.
-#define SFX_CLIP_COUNT 7
+#define SFX_CLIP_COUNT 8
 typedef struct {const int16_t *source;unsigned samples;int16_t *data;} SfxCache;
 static SfxCache sfxCache[SFX_CLIP_COUNT]={
     {audio_zombie_death,AUDIO_ZOMBIE_DEATH_SAMPLES,NULL},
@@ -30,7 +30,8 @@ static SfxCache sfxCache[SFX_CLIP_COUNT]={
     {audio_zombie_groan,AUDIO_ZOMBIE_GROAN_SAMPLES,NULL},
     {audio_zombie_alt,AUDIO_ZOMBIE_ALT_SAMPLES,NULL},
     {audio_ui_hover,AUDIO_UI_HOVER_SAMPLES,NULL},
-    {audio_ui_confirm,AUDIO_UI_CONFIRM_SAMPLES,NULL}
+    {audio_ui_confirm,AUDIO_UI_CONFIRM_SAMPLES,NULL},
+    {audio_magic_boom,AUDIO_MAGIC_BOOM_SAMPLES,NULL}
 };
 static ndspWaveBuf sfxBuf[SFX_CHANNELS];
 static bool audioReady=false, audioEnabled=true;
@@ -76,6 +77,7 @@ void audioUpdateMusic(float dt) {
 typedef struct { const int16_t *samples; unsigned int count; float pitch,gain; } SfxClip;
 static SfxClip getClip(int kind) {
  switch(kind) {
+  case SFX_MAGIC_BOOM: return (SfxClip){audio_magic_boom,AUDIO_MAGIC_BOOM_SAMPLES,1.0f,0.80f};
   case SFX_SHOOT: return (SfxClip){audio_gunshot,AUDIO_GUNSHOT_SAMPLES,1.0f,0.52f};
   case SFX_MENU: return (SfxClip){audio_ui_hover,AUDIO_UI_HOVER_SAMPLES,1.0f,0.65f};
   case SFX_MENU_CONFIRM: case SFX_LEVEL: return (SfxClip){audio_ui_confirm,AUDIO_UI_CONFIRM_SAMPLES,1.0f,0.62f};

@@ -8,9 +8,12 @@ typedef struct { DungeonPhase phase; float time; bool rescued, yes, midPlayed, r
 #define DUNGEON_INTRO_SECONDS 34.f
 #define DUNGEON_MID_SECONDS 6.5f
 #define DUNGEON_SHIFT_SECONDS 9.f
-#define DUNGEON_END_SECONDS 26.f
+#define DUNGEON_END_SECONDS 28.f
 #define DUNGEON_RITUAL_REVEAL 5.5f
+#define DUNGEON_END_CHARGE 21.2f
 #define DUNGEON_END_DARK 22.5f
+#define DUNGEON_END_BOOM 23.1f
+#define DUNGEON_END_REVEAL 24.0f
 /* Shared event times: update loop plays each cue once, independent of stereo
  * rendering, audio mute, or the number of draw calls. */
 #define DUN_SHOT_ONE 13.65f
@@ -82,12 +85,12 @@ static inline bool dungeonStoryFinishEnd(DungeonStory *s){
 }
 enum { DUN_BOSS_CUE_DIALOGUE=1, DUN_BOSS_CUE_MAGIC=2 };
 static inline unsigned dungeonBossCues(DungeonPhase phase,float before,float after){
-    static const float mid[]={.15f,2.2f,4.3f},shift[]={.15f,2.4f,6.2f},end[]={.15f,3.f,6.f,9.f,12.6f,16.6f,19.8f,24.f};
+    static const float mid[]={.15f,2.2f,4.3f},shift[]={.15f,2.4f,6.2f},end[]={.15f,3.f,6.f,9.f,12.6f,16.6f,19.8f,24.4f};
     const float *times=phase==DUNGEON_MID?mid:phase==DUNGEON_SHIFT?shift:end;
     unsigned n=phase==DUNGEON_END?sizeof end/sizeof end[0]:phase==DUNGEON_MID?sizeof mid/sizeof mid[0]:sizeof shift/sizeof shift[0];
     unsigned cues=0;
     for(unsigned i=0;i<n;i++)if(dungeonCrossed(before,after,times[i]))cues|=DUN_BOSS_CUE_DIALOGUE;
-    float magic=phase==DUNGEON_MID?3.2f:phase==DUNGEON_SHIFT?DUNGEON_RITUAL_REVEAL:DUNGEON_END_DARK;
+    float magic=phase==DUNGEON_MID?3.2f:phase==DUNGEON_SHIFT?DUNGEON_RITUAL_REVEAL:DUNGEON_END_BOOM;
     if(dungeonCrossed(before,after,magic))cues|=DUN_BOSS_CUE_MAGIC;
     return cues;
 }

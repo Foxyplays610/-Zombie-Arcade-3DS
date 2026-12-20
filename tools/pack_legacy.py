@@ -118,6 +118,19 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==87:
+        from sprite_refresh import base_actor
+        _,atlas=special[67]
+        for rr in range(12):
+            for cc in range(22):
+                blit(a,atlas[3 if rr==0 or cc in (0,21) else 1 if 8<=cc<=13 else 0],cc*6,rr*5,6,5,0)
+        for x,y,r in [(37,23,4),(46,34,5),(58,19,4),(64,27,7),(78,34,4),(85,20,4),(91,30,3)]:
+            circle(a,x,y,r,(137,50,119));circle(a,x,y,max(1,r-2),(244,104,151))
+            rect(a,x,y-1,2,3,(240,182,103))
+        blit(a,base_actor(35),57,33,14,14,0,"PLAYER")
+        rect(a,2,47,124,15,(158,112,71));rect(a,3,48,122,13,(30,25,41))
+        tiny(a,7,50,"DUNGEON",(240,188,99));tiny(a,7,56,"THE CURSE RELEASED",(235,229,220))
+        return a
     if era==86:
         from sprite_refresh import robe,base_actor
         _,atlas=special[67]

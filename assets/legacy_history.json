@@ -573,6 +573,13 @@
       "desc": "Josh now drops a collectible cult relic at half health. A new altar ritual and branching ending reveal Drake's northern city. Story inventory and survival waves remain intact.",
       "commit": "LASTWORDS75",
       "sourceIndex": 86
+    },
+    {
+      "version": 75.1,
+      "title": "THE CURSE RELEASED",
+      "desc": "Both Josh endings now include a relic charge, muffled magical boom during blackout, and a glowing red arcane aftermath. No changes to rescue, loot or progression.",
+      "commit": "CURSE751",
+      "sourceIndex": 87
     }
   ],
   "maps": {

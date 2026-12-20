@@ -72,6 +72,20 @@ def synth_ui(name):
         out.append(int(max(-1,min(1,v))*22000))
     return out
 
+def synth_magic():
+    """A muted, descending arcane pulse with a soft resonant tail."""
+    n = int(RATE * .95)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        phase = 2 * math.pi * (66*t + 40*(1-math.exp(-9*t))/9)
+        body = .78*math.sin(phase)*math.exp(-6*t)
+        resonance = .16*math.sin(2*math.pi*142*t)*math.exp(-4.8*t)
+        shimmer = .06*math.sin(2*math.pi*218*t)*math.exp(-5.5*t)
+        edge = min(1., t/.012, (n-1-i)/(RATE*.045))
+        out.append(round(24000*edge*(body+resonance+shimmer)))
+    return out
+
 def emit(name, data):
     lines = [f"static const int16_t audio_{name}[] = {{"]
     for i in range(0, len(data), 16):
@@ -86,6 +100,7 @@ for name, filename in SOURCES.items():
     chunks.append(emit(name, samples))
 for name in ("ui_hover", "ui_confirm"):
     chunks.append(emit(name, synth_ui(name)))
+chunks.append(emit("magic_boom", synth_magic()))
 out = ROOT / "source" / "audio_assets.h"
 out.write_text("/* CC0 recorded SFX converted to mono PCM16/22050 Hz. UI tones are original. */\n#pragma once\n#include <stdint.h>\n\n" + "\n\n".join(chunks) + "\n")
 print("Converted CC0 recorded SFX and generated compact 3DS PCM arrays")

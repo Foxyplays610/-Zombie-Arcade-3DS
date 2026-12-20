@@ -39,6 +39,11 @@ int main(void){
         }
         assert(magic==1&&lines==dialog[i]);
     }
+    assert(DUNGEON_END_CHARGE<DUNGEON_END_DARK&&DUNGEON_END_DARK<DUNGEON_END_BOOM);
+    assert(DUNGEON_END_BOOM<DUNGEON_END_REVEAL&&DUNGEON_END_REVEAL<DUNGEON_END_SECONDS);
+    assert(!(dungeonBossCues(DUNGEON_END,22.4f,22.6f)&DUN_BOSS_CUE_MAGIC));
+    assert(dungeonBossCues(DUNGEON_END,23.f,23.2f)&DUN_BOSS_CUE_MAGIC);
+    assert(!(dungeonBossCues(DUNGEON_END,23.1f,23.2f)&DUN_BOSS_CUE_MAGIC));
     // Advance at 60 fps exactly as the game loop does. Each shot/portal
     // and cage cue must occur once, including on fractional timestamps.
     unsigned shot1=0,shot2=0,portal=0,cage=0;float before=0;

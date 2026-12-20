@@ -3320,7 +3320,7 @@ int main(void) {
         } else if(g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_END){
             float before=g.dungeon.time;g.dungeon.time+=1.f/60.f;
             unsigned cues=dungeonBossCues(g.dungeon.phase,before,g.dungeon.time);
-            if(cues&DUN_BOSS_CUE_MAGIC)audioPlaySfx(SFX_LEVEL);
+            if(cues&DUN_BOSS_CUE_MAGIC)audioPlaySfx(g.state==ST_DUNGEON_END?SFX_MAGIC_BOOM:SFX_LEVEL);
             else if(cues&DUN_BOSS_CUE_DIALOGUE)audioPlaySfx(SFX_MENU);
             bool skip=g.dungeon.time>1.f&&(down&KEY_START);
             if(g.state==ST_DUNGEON_MID&&(skip||g.dungeon.time>=DUNGEON_MID_SECONDS))dungeonFinishMid();

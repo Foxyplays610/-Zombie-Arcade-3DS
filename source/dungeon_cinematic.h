@@ -199,11 +199,47 @@ static void dunShiftTop(void){
         dunRect(0,0,.90f,400,240,C2D_Color32(24,11,38,(int)(255*opacity)));
     }
 }
+/* Afterglow of the discharged curse: crystalline particles and luminous
+ * magical energy, deliberately distinct from biological material. Bounded,
+ * deterministic geometry with no allocations or gameplay consequences. */
+static void dunCurseAfterglow(float t){
+    static const float wells[][3]={{116,83,9},{145,128,12},{174,57,8},
+        {201,101,17},{244,134,10},{269,66,11},{285,110,7},{99,145,6}};
+    float life=dunEase((t-DUNGEON_END_REVEAL)/.5f);
+    for(unsigned i=0;i<sizeof wells/sizeof wells[0];i++){
+        float x=wells[i][0],y=wells[i][1],r=wells[i][2]*life;
+        if(r<.5f)continue;
+        C2D_DrawCircleSolid(x,y,.25f,r,C2D_Color32(156,54,113,94));
+        C2D_DrawCircleSolid(x+r*.35f,y-2,.251f,r*.7f,C2D_Color32(216,63,103,115));
+        C2D_DrawCircleSolid(x,y,.252f,r*.45f,C2D_Color32(251,116,125,155));
+        u32 rim=C2D_Color32(255,188,141,(int)(150*life));
+        for(int a=0;a<4;a++){
+            float a1=a*PI_F/2,a2=(a+1)*PI_F/2;
+            C2D_DrawLine(x+cosf(a1)*r,y+sinf(a1)*r*.63f,rim,
+                x+cosf(a2)*r,y+sinf(a2)*r*.63f,rim,1,.254f);
+        }
+        // An angular gold/violet crystal shard hovers above each energy well.
+        float cy=y-5-2*sinf(t*3+i);
+        u32 gold=dunCol(243,184,101),purple=dunCol(195,95,237);
+        C2D_DrawLine(x,cy-4,gold,x+3,cy,gold,2,.29f);
+        C2D_DrawLine(x+3,cy,gold,x,cy+3,purple,2,.29f);
+        C2D_DrawLine(x,cy+3,purple,x-3,cy,purple,2,.29f);
+        C2D_DrawLine(x-3,cy,purple,x,cy-4,gold,2,.29f);
+    }
+    for(int i=0;i<20;i++){
+        float a=i*2.399963f,r=32+(i%5)*13;
+        float x=200+cosf(a)*r,y=101+sinf(a)*r*.62f;
+        float alpha=life*(.55f+.45f*sinf(t*4+i));
+        dunRect(x,y,.30f,2,2,C2D_Color32(255,145,180,(int)(220*alpha)));
+    }
+}
 static void dunEndTop(void){
     float t=g.dungeon.time;
     dunRoom(0,true,false);
-    dunJames(200,158-12*dunEase((t-19.8f)/2.f));
-    if(t<23.f){
+    if(t>=DUNGEON_END_REVEAL)dunCurseAfterglow(t);
+    float approach=dunEase((t-19.8f)/1.4f),retreat=dunEase((t-DUNGEON_END_CHARGE)/1.15f);
+    dunJames(200,158-12*approach+12*retreat);
+    if(t<DUNGEON_END_BOOM){
         if(g.dungeon.endAscended&&t<.65f)dunActor(200,98,54-7*dunEase(t/.65f),5,false);
         else dunActor(200,98,47,1,true);
     }
@@ -214,10 +250,19 @@ static void dunEndTop(void){
     else if(t<16.6f)dunDialogue(1,"JOSH","The cult gathered there in secret.","Our records are hidden in the city.",t-12.6f);
     else if(t<19.8f)dunDialogue(1,"JOSH","Drake considers it sacred ground.","His sanctuary lies somewhere within.",t-16.6f);
     else if(t<DUNGEON_END_DARK)dunDialogue(10,"JAMES","Then that's where I'm headed.",NULL,t-19.8f);
-    else if(t>=24.f)dunDialogue(-1,"DUNGEON","The prophet has been defeated.","Drake's trail leads north.",t-24.f);
-    // A quiet non-graphic cutaway closes the encounter; no injury imagery.
-    if(t>=DUNGEON_END_DARK&&t<24.3f){
-        float opacity=t<23.f?dunEase((t-DUNGEON_END_DARK)/.5f):t<24.f?1:1-dunEase((t-24.f)/.3f);
+    else if(t>=24.4f)dunDialogue(-1,"DUNGEON","The curse has been discharged.","Drake's trail leads north.",t-24.4f);
+    if(t>=DUNGEON_END_CHARGE&&t<DUNGEON_END_BOOM){
+        float k=dunEase((t-DUNGEON_END_CHARGE)/1.0f);
+        float x=200,y=128-20*k;
+        C2D_DrawCircleSolid(x,y,.51f,7+17*k,C2D_Color32(219,63,145,78));
+        C2D_DrawCircleSolid(x,y,.52f,4+5*k,C2D_Color32(255,135,163,155));
+        dunRelicSymbol(x,y,.53f,1.25f);
+    }
+    // James closes his eyes. The muted boom plays only once, during full
+    // blackout; the room then reappears with the curse's magical residue.
+    if(t>=DUNGEON_END_DARK&&t<24.4f){
+        float opacity=t<23.f?dunEase((t-DUNGEON_END_DARK)/.5f):
+            t<DUNGEON_END_REVEAL?1:1-dunEase((t-DUNGEON_END_REVEAL)/.4f);
         dunRect(0,0,.90f,400,240,C2D_Color32(0,0,0,(int)(255*opacity)));
     }
 }

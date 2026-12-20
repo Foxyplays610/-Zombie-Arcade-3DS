@@ -211,3 +211,6 @@ A separate one-byte combat effects preference preserves prior saves. Bounded, sh
 
 ### v75.0 — The Prophet's Last Words
 Midpoint, phase transition and ending scenes are gated once per run. Story inventory has separate capacity; the relic remains reachable after the encounter. Both branches and skipped scenes award progression once. No Chapter 2 map or randomized spawn yet.
+
+### v75.1 — The Curse Released
+Both ending branches share a deterministic charge and afterglow renderer. The new original magic SFX is pre-generated at build time, cached in immutable PCM, and triggered once at 23.1 seconds during the blackout. Existing rescue, item and skip behavior is preserved.

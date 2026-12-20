@@ -98,3 +98,6 @@ New persistent **Combat Effects** toggle on the main and pause menus (off by def
 - If Scott was not rescued, Josh approaches the altar and invokes a forbidden ritual, presented through a non-graphic magical transition. The ascended fight remains intact.
 - Both paths conclude with Josh's plea and the revelation of Drake's hiding place in a big city to the north, followed by a non-graphic cutaway. Ordinary survival waves resume only after the ending.
 - Chapter 2 and the relic’s future spawn rate have not been added.
+
+### v75.1 — The Curse Released
+Both Josh endings feature a relic activation, a muffled magical boom during the blackout and red arcane energy with crystal fragments when the scene returns. Rescue and loot progression are unchanged.
