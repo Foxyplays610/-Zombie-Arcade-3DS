@@ -118,6 +118,19 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==86:
+        from sprite_refresh import robe,base_actor
+        _,atlas=special[67]
+        for rr in range(12):
+            for cc in range(22):
+                blit(a,atlas[3 if rr==0 or cc in (0,21) else 1 if 8<=cc<=13 else 0],cc*6,rr*5,6,5,0)
+        rect(a,6,20,25,17,(115,104,123));rect(a,8,22,21,12,(64,42,83))
+        blit(a,robe(0,32,False,True,"josh"),56,15,16,16,0)
+        blit(a,base_actor(35),57,33,14,14,0,"PLAYER")
+        rect(a,77,32,4,6,(212,177,103));rect(a,76,34,6,2,(212,177,103));rect(a,78,33,2,4,(188,116,239))
+        rect(a,2,47,124,15,(158,112,71));rect(a,3,48,122,13,(30,25,41))
+        tiny(a,7,50,"JOSH", (240,188,99));tiny(a,7,56,"A CITY TO THE NORTH", (235,229,220))
+        return a
     if era==85:
         # The v74.6 options screen with the original combat feedback preview.
         rect(a,0,0,128,64,(17,30,35))

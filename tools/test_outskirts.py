@@ -225,6 +225,8 @@ currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
  currentMap=DUNGEON_MAP;g.px=DUNGEON_PLAYER_X;g.py=DUNGEON_PLAYER_Y;updateCamera();
  pathDirty=true;refreshPaths(1);
  assert(!mapBlockedBody(DUNGEON_JOSH_X,DUNGEON_JOSH_Y,7));
+ assert(!mapBlockedBody(DUNGEON_RELIC_X,DUNGEON_RELIC_Y,7));
+ assert(pathDist[(int)(DUNGEON_RELIC_Y/20)][(int)(DUNGEON_RELIC_X/20)]!=65535);
  assert(pathDist[(int)(DUNGEON_JOSH_Y/20)][(int)(DUNGEON_JOSH_X/20)]!=65535);
  // Altar is flush to the left wall. The old cage is gone, all six slab
  // tiles block moving actors, and the rescue side remains reachable.

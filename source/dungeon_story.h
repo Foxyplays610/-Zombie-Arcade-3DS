@@ -3,10 +3,14 @@
 /* A choice is irreversible for this run. The decision, not the damage source,
  * controls the transformation. */
 typedef enum { DUNGEON_NONE, DUNGEON_INTRO, DUNGEON_CHOICE, DUNGEON_FIGHT1,
-    DUNGEON_SHIFT, DUNGEON_FIGHT2, DUNGEON_DONE } DungeonPhase;
-typedef struct { DungeonPhase phase; float time; bool rescued, yes; } DungeonStory;
+    DUNGEON_SHIFT, DUNGEON_FIGHT2, DUNGEON_DONE, DUNGEON_MID, DUNGEON_END } DungeonPhase;
+typedef struct { DungeonPhase phase; float time; bool rescued, yes, midPlayed, relicOnFloor, endAscended, endReward; } DungeonStory;
 #define DUNGEON_INTRO_SECONDS 34.f
-#define DUNGEON_SHIFT_SECONDS 3.f
+#define DUNGEON_MID_SECONDS 6.5f
+#define DUNGEON_SHIFT_SECONDS 9.f
+#define DUNGEON_END_SECONDS 26.f
+#define DUNGEON_RITUAL_REVEAL 5.5f
+#define DUNGEON_END_DARK 22.5f
 /* Shared event times: update loop plays each cue once, independent of stereo
  * rendering, audio mute, or the number of draw calls. */
 #define DUN_SHOT_ONE 13.65f
@@ -41,10 +45,49 @@ static inline bool dungeonStoryChoose(DungeonStory *s,bool rescue){
     if(s->phase!=DUNGEON_CHOICE)return false;
     s->rescued=rescue;s->phase=DUNGEON_FIGHT1;s->time=0;return true;
 }
-static inline bool dungeonStoryNeedsShift(const DungeonStory *s,int hp,int maxHp){
-    return s->phase==DUNGEON_FIGHT1&&!s->rescued&&hp*10<=maxHp*3;
+/* A large hit cannot skip the midfight or the branching phase change.
+ * The midpoint is a single milestone; a collectible remains until picked up. */
+static inline bool dungeonStoryNeedsMid(const DungeonStory *s,int hp,int maxHp){
+    return s->phase==DUNGEON_FIGHT1&&!s->midPlayed&&hp*2<=maxHp;
 }
-static inline void dungeonStoryShift(DungeonStory *s){s->phase=DUNGEON_SHIFT;s->time=0;}
+static inline void dungeonStoryMid(DungeonStory *s){
+    if(s->phase==DUNGEON_FIGHT1&&!s->midPlayed){
+        s->midPlayed=true;s->phase=DUNGEON_MID;s->time=0;
+    }
+}
+static inline void dungeonStoryFinishMid(DungeonStory *s){
+    if(s->phase==DUNGEON_MID){s->phase=DUNGEON_FIGHT1;s->relicOnFloor=true;s->time=0;}
+}
+static inline bool dungeonStoryCollectRelic(DungeonStory *s){
+    if(!s->relicOnFloor)return false;
+    s->relicOnFloor=false;return true;
+}
+static inline bool dungeonStoryNeedsShift(const DungeonStory *s,int hp,int maxHp){
+    return s->phase==DUNGEON_FIGHT1&&s->midPlayed&&!s->rescued&&hp*10<=maxHp*3;
+}
+static inline void dungeonStoryShift(DungeonStory *s){
+    if(s->phase==DUNGEON_FIGHT1&&s->midPlayed&&!s->rescued){s->phase=DUNGEON_SHIFT;s->time=0;}
+}
 static inline void dungeonStoryFinishShift(DungeonStory *s){
     if(s->phase==DUNGEON_SHIFT){s->phase=DUNGEON_FIGHT2;s->time=0;}
+}
+static inline bool dungeonStoryBeginEnd(DungeonStory *s,bool reward){
+    if(s->phase!=DUNGEON_FIGHT2&&(s->phase!=DUNGEON_FIGHT1||!s->rescued||!s->midPlayed))return false;
+    s->endAscended=s->phase==DUNGEON_FIGHT2;s->endReward=reward;
+    s->phase=DUNGEON_END;s->time=0;return true;
+}
+static inline bool dungeonStoryFinishEnd(DungeonStory *s){
+    if(s->phase!=DUNGEON_END)return false;
+    s->phase=DUNGEON_DONE;s->time=0;return true;
+}
+enum { DUN_BOSS_CUE_DIALOGUE=1, DUN_BOSS_CUE_MAGIC=2 };
+static inline unsigned dungeonBossCues(DungeonPhase phase,float before,float after){
+    static const float mid[]={.15f,2.2f,4.3f},shift[]={.15f,2.4f,6.2f},end[]={.15f,3.f,6.f,9.f,12.6f,16.6f,19.8f,24.f};
+    const float *times=phase==DUNGEON_MID?mid:phase==DUNGEON_SHIFT?shift:end;
+    unsigned n=phase==DUNGEON_END?sizeof end/sizeof end[0]:phase==DUNGEON_MID?sizeof mid/sizeof mid[0]:sizeof shift/sizeof shift[0];
+    unsigned cues=0;
+    for(unsigned i=0;i<n;i++)if(dungeonCrossed(before,after,times[i]))cues|=DUN_BOSS_CUE_DIALOGUE;
+    float magic=phase==DUNGEON_MID?3.2f:phase==DUNGEON_SHIFT?DUNGEON_RITUAL_REVEAL:DUNGEON_END_DARK;
+    if(dungeonCrossed(before,after,magic))cues|=DUN_BOSS_CUE_MAGIC;
+    return cues;
 }

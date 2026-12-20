@@ -566,6 +566,13 @@
       "desc": "Optional pixel hit and defeat effects, with a persistent Combat Effects toggle on the title and pause menus. Capped presentation-only effects; gameplay unchanged.",
       "commit": "FX746",
       "sourceIndex": 85
+    },
+    {
+      "version": 75,
+      "title": "THE PROPHET'S LAST WORDS",
+      "desc": "Josh now drops a collectible cult relic at half health. A new altar ritual and branching ending reveal Drake's northern city. Story inventory and survival waves remain intact.",
+      "commit": "LASTWORDS75",
+      "sourceIndex": 86
     }
   ],
   "maps": {

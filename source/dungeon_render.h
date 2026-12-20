@@ -101,6 +101,15 @@ static void dunTile(int c,int r,char t){
     if(t=='P'){dunRect(x+3,y+2,.15f,14,16,dunCol(85,78,100));dunRect(x+4,y+2,.16f,2,15,dunCol(139,128,145));}
     if(t=='C'&&artReady)artDraw(g.openedCrates[r][c]?ART_CRATEOPEN:ART_CRATE,x,y,.15f,20,20,NULL);
 }
+/* Original story-item icon, a violet crystal bound in a gold setting. */
+static void dunRelicSymbol(float x,float y,float z,float scale){
+    u32 gold=dunCol(226,181,99),dark=dunCol(76,37,113),violet=dunCol(185,111,238);
+    dunRect(x-3*scale,y-7*scale,z,6*scale,14*scale,gold);
+    dunRect(x-6*scale,y-4*scale,z+.001f,12*scale,8*scale,gold);
+    dunRect(x-3*scale,y-4*scale,z+.002f,6*scale,8*scale,dark);
+    dunRect(x-2*scale,y-3*scale,z+.003f,4*scale,6*scale,violet);
+    dunRect(x-1*scale,y-3*scale,z+.004f,1*scale,3*scale,dunCol(248,218,255));
+}
 static void dunWorldProps(void){
     if(onScreen(560,93,90))dunThrone(523,60,75,60,.24f);
     if(onScreen(550,350,45)){
@@ -109,6 +118,10 @@ static void dunWorldProps(void){
             float a=i*PI_F/4,b=(i+1)*PI_F/4;
             C2D_DrawLine(550+cosf(a)*40,350+sinf(a)*40,rune,550+cosf(b)*40,350+sinf(b)*40,rune,2,.18f);
         }
+    }
+    if(g.dungeon.relicOnFloor&&onScreen(DUNGEON_RELIC_X,DUNGEON_RELIC_Y,24)){
+        C2D_DrawCircleSolid(DUNGEON_RELIC_X,DUNGEON_RELIC_Y,.25f,11,C2D_Color32(166,90,224,92));
+        dunRelicSymbol(DUNGEON_RELIC_X,DUNGEON_RELIC_Y,.27f,1.05f);
     }
     if(onScreen(DUNGEON_SCOTT_X,DUNGEON_SCOTT_Y,40))
         dunAltar(DUNGEON_ALTAR_C*20.f,DUNGEON_ALTAR_R*20.f,DUNGEON_ALTAR_COLS*20.f,DUNGEON_ALTAR_ROWS*20.f,.24f,

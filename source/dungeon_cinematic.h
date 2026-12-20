@@ -151,19 +151,75 @@ static void dunIntroTop(void){
     else if(t<22.1f)dunDialogue(1,"JOSH","and will be arriving shortly.",NULL,t-20.f);
     else dunDialogue(-1,"DUNGEON","Drake leaves through a hidden portal.","Josh remains behind.",t-22.1f);
 }
-static void dunShiftTop(void){
+static void dunJames(float x,float y){
+    if(artReady)artGradeDraw(0,ART_PLAYER0_0+6,x-18,y-30,.40f,36,36,NULL);
+    else dunActor(x,y,38,4,false);
+}
+static void dunMidTop(void){
     float t=g.dungeon.time;
-    dunRoom(0,true,false);
-    if(t>=.8f){
+    dunRoom(0,true,!g.dungeon.rescued);
+    dunActor(200,89,47,1,t<1.25f);dunJames(200,158);
+    if(t>=1.85f){
+        float k=dunEase((t-2.65f)/.7f);
+        dunRelicSymbol(210-10*k,84+44*k-12*sinf(k*PI_F),.51f,1.15f);
+        if(k>=.98f)C2D_DrawCircleSolid(200,128,.50f,9,C2D_Color32(175,92,230,45));
+    }
+    if(t<2.2f)dunDialogue(1,"JOSH","A relic of the faithful...",NULL,t);
+    else if(t<4.3f)dunDialogue(1,"JOSH","Its power is gone!","How can this be?",t-2.2f);
+    else dunDialogue(10,"JAMES","He dropped a cult relic.","I should pick it up.",t-4.3f);
+}
+static void dunShiftTop(void){
+    float t=g.dungeon.time;bool revealed=t>=DUNGEON_RITUAL_REVEAL;
+    dunRoom(0,true,!revealed);dunJames(200,158);
+    if(!revealed){
+        float k=dunEase(t/2.4f),x=200-113*k,y=94+16*k;
+        dunActor(x,y,47,1,false);
+        if(t>=2.4f){
+            u32 eye=dunCol(241,205,255);
+            C2D_DrawCircleSolid(x-4,y-30,.57f,2,eye);C2D_DrawCircleSolid(x+4,y-30,.57f,2,eye);
+            for(int i=0;i<8;i++){
+                float a=i*PI_F/4+t*.9f;
+                C2D_DrawCircleSolid(53+cosf(a)*34,102+sinf(a)*20,.53f,2,dunCol(190,118,242));
+            }
+        }
+    }else{
         for(int i=0;i<8;i++){
             float a=i*PI_F/4+t*.6f,r=39+6*sinf(t*5+i);
             C2D_DrawCircleSolid(200+cosf(a)*r,96+sinf(a)*r,.35f,4,dunCol(170,89,228));
         }
         C2D_DrawCircleSolid(200,96,.28f,37,dunCol(55,25,85));
         dunActor(200,110,85,5,false);
-    }else dunActor(200,110,48,1,false);
-    dunDialogue(5,"JOSH",t<.8f?"The chamber falls quiet.":"A forbidden power awakens.",
-        t<.8f?"Scott could not be saved.":"PHASE TWO - ASCENDED PROPHET",10);
+    }
+    if(t<2.4f)dunDialogue(1,"JOSH","The ritual is not yet complete.",NULL,t);
+    else if(t<5.1f)dunDialogue(1,"JOSH","Give thy soul unto me.",NULL,t-2.4f);
+    else if(t>=6.2f)dunDialogue(5,"JOSH","A forbidden power awakens.","PHASE TWO - ASCENDED PROPHET",t-6.2f);
+    // The ritual itself is implied by a brief, dark violet transition.
+    if(t>=5.1f&&t<6.2f){
+        float opacity=t<5.5f?dunEase((t-5.1f)/.4f):1-dunEase((t-5.5f)/.7f);
+        dunRect(0,0,.90f,400,240,C2D_Color32(24,11,38,(int)(255*opacity)));
+    }
+}
+static void dunEndTop(void){
+    float t=g.dungeon.time;
+    dunRoom(0,true,false);
+    dunJames(200,158-12*dunEase((t-19.8f)/2.f));
+    if(t<23.f){
+        if(g.dungeon.endAscended&&t<.65f)dunActor(200,98,54-7*dunEase(t/.65f),5,false);
+        else dunActor(200,98,47,1,true);
+    }
+    if(t<3.f)dunDialogue(1,"JOSH","Please... spare me.",NULL,t);
+    else if(t<6.f)dunDialogue(1,"JOSH","I know where Drake is hiding.",NULL,t-3.f);
+    else if(t<9.f)dunDialogue(10,"JAMES","I will listen. Tell me where he is.",NULL,t-6.f);
+    else if(t<12.6f)dunDialogue(1,"JOSH","He's hiding in a big city","just north of here.",t-9.f);
+    else if(t<16.6f)dunDialogue(1,"JOSH","The cult gathered there in secret.","Our records are hidden in the city.",t-12.6f);
+    else if(t<19.8f)dunDialogue(1,"JOSH","Drake considers it sacred ground.","His sanctuary lies somewhere within.",t-16.6f);
+    else if(t<DUNGEON_END_DARK)dunDialogue(10,"JAMES","Then that's where I'm headed.",NULL,t-19.8f);
+    else if(t>=24.f)dunDialogue(-1,"DUNGEON","The prophet has been defeated.","Drake's trail leads north.",t-24.f);
+    // A quiet non-graphic cutaway closes the encounter; no injury imagery.
+    if(t>=DUNGEON_END_DARK&&t<24.3f){
+        float opacity=t<23.f?dunEase((t-DUNGEON_END_DARK)/.5f):t<24.f?1:1-dunEase((t-24.f)/.3f);
+        dunRect(0,0,.90f,400,240,C2D_Color32(0,0,0,(int)(255*opacity)));
+    }
 }
 static void dunSceneBottom(void){
     terminalBg();
@@ -177,9 +233,10 @@ static void dunSceneBottom(void){
         indexCenter("The choice cannot be undone.",5,310,176,.44f,muted);
         indexCenter("D-PAD / A  OR  TAP A CHOICE",5,310,208,.44f,gold);
     }else{
-        indexCenter(g.state==ST_DUNGEON_SHIFT?"THE FORBIDDEN RITUAL":"BENEATH HOLLOW CATHEDRAL",5,310,92,.53f,white);
-        float max=g.state==ST_DUNGEON_SHIFT?DUNGEON_SHIFT_SECONDS:DUNGEON_INTRO_SECONDS;
+        indexCenter(g.state==ST_DUNGEON_SHIFT?"THE FORBIDDEN RITUAL":g.state==ST_DUNGEON_MID?"THE CURSED RELIC":g.state==ST_DUNGEON_END?"THE PROPHET'S LAST WORDS":"BENEATH HOLLOW CATHEDRAL",5,310,92,.53f,white);
+        float max=g.state==ST_DUNGEON_SHIFT?DUNGEON_SHIFT_SECONDS:g.state==ST_DUNGEON_MID?DUNGEON_MID_SECONDS:g.state==ST_DUNGEON_END?DUNGEON_END_SECONDS:DUNGEON_INTRO_SECONDS;
         dunRect(30,135,.5f,260,5,dunCol(70,60,81));dunRect(30,135,.51f,260*clampf(g.dungeon.time/max,0,1),5,gold);
         if(g.state==ST_DUNGEON_INTRO)indexCenter("A / START: SKIP TO RESCUE CHOICE",5,310,200,.43f,muted);
+        else indexCenter("START: SKIP SCENE",5,310,200,.43f,muted);
     }
 }

@@ -208,3 +208,6 @@ Josh has a shared-platform telegraphed magic moveset. Phase one: Prophet’s Vol
 
 ### v74.6 — Combat Effects
 A separate one-byte combat effects preference preserves prior saves. Bounded, short-lived presentation events are cleared on map transitions or when disabled.
+
+### v75.0 — The Prophet's Last Words
+Midpoint, phase transition and ending scenes are gated once per run. Story inventory has separate capacity; the relic remains reachable after the encounter. Both branches and skipped scenes award progression once. No Chapter 2 map or randomized spawn yet.

@@ -91,3 +91,10 @@ Josh uses three magical attacks in his first phase: Prophet’s Volley (ranged s
 ### v74.6 — Combat Effects
 
 New persistent **Combat Effects** toggle on the main and pause menus (off by default). Enables brief stylized red and gold hit particles and a non-graphic defeat pulse; turning it off immediately clears the optional effects. The fixed-size effects pool avoids per-kill allocations or save writes. Josh’s moveset and all routes are unchanged.
+
+### v75.0 — The Prophet’s Last Words
+
+- Josh drops a Cursed Cult Relic in a new half-health cinematic. Walk over the violet-marked pickup to add it to Items; story items do not consume medical bag slots. The item remains available until collected.
+- If Scott was not rescued, Josh approaches the altar and invokes a forbidden ritual, presented through a non-graphic magical transition. The ascended fight remains intact.
+- Both paths conclude with Josh's plea and the revelation of Drake's hiding place in a big city to the north, followed by a non-graphic cutaway. Ordinary survival waves resume only after the ending.
+- Chapter 2 and the relic’s future spawn rate have not been added.

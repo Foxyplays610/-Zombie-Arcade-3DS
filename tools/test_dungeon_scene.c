@@ -10,6 +10,8 @@ typedef uint32_t u32;
 #define ST_DUNGEON_INTRO 1
 #define ST_DUNGEON_CHOICE 2
 #define ST_DUNGEON_SHIFT 3
+#define ST_DUNGEON_MID 4
+#define ST_DUNGEON_END 5
 #include "../source/dungeon_story.h"
 static struct { int state; DungeonStory dungeon; } g;
 static bool catArtReady=true,artReady=true,divineArtReady=true,spriteExtraReady=true;
@@ -22,6 +24,8 @@ static void dunAltar(float x,float y,float w,float h,float z,bool occupied){
 static u32 dunCol(int a,int b,int c){return (u32)a|((u32)b<<8)|((u32)c<<16);}
 static void drawStub(float ignored,...){(void)ignored;}
 static void textStub(const char *ignored,...){(void)ignored;}
+#define C2D_Color32(r,g,b,a) (dunCol(r,g,b)|((u32)(a)<<24))
+#define dunRelicSymbol drawStub
 #define dunRect drawStub
 #define dunPerson drawStub
 #define dunCage drawStub
@@ -49,9 +53,24 @@ int main(void){
         g.dungeon.time=i/60.f;dunIntroTop();verify(true);
     }
     g.state=ST_DUNGEON_CHOICE;g.dungeon.time=0;dunIntroTop();verify(true);dunSceneBottom();
-    g.state=ST_DUNGEON_SHIFT;
-    for(int i=0;i<(int)(DUNGEON_SHIFT_SECONDS*60);i++){
-        g.dungeon.time=i/60.f;dunShiftTop();verify(false);
+    g.state=ST_DUNGEON_MID;
+    for(int rescued=0;rescued<2;rescued++){
+        g.dungeon.rescued=rescued;
+        for(int i=0;i<(int)(DUNGEON_MID_SECONDS*60);i++){
+            g.dungeon.time=i/60.f;dunMidTop();verify(!rescued);
+        }
     }
-    puts("Scott and altar: all introduction frames and rescue choice visible; second-phase altar empty.");
+    g.state=ST_DUNGEON_SHIFT;g.dungeon.rescued=false;
+    for(int i=0;i<(int)(DUNGEON_SHIFT_SECONDS*60);i++){
+        g.dungeon.time=i/60.f;dunShiftTop();verify(g.dungeon.time<DUNGEON_RITUAL_REVEAL);
+    }
+    g.state=ST_DUNGEON_END;
+    for(int branch=0;branch<2;branch++){
+        g.dungeon.endAscended=branch;
+        for(int i=0;i<(int)(DUNGEON_END_SECONDS*60);i++){
+            g.dungeon.time=i/60.f;dunEndTop();verify(false);
+        }
+        dunSceneBottom();
+    }
+    puts("Scott and altar: every intro, midpoint, ritual and ending frame passed on both branches.");
 }

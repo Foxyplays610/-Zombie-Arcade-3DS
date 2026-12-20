@@ -406,7 +406,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT, ST_DUNGEON_MID, ST_DUNGEON_END } State;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
 static LightingMode lightingMode=LIGHT_CYCLE;
 static const char *LIGHT_MODES[LIGHT_COUNT]={"CYCLE","DAY","NORMAL","NIGHT","DUSK"};
@@ -443,6 +443,7 @@ typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weap
 typedef struct {
     State state;
     DungeonStory dungeon;
+    unsigned cultRelics; // story inventory; separate from medical bag capacity
     JoshAttack joshAttack;
     float px, py, face, invuln, fireCd;
     float gunKick, muzzleT, swingAngle, damageFlash; // presentation timers only
@@ -675,8 +676,8 @@ static bool nearestCrate(int *bestCol,int *bestRow) {
     return true;
 }
 // Context actions and inventory. All equipment and loot reset with the run.
-enum { LOOT_NONE,LOOT_EMPTY,LOOT_SILENCER,LOOT_SHOES,LOOT_DAMAGE,LOOT_MEDKIT,LOOT_BANDAGE,LOOT_AMMO,LOOT_SHOTGUN,LOOT_SMG,LOOT_BAGFULL,LOOT_BARRICADE,LOOT_UNBAR,LOOT_DOOR_BUSY,LOOT_REST,LOOT_BROKEN,LOOT_RELOADING,LOOT_NO_AMMO,LOOT_HEAL,LOOT_COUNT };
-static const char *LOOT_MESSAGES[LOOT_COUNT]={"","NO CONTAINER IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT","FOUND: BANDAGE","FOUND: AMMUNITION","FOUND: SHOTGUN","FOUND: SMG","BACKPACK FULL","SAFEHOUSE BARRICADED","BARRICADE REMOVED","CLEAR THE DOOR FIRST","SAFEHOUSE: RESTED & RESUPPLIED","BARRICADE BROKEN!","RELOADING","OUT OF AMMO","HEALED"};
+enum { LOOT_NONE,LOOT_EMPTY,LOOT_SILENCER,LOOT_SHOES,LOOT_DAMAGE,LOOT_MEDKIT,LOOT_BANDAGE,LOOT_AMMO,LOOT_SHOTGUN,LOOT_SMG,LOOT_BAGFULL,LOOT_BARRICADE,LOOT_UNBAR,LOOT_DOOR_BUSY,LOOT_REST,LOOT_BROKEN,LOOT_RELOADING,LOOT_NO_AMMO,LOOT_HEAL,LOOT_RELIC,LOOT_COUNT };
+static const char *LOOT_MESSAGES[LOOT_COUNT]={"","NO CONTAINER IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT","FOUND: BANDAGE","FOUND: AMMUNITION","FOUND: SHOTGUN","FOUND: SMG","BACKPACK FULL","SAFEHOUSE BARRICADED","BARRICADE REMOVED","CLEAR THE DOOR FIRST","SAFEHOUSE: RESTED & RESUPPLIED","BARRICADE BROKEN!","RELOADING","OUT OF AMMO","HEALED","FOUND: CURSED CULT RELIC"};
 static void notice(int result){g.lootNotice=2.2f;g.lootResult=result;}
 static void addAmmo(int gun,int n){
     g.ammo[gun]+=n;if(g.ammo[gun]>GUNS[gun].maxReserve)g.ammo[gun]=GUNS[gun].maxReserve;
@@ -838,11 +839,24 @@ static void dungeonSelectRescue(bool save){
     if(g.ammo[G_PISTOL]+g.mag[G_PISTOL]<110)addAmmo(G_PISTOL,120-g.ammo[G_PISTOL]-g.mag[G_PISTOL]);
     g.invuln=1.0f;g.state=ST_PLAY;audioPlaySfx(SFX_LEVEL);
 }
+static void dungeonFinishMid(void){
+    if(g.dungeon.phase!=DUNGEON_MID)return;
+    dungeonStoryFinishMid(&g.dungeon);
+    joshReset(&g.joshAttack,false);
+    memset(g.bullets,0,sizeof g.bullets);g.invuln=1.2f;g.state=ST_PLAY;
+}
+static bool dungeonCollectRelic(void){
+    if(currentMap!=DUNGEON_MAP||!g.dungeon.relicOnFloor||
+       dist2(g.px,g.py,DUNGEON_RELIC_X,DUNGEON_RELIC_Y)>=15*15)return false;
+    if(!dungeonStoryCollectRelic(&g.dungeon))return false;
+    if(g.cultRelics<999)g.cultRelics++;
+    notice(LOOT_RELIC);audioPlaySfx(SFX_MENU_CONFIRM);return true;
+}
 static void dungeonFinishShift(void){
     if(g.dungeon.phase!=DUNGEON_SHIFT)return;
     dungeonStoryFinishShift(&g.dungeon);
     joshReset(&g.joshAttack,true);
-    Zombie *z=&g.zombies[0];z->hp=z->maxHp=JOSH_SECOND_HP;z->burn=z->hitT=0;z->spitCd=1.2f;z->alerted=true;
+    Zombie *z=&g.zombies[0];z->x=DUNGEON_JOSH_X;z->y=DUNGEON_JOSH_Y;z->hp=z->maxHp=JOSH_SECOND_HP;z->burn=z->hitT=0;z->spitCd=1.2f;z->alerted=true;
     memset(g.bullets,0,sizeof g.bullets);g.invuln=1.2f;g.state=ST_PLAY;
 }
 static void startRunAt(int map){resetRunAt(map);visitTravelLocation(map);if(map==DUNGEON_MAP)dungeonBegin();}
@@ -1048,17 +1062,34 @@ static void dropRareWeapon(float x, float y) {
 
 static void joshClearAttacks(void);
 static bool dungeonDamageCheck(Zombie *z){
-    if(!z->prophet||!dungeonStoryNeedsShift(&g.dungeon,z->hp,z->maxHp))return false;
-    if(z->hp<1)z->hp=1;
-    combatClear(&combatEffects);joshClearAttacks();dungeonStoryShift(&g.dungeon);g.state=ST_DUNGEON_SHIFT;audioPlaySfx(SFX_LEVEL);return true;
+    if(!z->prophet)return false;
+    if(dungeonStoryNeedsMid(&g.dungeon,z->hp,z->maxHp)){
+        // Keep the midpoint playable even if a large damage source crosses it.
+        z->hp=(z->maxHp+1)/2;z->burn=z->hitT=0;
+        combatClear(&combatEffects);joshClearAttacks();dungeonStoryMid(&g.dungeon);
+        g.state=ST_DUNGEON_MID;audioPlaySfx(SFX_LEVEL);return true;
+    }
+    if(dungeonStoryNeedsShift(&g.dungeon,z->hp,z->maxHp)){
+        if(z->hp<1)z->hp=1;
+        combatClear(&combatEffects);joshClearAttacks();dungeonStoryShift(&g.dungeon);
+        g.state=ST_DUNGEON_SHIFT;audioPlaySfx(SFX_LEVEL);return true;
+    }
+    return false;
+}
+static void dungeonFinishEnd(void){
+    if(!dungeonStoryFinishEnd(&g.dungeon))return;
+    Zombie *z=&g.zombies[0];
+    z->active=false;g.score+=2500;g.waveDelay=2.f;g.combo++;
+    g.state=ST_PLAY;g.invuln=1.2f;
+    audioPlaySfx(SFX_LEVEL);if(g.dungeon.endReward)dropRareWeapon(z->x,z->y);
 }
 static void killZombie(Zombie *z, bool canDrop) {
     if(!z->active)return; // multiple damage sources must not count the same defeat twice
     if(z->prophet){
-        if(dungeonDamageCheck(z)||g.dungeon.phase==DUNGEON_SHIFT)return;
-        combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,true);
-        joshClearAttacks();z->active=false;g.dungeon.phase=DUNGEON_DONE;g.score+=2500;g.waveDelay=2.f;
-        g.combo++;audioPlaySfx(SFX_LEVEL);if(canDrop)dropRareWeapon(z->x,z->y);return;
+        if(dungeonDamageCheck(z)||!dungeonStoryBeginEnd(&g.dungeon,canDrop))return;
+        combatClear(&combatEffects);joshClearAttacks();z->hp=0;z->burn=z->hitT=0;
+        memset(g.bullets,0,sizeof g.bullets);
+        g.state=ST_DUNGEON_END;audioPlaySfx(SFX_MENU_CONFIRM);return;
     }
     combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,true);
     z->active = false;
@@ -1112,7 +1143,7 @@ static void swingMelee(void) {
         z->hp -= (w->damage + 1);
         z->hitT=.12f;
         if(dungeonDamageCheck(z))return;
-        if (z->hp <= 0) killZombie(z, true);
+        if (z->hp <= 0){killZombie(z, true);if(g.state!=ST_PLAY)return;}
         else combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,false);
     }
 }
@@ -1156,6 +1187,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     if (!mapBlockedBody(g.px, nextY, 7.0f)) g.py = nextY;
     if(routeAtExit(currentMap,g.px,g.py,mx,my)){beginTravel(routeNext(currentMap));return;}
     if(updateContamination(dt))return;
+    dungeonCollectRelic();
 
     updateCamera();
 
@@ -1241,7 +1273,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             z->hitT=.12f;
             if(dungeonDamageCheck(z))return;
             if (z->hp <= 0) {
-                killZombie(z, true);
+                killZombie(z, true);if(g.state!=ST_PLAY)return;
             } else {
                 combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,false);
                 if (b->fire) {            // fire rounds set the target burning
@@ -1268,7 +1300,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             if (z->burnTick <= 0) {
                 z->burnTick += 0.5f;
                 --z->hp;if(dungeonDamageCheck(z))return;
-                if(z->hp<=0){killZombie(z,true);continue;}
+                if(z->hp<=0){killZombie(z,true);if(g.state!=ST_PLAY)return;continue;}
             }
         }
 
@@ -1417,7 +1449,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                     for (int j = 0; j < MAX_ZOMBIES; j++){
                         Zombie *z=&g.zombies[j];if(!z->active)continue;
                         if(z->kind==Z_TITAN){z->hp-=z->maxHp/3;z->armor=0;if(z->hp<=0)killZombie(z,false);}
-                        else if(z->prophet){z->hp-=z->maxHp/3;if(dungeonDamageCheck(z))return;if(z->hp<=0)killZombie(z,false);}
+                        else if(z->prophet){z->hp-=z->maxHp/3;if(dungeonDamageCheck(z))return;if(z->hp<=0){killZombie(z,false);if(g.state!=ST_PLAY)return;}}
                         else killZombie(z,false);
                     }
                     break;
@@ -2477,6 +2509,7 @@ static void drawMapPanel(void){
         for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active&&(currentMap!=0||hospitalUpperRow((int)(g.zombies[i].y/20))==upper))
             C2D_DrawCircleSolid(x0+(g.zombies[i].x/20-c0)*cell,y0+(g.zombies[i].y/20-r0)*cell,.26f,2.6f,hudCol(241,82,75));
     }
+    if(currentMap==DUNGEON_MAP&&g.dungeon.relicOnFloor)C2D_DrawCircleSolid(x0+(DUNGEON_RELIC_X/20-c0)*cell,y0+(DUNGEON_RELIC_Y/20-r0)*cell,.27f,2.5f,hudCol(207,132,250));
     C2D_DrawCircleSolid(x0+(g.px/20-c0)*cell,y0+(g.py/20-r0)*cell,.27f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
     drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":currentMap==DIRT_ROAD_MAP?"DIRT ROAD":currentMap==FOREST_MAP?"FOREST":currentMap==DUNGEON_MAP?"DUNGEON":"GROUND ZERO",lx,77,.50f,gold);
@@ -2493,7 +2526,7 @@ static void drawMapPanel(void){
         drawText("NORTH: DIRT ROAD",lx,128,.33f,hudCol(205,177,121));
     }else if(currentMap==2){
         drawText("GREEN: FALLOUT",lx,104,.34f,hudCol(160,213,121));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText(secretRoomOpen?"ARCHIVE OPEN":"WAVE 3: ARCHIVE",lx,128,.33f,c);
-    }else if(currentMap==DUNGEON_MAP){drawText("THRONE / RITUAL",lx,104,.34f,gold);drawText("JOSH: PROPHET",lx,116,.34f,c);
+    }else if(currentMap==DUNGEON_MAP){drawText("THRONE / RITUAL",lx,104,.34f,gold);drawText("JOSH: PROPHET",lx,116,.34f,c);if(g.dungeon.relicOnFloor)drawText("VIOLET: RELIC",lx,128,.34f,hudCol(207,132,250));
     }else if(currentMap==3){drawText("PURPLE: NAVE",lx,104,.34f,hudCol(181,129,213));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText("WAVE 5: PRIEST",lx,128,.34f,c);}
     if(currentMap==HIGHWAY_MAP){drawText("EAST: YARD",lx,104,.36f,c);drawText("WAVE 5: EXIT",lx,116,.36f,gold);}
     if(currentMap==DIRT_ROAD_MAP){drawText("NORTH: GROUND ZERO",lx,104,.32f,c);drawText("GREEN: FALLOUT",lx,116,.34f,hudCol(160,213,121));drawText("TAN: DIRT TRACK",lx,128,.34f,gold);}
@@ -2513,12 +2546,17 @@ static void drawInventory(void){
         if(g.owned[k])snprintf(buf,sizeof buf,"%d / %d",g.mag[k],g.ammo[k]);else snprintf(buf,sizeof buf,"LOCKED");
         drawText(buf,x+38,98,.36f,g.owned[k]?white:muted);
     }
-    hudPanel(6,121,151,39,false);hudArt(ART_MEDKIT,10,124,31);
-    snprintf(buf,sizeof buf,"MEDKIT x%d",g.medkits);drawText(buf,45,126,.46f,white);drawText("TAP: +2 LIFE",45,144,.33f,gold);
-    hudPanel(163,121,151,39,false);
+    hudPanel(6,121,151,32,false);hudArt(ART_MEDKIT,10,123,26);
+    snprintf(buf,sizeof buf,"MEDKIT x%d",g.medkits);drawText(buf,45,126,.46f,white);drawText("TAP: +2 LIFE",45,140,.33f,gold);
+    hudPanel(163,121,151,32,false);
     C2D_DrawRectSolid(173,130,.3f,24,15,hudCol(207,190,154));C2D_DrawRectSolid(181,130,.31f,8,15,hudCol(154,110,87));
-    snprintf(buf,sizeof buf,"BANDAGE x%d",g.bandages);drawText(buf,203,126,.43f,white);drawText("TAP: +1 LIFE",203,144,.33f,gold);
-    hudPanel(6,164,308,28,false);
+    snprintf(buf,sizeof buf,"BANDAGE x%d",g.bandages);drawText(buf,203,126,.43f,white);drawText("TAP: +1 LIFE",203,140,.33f,gold);
+    hudPanel(6,154,308,12,g.cultRelics>0);
+    if(g.cultRelics){
+        snprintf(buf,sizeof buf,"STORY: CURSED CULT RELIC x%u",g.cultRelics);
+        drawText(buf,11,155,.33f,gold);dunRelicSymbol(301,160,.36f,0.50f);
+    }else drawText("STORY ITEMS: NONE",11,155,.33f,muted);
+    hudPanel(6,167,308,25,false);
     snprintf(buf,sizeof buf,"BAG %d/%d",g.medkits+g.bandages,BAG_CAP);drawText(buf,11,168,.40f,gold);
     for(int i=0;i<BAG_CAP;i++)hudRect(11+11*i,182,9,5,i<g.medkits+g.bandages?gold:hudCol(68,83,84));
     snprintf(buf,sizeof buf,"DMG +%d",g.damageUpgrade);drawText(buf,94,168,.40f,white);
@@ -2796,7 +2834,7 @@ static int measuredFps=0;
 static void drawBottom(void){
     if(g.state==ST_BOOT){drawBootBottom();return;}
     if(g.state==ST_LOADING){drawTravelBottom();return;}
-    if(g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT){dunSceneBottom();return;}
+    if(g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END){dunSceneBottom();return;}
     if(g.state==ST_DEATH||g.state==ST_LOG){drawStoryBottom();return;}
     terminalBg();
     if(g.state==ST_INDEX){drawIndexMenuBottom();return;}
@@ -2839,7 +2877,9 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     if(g.state==ST_BOOT)drawBootTop();
     else if(g.state==ST_LOADING)drawTravelTop();
     else if(g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE)dunIntroTop();
+    else if(g.state==ST_DUNGEON_MID)dunMidTop();
     else if(g.state==ST_DUNGEON_SHIFT)dunShiftTop();
+    else if(g.state==ST_DUNGEON_END)dunEndTop();
     else if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
     else if(g.state==ST_DEATH)drawDeathScreen();
     else if(g.state==ST_LOG)drawLoreScreen();
@@ -3067,18 +3107,42 @@ int main(void) {
         joshCombatStep(&g.zombies[0],2.f,50);
         if(g.shield||g.lives!=livesBefore)return 75;
         g.zombies[0].hp=1;
-        if(dungeonDamageCheck(&g.zombies[0]))return 44;
-        killZombie(&g.zombies[0],false);
-        if(g.dungeon.phase!=DUNGEON_DONE||g.zombies[0].active||g.state!=ST_PLAY||g.joshAttack.stage!=JOSH_IDLE)return 45;
-        for(int k=0;k<MAX_BULLETS;k++)if(g.bullets[k].active&&g.bullets[k].hostile)return 76;
-        // Direct Level Select runs the same cinematic and choice. A lethal hit
-        // must not skip the alternate phase.
-        startRunAt(DUNGEON_MAP);dungeonOffer();dungeonSelectRescue(false);
-        g.zombies[0].hp=-20;
-        killZombie(&g.zombies[0],false);
-        if(g.state!=ST_DUNGEON_SHIFT||g.dungeon.rescued||!g.zombies[0].active)return 46;
-        g.dungeon.time=1.8f;
+        if(!dungeonDamageCheck(&g.zombies[0])||g.state!=ST_DUNGEON_MID||g.zombies[0].hp!=JOSH_FIRST_HP/2)return 44;
+        const float midSamples[]={.2f,2.6f,3.5f,5.8f};
+        for(unsigned i=0;i<sizeof midSamples/sizeof midSamples[0];i++){
+            g.dungeon.time=midSamples[i];
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        dungeonFinishMid();
+        if(!g.dungeon.relicOnFloor||g.state!=ST_PLAY)return 80;
+        g.px=DUNGEON_RELIC_X;g.py=DUNGEON_RELIC_Y;updateCamera();
+        if(!dungeonCollectRelic()||g.cultRelics!=1||dungeonCollectRelic())return 81;
+        bottomTab=1;
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        g.zombies[0].hp=0;int beforeEnd=g.score;
+        killZombie(&g.zombies[0],false);
+        if(g.state!=ST_DUNGEON_END||g.dungeon.endAscended||g.score!=beforeEnd)return 82;
+        const float endSamples[]={.5f,3.9f,7.f,10.4f,14.1f,17.8f,20.8f,23.2f,25.f};
+        for(unsigned i=0;i<sizeof endSamples/sizeof endSamples[0];i++){
+            g.dungeon.time=endSamples[i];
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        dungeonFinishEnd();dungeonFinishEnd();
+        if(g.dungeon.phase!=DUNGEON_DONE||g.zombies[0].active||g.state!=ST_PLAY||g.joshAttack.stage!=JOSH_IDLE||g.score!=beforeEnd+2500||g.cultRelics!=1)return 45;
+        for(int k=0;k<MAX_BULLETS;k++)if(g.bullets[k].active&&g.bullets[k].hostile)return 76;
+        // Direct select and a large hit must not skip the midpoint or transformation.
+        startRunAt(DUNGEON_MAP);dungeonOffer();dungeonSelectRescue(false);
+        if(g.cultRelics!=0)return 83;
+        g.zombies[0].hp=-20;killZombie(&g.zombies[0],false);
+        if(g.state!=ST_DUNGEON_MID||g.dungeon.rescued)return 84;
+        dungeonFinishMid();
+        g.zombies[0].hp=-20;killZombie(&g.zombies[0],false);
+        if(g.state!=ST_DUNGEON_SHIFT||g.dungeon.rescued||!g.zombies[0].active)return 46;
+        const float shiftSamples[]={.4f,2.8f,4.1f,5.5f,6.8f,8.5f};
+        for(unsigned i=0;i<sizeof shiftSamples/sizeof shiftSamples[0];i++){
+            g.dungeon.time=shiftSamples[i];
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
         dungeonFinishShift();
         if(g.dungeon.phase!=DUNGEON_FIGHT2||g.zombies[0].hp!=JOSH_SECOND_HP||g.state!=ST_PLAY||!g.joshAttack.ascended)return 47;
         g.px=DUNGEON_JOSH_X;g.py=DUNGEON_JOSH_Y+30;updateCamera();
@@ -3093,11 +3157,19 @@ int main(void) {
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         }
         if(g.wave!=0||!g.zombies[0].active)return 48;
-        killZombie(&g.zombies[0],false);
-        if(g.dungeon.phase!=DUNGEON_DONE||g.zombies[0].active)return 49;
+        g.zombies[0].hp=0;killZombie(&g.zombies[0],false);
+        if(g.state!=ST_DUNGEON_END||!g.dungeon.endAscended)return 85;
+        for(unsigned i=0;i<sizeof endSamples/sizeof endSamples[0];i++){
+            g.dungeon.time=endSamples[i];
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        dungeonFinishEnd();
+        if(g.dungeon.phase!=DUNGEON_DONE||g.zombies[0].active||!g.dungeon.relicOnFloor)return 49;
+        g.px=DUNGEON_RELIC_X;g.py=DUNGEON_RELIC_Y;
+        if(!dungeonCollectRelic()||g.cultRelics!=1)return 86;
         g.waveDelay=0;update(1.f/60,0,(circlePosition){0,0},(circlePosition){0,0});
         if(g.wave!=1||g.toSpawn<=0)return 50;
-        puts("Dungeon: Cathedral gate, direct select, cutscene frames, rescue and transformation paths, lethal-hit guard, post-boss waves passed.");
+        puts("Dungeon: route, rescue choice, midpoint collectible, ritual and ending scenes on both branches, score guard and post-boss waves passed.");
         travelArchive=savedTravel;
         pcSetSceneLabel("ZOMBIE ARCADE");
         selectedLevel=0;resetGame();lightingMode=LIGHT_NIGHT;
@@ -3208,7 +3280,7 @@ int main(void) {
                 else if(bottomTab==2&&touch.px>=204&&touch.px<312&&touch.py>=168&&touch.py<191)openTravelerMap(ST_PLAY);
                 else if(bottomTab==3)indexTouch(touch.px,touch.py);
                 else if(bottomTab==1&&touch.py>=73&&touch.py<117){selectGun((touch.px-6)/104);}
-                else if(bottomTab==1&&touch.py>=121&&touch.py<160)useHeal(touch.px<160);
+                else if(bottomTab==1&&touch.py>=121&&touch.py<153)useHeal(touch.px<160);
             }
             if(searchPressed&&g.state==ST_PLAY)searchContainer();
         }
@@ -3245,8 +3317,15 @@ int main(void) {
             if(down&(KEY_DRIGHT|KEY_DDOWN))g.dungeon.yes=false;
             if((down&KEY_TOUCH)&&touch.py>=98&&touch.py<162&&((touch.px>=8&&touch.px<152)||(touch.px>=168&&touch.px<312)))dungeonSelectRescue(touch.px<160);
             else if(down&KEY_A)dungeonSelectRescue(g.dungeon.yes);
-        } else if(g.state==ST_DUNGEON_SHIFT){
-            g.dungeon.time+=1.f/60.f;if(g.dungeon.time>=DUNGEON_SHIFT_SECONDS)dungeonFinishShift();
+        } else if(g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_END){
+            float before=g.dungeon.time;g.dungeon.time+=1.f/60.f;
+            unsigned cues=dungeonBossCues(g.dungeon.phase,before,g.dungeon.time);
+            if(cues&DUN_BOSS_CUE_MAGIC)audioPlaySfx(SFX_LEVEL);
+            else if(cues&DUN_BOSS_CUE_DIALOGUE)audioPlaySfx(SFX_MENU);
+            bool skip=g.dungeon.time>1.f&&(down&KEY_START);
+            if(g.state==ST_DUNGEON_MID&&(skip||g.dungeon.time>=DUNGEON_MID_SECONDS))dungeonFinishMid();
+            else if(g.state==ST_DUNGEON_SHIFT&&(skip||g.dungeon.time>=DUNGEON_SHIFT_SECONDS))dungeonFinishShift();
+            else if(g.state==ST_DUNGEON_END&&(skip||g.dungeon.time>=DUNGEON_END_SECONDS))dungeonFinishEnd();
         } else if(g.state==ST_TITLE) {
             if(down&KEY_START)break;
             if(down&KEY_DUP){menuSelection=(menuSelection+MAIN_MENU_COUNT-1)%MAIN_MENU_COUNT;audioPlaySfx(SFX_MENU);}
@@ -3385,7 +3464,7 @@ int main(void) {
         if(before==ST_PLAY&&g.state!=ST_PLAY)flushDefeatRecords();
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         // The physical slider controls depth; 2DS and slider-zero use only

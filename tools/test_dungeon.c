@@ -8,14 +8,37 @@ int main(void){
     dungeonStoryOffer(&s);assert(s.phase==DUNGEON_CHOICE);
     assert(dungeonStoryChoose(&s,true)&&s.rescued&&s.phase==DUNGEON_FIGHT1);
     for(int hp=100;hp>=-100;hp--)assert(!dungeonStoryNeedsShift(&s,hp,100));
-    assert(!dungeonStoryChoose(&s,false));
+    assert(!dungeonStoryChoose(&s,false)&&!dungeonStoryBeginEnd(&s,true));
+    assert(!dungeonStoryNeedsMid(&s,51,100)&&dungeonStoryNeedsMid(&s,50,100));
+    dungeonStoryMid(&s);assert(s.phase==DUNGEON_MID&&s.midPlayed&&!s.relicOnFloor);
+    dungeonStoryFinishMid(&s);assert(s.phase==DUNGEON_FIGHT1&&s.relicOnFloor);
+    assert(dungeonStoryCollectRelic(&s)&&!dungeonStoryCollectRelic(&s));
+    assert(!dungeonStoryNeedsMid(&s,0,100)&&!dungeonStoryNeedsShift(&s,0,100));
+    assert(dungeonStoryBeginEnd(&s,true)&&!s.endAscended&&s.endReward&&s.phase==DUNGEON_END);
+    assert(!dungeonStoryBeginEnd(&s,true)&&dungeonStoryFinishEnd(&s)&&!dungeonStoryFinishEnd(&s));
     dungeonStoryBegin(&s);dungeonStoryOffer(&s);assert(dungeonStoryChoose(&s,false)&&!s.rescued);
-    assert(!dungeonStoryNeedsShift(&s,31,100));
-    assert(dungeonStoryNeedsShift(&s,30,100));
-    assert(dungeonStoryNeedsShift(&s,-50,100));
+    assert(dungeonStoryNeedsMid(&s,-50,100)&&!dungeonStoryNeedsShift(&s,-50,100));
+    dungeonStoryMid(&s);dungeonStoryFinishMid(&s);
+    assert(!dungeonStoryNeedsShift(&s,31,100)&&dungeonStoryNeedsShift(&s,30,100));
+    assert(dungeonStoryNeedsShift(&s,-50,100)&&!dungeonStoryBeginEnd(&s,true));
     dungeonStoryShift(&s);assert(s.phase==DUNGEON_SHIFT&&!dungeonStoryNeedsShift(&s,0,100));
     dungeonStoryFinishShift(&s);assert(s.phase==DUNGEON_FIGHT2);
     assert(!dungeonStoryNeedsShift(&s,-50,100)&&!dungeonStoryChoose(&s,true));
+    assert(dungeonStoryBeginEnd(&s,false)&&s.endAscended&&!s.endReward);
+    assert(dungeonStoryFinishEnd(&s)&&s.relicOnFloor); // missed item remains collectible
+    assert(dungeonStoryCollectRelic(&s)&&!dungeonStoryCollectRelic(&s));
+    static const DungeonPhase scenes[]={DUNGEON_MID,DUNGEON_SHIFT,DUNGEON_END};
+    static const float durations[]={DUNGEON_MID_SECONDS,DUNGEON_SHIFT_SECONDS,DUNGEON_END_SECONDS};
+    static const int dialog[]={3,3,8};
+    for(int i=0;i<3;i++){
+        int magic=0,lines=0;float t=0;
+        for(int n=0;n<(int)(durations[i]*60)+2;n++){
+            float after=t+1.f/60;
+            unsigned cues=dungeonBossCues(scenes[i],t,after);t=after;
+            magic+=!!(cues&DUN_BOSS_CUE_MAGIC);lines+=!!(cues&DUN_BOSS_CUE_DIALOGUE);
+        }
+        assert(magic==1&&lines==dialog[i]);
+    }
     // Advance at 60 fps exactly as the game loop does. Each shot/portal
     // and cage cue must occur once, including on fractional timestamps.
     unsigned shot1=0,shot2=0,portal=0,cage=0;float before=0;
@@ -29,5 +52,5 @@ int main(void){
     assert(shot1==1&&shot2==1&&portal==1&&cage==1);
     assert(DUN_SHOT_ONE<DUN_SHOT_TWO&&DUN_SHOT_TWO<DUN_PORTAL&&DUN_PORTAL<DUN_RITUAL&&DUN_RITUAL<DUNGEON_INTRO_SECONDS);
     assert(dungeonIntroCues(DUN_SHOT_ONE,DUN_SHOT_ONE+.01f)==0);
-    puts("Dungeon story: rescue choice, threshold, lethal-hit protection and irreversible phase-two transition passed.");
+    puts("Dungeon story: both branches, midpoint and relic, phase and ending gates, one-time rewards, cue timing and irreversible choice passed.");
 }

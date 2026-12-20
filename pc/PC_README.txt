@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v74.6. Standalone local single-player game.
+Based on the original 3DS v75.0. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
@@ -49,3 +49,7 @@ Dungeon: At the throne cinematic press Enter to skip to the rescue choice. Use a
 
 Combat Effects (title and pause menus): optional brief hit/defeat particles;
 Off by default. The preference is saved separately and gameplay is unchanged.
+
+Dungeon: a Cursed Cult Relic drops after the first-phase midpoint; walk over
+it to collect it. Story items appear in Items and do not occupy medical bag slots.
+Esc (Start on 3DS) can skip the new cinematics.
