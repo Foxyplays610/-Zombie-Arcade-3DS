@@ -608,6 +608,13 @@
       "desc": "Foxyplays610's hand-drawn shotgun idle and firing sprites have been adapted for all directions and lighting grades. The firing pose uses the original orange pixel flash. Gameplay and the suppressed variant remain unchanged.",
       "commit": "SHOTGUN77",
       "sourceIndex": 91
+    },
+    {
+      "version": 78.0,
+      "title": "THE SURVIVOR REDESIGN",
+      "desc": "Foxyplays610's original James sprite is adapted into twelve detailed 32-pixel frames: idle and two steps in each direction, with white shirt, blue trousers, brown hair and gray pack. All four lighting grades and the existing HUD and cinematic uses share the new art.",
+      "commit": "JAMES78",
+      "sourceIndex": 92
     }
   ],
   "maps": {

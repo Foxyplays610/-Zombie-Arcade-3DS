@@ -115,3 +115,7 @@ The title and pause menus now use weathered wood, warm brass and a dusk skyline.
 ### v77.0 — The Shotgun Redesign
 
 Foxyplays610’s original normal and firing shotgun drawings are adapted to the existing top-down weapon atlas. The firing body and orange flash use the existing visual firing timer and wall-visibility check. All directions, lighting grades and mirrors are supported. Damage, timing, collision, other weapons and the suppressed variant are unchanged.
+
+### v78.0 — The Survivor Redesign
+
+Foxyplays610’s original James artwork now supplies the four directions and three animation poses of the player sprite, adapted to the existing 32-pixel perspective. The same cells appear in gameplay, HUD character art and dungeon dialogue scenes. All four lighting grades are generated in the same 512×512 atlas. Movement, weapons, hitboxes, camera and the maps are unchanged.

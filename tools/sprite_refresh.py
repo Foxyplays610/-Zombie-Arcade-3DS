@@ -235,10 +235,105 @@ def spitter_attack_xy(grade,pose):
     i=(pose-1)*4+grade
     return ((i+4)*32,160) if i<4 else ((4+(i-4)%4)*32,192+((i-4)//4)*32)
 
+# Foxyplays610's original James (assets/user_sprites/player_original.png).
+# Adapt the reference's white buttoned shirt, gray pack, blue trousers, brown
+# hair and boots to four directions with the existing 32px cell anchor.
+def player_designed_james(frame=0,dir=0):
+    t=Canvas()
+    step=(0,1,-1)[frame]
+    white=(244,242,229);shade_white=(182,182,187);highlight=(255,255,244)
+    skin=(255,222,167);skin_shadow=(207,162,111)
+    hair=(87,67,45);hair_light=(133,99,62);hair_shadow=(61,46,35)
+    navy=(30,59,105);navy_light=(55,85,133);navy_shadow=(23,43,78)
+    leather=(106,66,29);boot_light=(149,100,45)
+    pack=(75,67,60);pack_light=(129,118,106);pack_shadow=(48,45,44)
+    eye=(46,98,176)
+    side=dir in (1,3);back=dir==2
+    # Legs and low brown boots -- the steps alternate without moving the cell.
+    for x,dy,dx in ((11,-step,-step),(17,step,step)):
+        ankle=28+dy
+        t.poly([(x,21),(x+5,21),(x+4+dx,ankle+1),(x-1+dx,ankle+1)],INK)
+        t.poly([(x+.7,22),(x+4,22),(x+3.4+dx,ankle),(x+dx,ankle)],navy)
+        t.line(x+1,23,x+1+dx,ankle-.3,navy_light,1)
+        toe=1 if side else 0
+        t.poly([(x-1+dx,ankle),(x+4+dx,ankle),(x+5+dx+toe,ankle+2),(x+5+dx+toe,ankle+3),(x-1+dx,ankle+3)],INK)
+        t.rect(x+dx,ankle+.5,4+toe,1.6,leather)
+        t.rect(x+dx,ankle+.6,3,1,boot_light)
+    # Reference's dark shoulder pack peeks behind the shirt at the left.
+    if side:
+        t.poly([(7,11),(12,10),(14,13),(13,21),(9,23),(5,20),(4,15)],INK)
+        t.poly([(7,12),(12,11),(13,14),(12,21),(8,22),(6,19),(5,15)],pack)
+        t.poly([(7,13),(9,12),(10,16),(8,19),(6,18)],pack_light)
+        t.rect(6,20,5,1,pack_shadow)
+    elif not back:
+        t.poly([(7,12),(11,11),(13,14),(11,22),(7,22),(5,19),(5,15)],INK)
+        t.poly([(7,13),(10,12),(12,15),(10,21),(7,21),(6,18),(6,15)],pack)
+        t.rect(7,14,2,5,pack_light)
+    # Tailored white shirt; dark belt and blue pants match the source's colors.
+    t.poly([(12,11),(20,11),(24,13),(25,18),(23,21),(22,24),(10,24),(9,21),(8,17),(9,13)],INK)
+    t.poly([(12,12),(20,12),(23,14),(24,18),(22,21),(21,23),(11,23),(10,20),(9,17),(10,14)],white)
+    t.poly([(12,13),(15,13),(14,19),(12,22),(11,21),(10,17)],highlight)
+    t.poly([(20,13),(23,14),(24,18),(22,21),(21,23),(18,23),(20,18)],shade_white)
+    t.rect(11,22,10,2,leather);t.rect(15,22,3,2,(161,126,59));t.rect(16,22,1,1,(222,185,99))
+    # White sleeves and visible hands; slight opposing arm swing.
+    if side:
+        t.line(19,14,23,18+step,INK,5.2)
+        t.line(19,14,23,18+step,shade_white,3.4)
+        t.line(23,18+step,24,20+step,skin_shadow,3.1)
+        t.rect(23,19+step,2,2,skin)
+        t.line(11,14,10,18-step,INK,4.5)
+        t.line(11,14,10,18-step,white,2.8)
+        t.rect(9,18-step,2,3,skin)
+    else:
+        for x,outer,dy in ((11,7,-step),(21,25,step)):
+            t.line(x,14,outer,19+dy,INK,5.1)
+            t.line(x,14,outer,19+dy,white if outer<16 else shade_white,3.5)
+            t.line(outer,19+dy,outer,21+dy,skin_shadow,3.2)
+            t.rect(outer-1,19+dy,2,2,skin)
+    if back:
+        # The gray pack is fully visible from the rear.
+        t.poly([(12,12),(20,12),(23,15),(23,21),(21,23),(11,23),(9,20),(9,15)],INK)
+        t.poly([(12,13),(20,13),(22,15),(22,20),(20,22),(12,22),(10,20),(10,15)],pack)
+        t.poly([(12,14),(18,14),(19,16),(18,19),(12,19),(11,17)],pack_light)
+        t.rect(12,19,8,2,pack_shadow);t.rect(15,19,3,1,(170,145,99))
+        t.line(11,13,10,19,shade_white,1)
+        t.line(21,13,22,19,shade_white,1)
+    else:
+        # Dark buttons and folded white collar visible in the drawing.
+        t.poly([(13,12),(16,14),(15,16),(12,13)],shade_white)
+        t.poly([(19,12),(16,14),(17,16),(20,13)],highlight)
+        bx=18 if side else 15
+        for yy in (15,18,21):t.rect(bx,yy,1,1,(58,54,51))
+        if side:t.line(12,12,13,20,pack_shadow,1.6)
+        else:t.line(10,13,12,21,pack_shadow,1.3)
+    # Brown side-swept hair and blue eyes. Rear view has only hair/neck.
+    hx=17 if side else 16
+    t.poly([(hx-5,2),(hx+3,2),(hx+6,5),(hx+6,9),(hx+3,12),(hx-3,12),(hx-6,9),(hx-6,5)],INK)
+    t.poly([(hx-4,3),(hx+3,3),(hx+5,5),(hx+5,9),(hx+2,11),(hx-3,11),(hx-5,9),(hx-5,5)],skin)
+    t.poly([(hx-4,3),(hx+3,3),(hx+5,5),(hx+5,6),(hx+2,5),(hx-1,7),(hx-4,8),(hx-5,6)],hair)
+    t.line(hx-3,3.5,hx+2,3.5,hair_light,.9)
+    t.poly([(hx-5,5),(hx-2,5),(hx-3,8),(hx-4,9),(hx-5,8)],hair_shadow)
+    if back:
+        t.poly([(hx-5,4),(hx+3,3),(hx+5,5),(hx+5,9),(hx+2,11),(hx-3,11),(hx-5,9)],hair)
+        t.line(hx-3,4,hx+2,4,hair_light,1)
+        t.rect(hx-2,10,4,2,skin_shadow)
+    elif side:
+        t.rect(hx+2,6,2,2,eye);t.rect(hx+3,6,1,1,(127,184,235))
+        t.rect(hx+4,8,1,1,skin_shadow);t.rect(hx+1,10,3,1,(78,58,46))
+        t.rect(hx-3,8,1,2,skin_shadow)
+    else:
+        for x in (hx-3,hx+2):
+            t.rect(x,7,2,1,eye);t.rect(x,7,1,1,(127,184,235))
+        t.rect(hx,8,1,2,skin_shadow);t.rect(hx-1,10,3,1,(78,58,46))
+    # Left-facing art is an exact mirror of the right-facing pose.
+    if dir==1:
+        return bytes(v for y in range(32) for x in reversed(range(32)) for v in t.a[y*32+x])
+    return t.bytes()
+
 def base_actor(i,historical=False):
     if 41<=i<=43 and not historical:return player_designed_walker(i-41)
     if 50<=i<=52 and not historical:return player_designed_spitter(i-50)
-    if 29<=i<=40:return humanoid('player',(i-29)%3,(i-29)//3)
+    if 29<=i<=40:return humanoid('player',(i-29)%3,(i-29)//3) if historical else player_designed_james((i-29)%3,(i-29)//3)
     if 41<=i<=55:return humanoid(('walker','runner','tank','spitter','boss')[(i-41)//3],(i-41)%3)
     if i==56:return crawler()
     if i==57:return humanoid('screamer')

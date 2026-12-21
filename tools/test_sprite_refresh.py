@@ -1,7 +1,7 @@
 """Validate baked art dimensions, animation identities, alpha and mirrors."""
 import argparse, pathlib, struct, tempfile,zlib
 import pack_art32,pack_sprite_extra,pack_cathedral,pack_fusion,pack_ground_zero,pack_weapons
-from sprite_refresh import base_actor,dungeon_cells,pickup_icon,material_finish,player_designed_walker,player_designed_spitter,spitter_attack_cells,spitter_attack_xy
+from sprite_refresh import base_actor,dungeon_cells,pickup_icon,material_finish,player_designed_james,player_designed_walker,player_designed_spitter,spitter_attack_cells,spitter_attack_xy
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def decode(path):
     b=path.read_bytes();i=8;data=b'';wh=None
@@ -23,7 +23,19 @@ def main():
     base=[base_actor(i) for i in range(29,59)]
     for i in range(29,59):
         current=base_actor(i);prior=base_actor(i,historical=True)
-        assert (current!=prior)==(41<=i<=43 or 50<=i<=52)
+        assert (current!=prior)==(29<=i<=43 or 50<=i<=52)
+    james=[player_designed_james(frame,d) for d in range(4) for frame in range(3)]
+    assert len(set(james))==12
+    for frame in range(3):
+        right=player_designed_james(frame,3)
+        left=player_designed_james(frame,1)
+        assert left==b"".join(right[(y*32+x)*4:(y*32+x+1)*4] for y in range(32) for x in reversed(range(32)))
+    for i,raw in enumerate(james,29):
+        assert raw==base_actor(i)
+        colors=set(raw[j:j+4] for j in range(0,len(raw),4))
+        assert bytes((244,242,229,255)) in colors
+        assert bytes((30,59,105,255)) in colors
+        assert bytes((87,67,45,255)) in colors
     for frame in range(3):
         walker=player_designed_walker(frame)
         assert walker==base_actor(41+frame)
@@ -49,6 +61,13 @@ def main():
         td=pathlib.Path(td);p=td/'atlas.png'
         pack_art32.make_png(ROOT/'source/art32.h',p);w,h,raw=decode(p);assert (w,h)==(512,512)
         for i,expected in enumerate(base,29):assert cell(raw,w,i%8*32,i//8*32,32)==expected
+        for i,expected in enumerate(james,29):
+            for grade in range(4):
+                x=i%8*32+(grade%2)*256;y=i//8*32+(grade//2)*256
+                actual=cell(raw,w,x,y,32)
+                graded=b"".join(pack_art32.grade_pixel(expected[k*4:k*4+4],grade,"PLAYER",k%32,k//32) for k in range(1024))
+                assert actual==graded and actual[3::4]==expected[3::4]
+        print("James: all 12 distinct poses, left/right mirror, original palette and four lighting grades passed.")
         for frame in range(3):
             for grade in range(4):
                 i=41+frame;x=i%8*32+(grade%2)*256;y=i//8*32+(grade//2)*256

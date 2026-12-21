@@ -2318,7 +2318,7 @@ static void drawArena(void) {
     bool flash = g.invuln > 0 && ((int)(g.invuln * 10)) % 2;
     if (g.shield) C2D_DrawCircleSolid(g.px, g.py, 0.48f, 12, C2D_Color32(90, 140, 255, 110));
     if (!flash) {
-        // Survivor now uses a crisp, detailed 12x12 pixel-art ranger sprite.
+        // James uses the hand-designed 32px four-direction atlas.
         fxActorShadow(g.px,g.py,1.0f,.47f);
         float playerStride = playerMoving ? sinf(animClock * 13.0f) : 0.0f;
         float playerBob = playerMoving ? fabsf(playerStride) * 1.4f : sinf(animClock * 2.0f) * 0.25f;
@@ -2994,6 +2994,23 @@ int main(void) {
         }
         if(travelLegCount(&travelArchive)!=0){fprintf(stderr,"Level select marked a road\n");return 25;}
         travelArchive=travelEmpty();selectedLevel=0;resetGame();
+        // Render all new James cells through the actual gameplay selector and
+        // HUD in all fixed lighting modes. Simulation and anchors are unchanged.
+        g.px=550;g.py=367;updateCamera();g.state=ST_PLAY;g.invuln=0;
+        const float playerFacings[]={PI_F*.5f,PI_F,-PI_F*.5f,0};
+        const float strideClock[]={0,PI_F*.5f/13.f,PI_F*1.5f/13.f};
+        const LightingMode poseLights[]={LIGHT_NORMAL,LIGHT_DAY,LIGHT_DUSK,LIGHT_NIGHT};
+        float savedAnimClock=animClock;bool savedPlayerMoving=playerMoving;
+        for(int light=0;light<4;light++){
+            lightingMode=poseLights[light];
+            for(int dir=0;dir<4;dir++)for(int pose=0;pose<3;pose++){
+                g.face=playerFacings[dir];animClock=strideClock[pose];playerMoving=pose!=0;
+                if(artFrame(playerMoving?sinf(animClock*13):0)!=pose)return 110;
+                C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+            }
+        }
+        animClock=savedAnimClock;playerMoving=savedPlayerMoving;
+        puts("James sprite: all four directions, three animation frames and four lighting grades rendered.");
         // Exercise the custom normal/fire atlas cells and suppressed fallback
         // in every direction and both lighting extremes. No shot simulation.
         g.gun=G_SHOTGUN;g.owned[G_SHOTGUN]=true;

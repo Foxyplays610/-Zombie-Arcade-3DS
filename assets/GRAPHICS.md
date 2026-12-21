@@ -29,3 +29,5 @@ The hand-drawn 32×32 source by Foxyplays610 is preserved at user_sprites/walker
 
 ## Creator-drawn Spitter (v75.3)
 A 32px round-body Spitter follows the creator's sketch. Three attack poses in existing free atlas cells alternate belly expansion and contraction, with a lifted head and aligned night eyes. The shot uses a short visual lift from the mouth without changing collision, and a fixed-size ring of green spore particles expires on the ground. The existing atlas dimensions and other sprites remain unchanged.
+
+**v78.0:** James uses the creator’s white shirt, blue trousers, brown hair and gray pack design. The existing 12 sprite IDs and 4 lighting grades are reused with the same draw size and animation timing. The dungeon scenes and player HUD automatically inherit the new frames. The original PNG and previous RLE art are kept for future edits and historical reconstruction.

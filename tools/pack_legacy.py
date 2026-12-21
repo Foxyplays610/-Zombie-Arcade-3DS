@@ -118,6 +118,16 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==92:
+        from sprite_refresh import player_designed_james
+        a=canvas((27,37,42))
+        rect(a,3,3,122,9,(19,24,30));tiny(a,5,5,"JAMES / SURVIVOR",(244,194,109))
+        for i,d in enumerate((0,1,2,3)):
+            x=2+i*31
+            rect(a,x,15,30,35,(44,55,56))
+            blit(a,player_designed_james(0,d),x,16,30,30,0,"PLAYER")
+            tiny(a,x+3,54,("FRONT","LEFT","BACK","RIGHT")[i],(172,201,181))
+        return a
     if era==91:
         # Reconstruct the user-drawn top-down idle and firing artwork in
         # miniature, using the same gray/brown/orange palette.
@@ -188,7 +198,7 @@ def preview(e,maps,art,special,root):
         for x,y,r in [(37,23,4),(46,34,5),(58,19,4),(64,27,7),(78,34,4),(85,20,4),(91,30,3)]:
             circle(a,x,y,r,(137,50,119));circle(a,x,y,max(1,r-2),(244,104,151))
             rect(a,x,y-1,2,3,(240,182,103))
-        blit(a,base_actor(35),57,33,14,14,0,"PLAYER")
+        blit(a,base_actor(35,historical=True),57,33,14,14,0,"PLAYER")
         rect(a,2,47,124,15,(158,112,71));rect(a,3,48,122,13,(30,25,41))
         tiny(a,7,50,"DUNGEON",(240,188,99));tiny(a,7,56,"THE CURSE RELEASED",(235,229,220))
         return a
@@ -200,7 +210,7 @@ def preview(e,maps,art,special,root):
                 blit(a,atlas[3 if rr==0 or cc in (0,21) else 1 if 8<=cc<=13 else 0],cc*6,rr*5,6,5,0)
         rect(a,6,20,25,17,(115,104,123));rect(a,8,22,21,12,(64,42,83))
         blit(a,robe(0,32,False,True,"josh"),56,15,16,16,0)
-        blit(a,base_actor(35),57,33,14,14,0,"PLAYER")
+        blit(a,base_actor(35,historical=True),57,33,14,14,0,"PLAYER")
         rect(a,77,32,4,6,(212,177,103));rect(a,76,34,6,2,(212,177,103));rect(a,78,33,2,4,(188,116,239))
         rect(a,2,47,124,15,(158,112,71));rect(a,3,48,122,13,(30,25,41))
         tiny(a,7,50,"JOSH", (240,188,99));tiny(a,7,56,"A CITY TO THE NORTH", (235,229,220))
@@ -230,7 +240,7 @@ def preview(e,maps,art,special,root):
                 dd=(xx-64)**2+(yy-31)**2
                 if 19**2<=dd<=21**2 or 8**2<=dd<=9**2:p(a,xx,yy,(228,175,99))
         blit(a,robe(0,32,False,False,"josh"),56,23,16,16,0)
-        blit(a,base_actor(35),89,39,14,14,0,"PLAYER")
+        blit(a,base_actor(35,historical=True),89,39,14,14,0,"PLAYER")
         rect(a,28,2,72,8,(43,25,60));tiny(a,33,4,"ECLIPSE RING",(244,196,123))
         return a
     if era==83:
@@ -257,7 +267,7 @@ def preview(e,maps,art,special,root):
         rect(a,6,20,25,17,(115,104,123));rect(a,8,22,21,12,(64,42,83))
         blit(a,altar_scott(32),8,19,21,21,0)
         blit(a,robe(0,32,False,False,"josh"),57,16,17,17,0)
-        blit(a,base_actor(35),59,29,13,13,0,"PLAYER")
+        blit(a,base_actor(35,historical=True),59,29,13,13,0,"PLAYER")
         rect(a,2,45,124,17,(158,112,71));rect(a,3,46,122,15,(30,25,41))
         tiny(a,7,48,"JAMES",(240,188,99));tiny(a,7,55,"RESCUE SCOTT?",(235,229,220))
         return a

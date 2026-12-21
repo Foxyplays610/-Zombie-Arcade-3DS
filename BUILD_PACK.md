@@ -228,3 +228,7 @@ Shared menu_ui.h defines navigation and touch geometry; menu_render.h draws dete
 ### v77.0 — The Shotgun Redesign
 
 Preserve original author PNGs in assets/user_sprites. The editable sheet changes cells 1, 14 and 15 only (normal pose, firing body and flash). The packed 512x256 dimensions and 104 unrelated grade/mirror cells remain unchanged. Shared renderer picks the firing cell during the existing visual event; flash uses neutral/emissive grade, shared positioning and the wall-visibility guard. PC smoke covers all eight facings with idle, firing and suppressed poses in day/night; no new game mechanics.
+
+### v78.0 — The Survivor Redesign
+
+The unaltered author drawing is assets/user_sprites/player_original.png. tools/sprite_refresh.py generates twelve James cells (29–40) for the same existing atlas, including a mirrored left/right view and alternating steps. Prior Legacy artwork referencing James is explicitly pinned to historical=True. Old atlas source art remains intact. PC smoke renders each facing/step/grade using the actual gameplay selector; the shared sprite tests verify all 48 new graded cells.
