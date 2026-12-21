@@ -18,12 +18,12 @@ def make_png(source, dest, rgba=None):
     for i in range(16):
         sx,sy=(i%4)*32,(i//4)*32
         cell=b"".join(rgba[((sy+row)*128+sx)*4:((sy+row)*128+sx+32)*4] for row in range(32))
-        if i not in (10,11,13):cell=material_finish(cell,32,i)
+        if i not in (10,11,13,15):cell=material_finish(cell,32,1 if i==14 else i)
         for grade in range(4):
             x,y=sx+(grade%2)*128,sy+(grade//2)*128
             for row in range(32):
                 pixelrow=cell[row*128:(row+1)*128]
-                if grade!=0 and i not in (10,11,13):
+                if grade!=0 and i not in (10,11,13,15):
                     pixelrow=b"".join(grade_pixel(pixelrow[col*4:col*4+4],grade,"PLAYER_WEAPON",col,row) for col in range(32))
                 rows[y+row][x*4:(x+32)*4]=pixelrow
                 # The right half is a true vertical mirror, per cell. Keeping

@@ -73,6 +73,18 @@ def main():
                 x=(grade%2)*128+i%4*32;y=(grade//2)*128+i//4*32
                 left=cell(raw,w,x,y,32);right=cell(raw,w,x+256,y,32)
                 assert right==b''.join(left[row*128:(row+1)*128] for row in reversed(range(32)))
+        # New custom fire artwork preserves atlas dimensions and all mirrors;
+        # neutral flash color stays unchanged in the four lighting grades.
+        def weapon_cell(g,i):return cell(raw,w,(g%2)*128+i%4*32,(g//2)*128+i//4*32,32)
+        normal=weapon_cell(0,1);fire=weapon_cell(0,14);flash=weapon_cell(0,15)
+        assert normal!=fire and all(any(c[3::4]) for c in (normal,fire,flash))
+        assert all(weapon_cell(g,15)==flash for g in range(4))
+        assert all(weapon_cell(g,1)[3::4]==normal[3::4] for g in range(4))
+        assert all(weapon_cell(g,14)[3::4]==fire[3::4] for g in range(4))
+        # The user's orange/yellow colors survived the bake.
+        assert bytes((246,195,88,255)) in flash and bytes((244,122,47,255)) in flash
+        print("Custom shotgun: normal, firing, emissive flash, four grades and mirrors passed.")
+
     cap=(ROOT/'source/dungeon_cinematic.h').read_text()
     assert 'dunRect(8,179,.74f' in cap and 'dunRect(10,181,.75f' in cap
     print('Sprite refresh: 30 unique actor frames, 10 detailed cast poses, 12 pickups, 5 cult ranks, 2 mutants, 45 hybrids, four lighting grades and mirrored weapon cells passed.')

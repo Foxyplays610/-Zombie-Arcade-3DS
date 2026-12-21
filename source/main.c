@@ -2994,6 +2994,22 @@ int main(void) {
         }
         if(travelLegCount(&travelArchive)!=0){fprintf(stderr,"Level select marked a road\n");return 25;}
         travelArchive=travelEmpty();selectedLevel=0;resetGame();
+        // Exercise the custom normal/fire atlas cells and suppressed fallback
+        // in every direction and both lighting extremes. No shot simulation.
+        g.gun=G_SHOTGUN;g.owned[G_SHOTGUN]=true;
+        g.px=550;g.py=367;updateCamera();g.state=ST_PLAY;
+        for(int mode=0;mode<2;mode++){
+            lightingMode=mode?LIGHT_NIGHT:LIGHT_DAY;
+            for(int facing=0;facing<8;facing++){
+                g.face=facing*PI_F*.25f;
+                for(int pose=0;pose<3;pose++){
+                    g.silencer=pose==2;g.muzzleT=pose?.045f:0;g.gunKick=pose?.105f:0;
+                    C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+                }
+            }
+        }
+        puts("Custom shotgun: idle, firing and suppressed atlas paths, eight directions, day and night passed.");
+        resetGame();
         // Travel must not reset the run, leak projectiles, auto-unlock early,
         // or alter Level Select. Drive the real edge check and loader.
         g.lives=2;g.score=12345;g.medkits=3;g.bandages=2;g.silencer=true;g.quietShoes=true;

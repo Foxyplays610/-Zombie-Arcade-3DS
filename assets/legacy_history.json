@@ -601,6 +601,13 @@
       "desc": "A weathered wooden title and brass menu plates replace the old layout. A dedicated Settings tab groups every toggle, including survival, sound, lighting, graphics, display and combat effects. The pause menu shares it.",
       "commit": "RUSTIC76",
       "sourceIndex": 90
+    },
+    {
+      "version": 77.0,
+      "title": "THE SHOTGUN REDESIGN",
+      "desc": "Foxyplays610's hand-drawn shotgun idle and firing sprites have been adapted for all directions and lighting grades. The firing pose uses the original orange pixel flash. Gameplay and the suppressed variant remain unchanged.",
+      "commit": "SHOTGUN77",
+      "sourceIndex": 91
     }
   ],
   "maps": {

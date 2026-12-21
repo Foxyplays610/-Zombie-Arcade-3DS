@@ -111,3 +111,7 @@ The creator's Spitter receives a rounded green silhouette, teal trousers, animat
 ### v76.0 — The Rustic Menu
 
 The title and pause menus now use weathered wood, warm brass and a dusk skyline. Main menu: Start Game, Select Level, Context and Settings. The Settings tab groups Survival Mode (next run), Sound, Day/Night lighting, Graphics, 3D Mode (PC: Display) and Combat Effects. D-pad/arrow keys and A/Enter or touch/click select options; B/Start/Escape or the Back button returns to the originating menu. All existing lighting modes, level selection, settings file formats, and archive entries remain intact.
+
+### v77.0 — The Shotgun Redesign
+
+Foxyplays610’s original normal and firing shotgun drawings are adapted to the existing top-down weapon atlas. The firing body and orange flash use the existing visual firing timer and wall-visibility check. All directions, lighting grades and mirrors are supported. Damage, timing, collision, other weapons and the suppressed variant are unchanged.

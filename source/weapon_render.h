@@ -1,7 +1,7 @@
 /* Original editable weapon atlas and presentation-only animation.
  * Included by main.c after game types, math and lighting helpers. */
 enum { WS_PISTOL,WS_SHOTGUN,WS_SMG,WS_PISTOL_SUP,WS_SHOTGUN_SUP,WS_SMG_SUP,
-       WS_KNIFE,WS_SWORD,WS_MACE,WS_SHIELD,WS_FLASH,WS_PUFF,WS_COMBO,WS_BIG_FLASH };
+       WS_KNIFE,WS_SWORD,WS_MACE,WS_SHIELD,WS_FLASH,WS_PUFF,WS_COMBO,WS_BIG_FLASH,WS_SHOTGUN_FIRE,WS_SHOTGUN_FLASH };
 static C3D_Tex weaponTexture;
 // Store vertically mirrored cells explicitly. Avoid negative-sized GPU quads.
 static Tex3DS_SubTexture weaponSub[2][4][16];
@@ -33,7 +33,7 @@ static void weaponGradeDraw(int grade,int id,float x,float y,float depth,float a
     C2D_DrawImage(im,&p,tp);
 }
 static void weaponWorldDraw(int id,float x,float y,float depth,float angle,float scale,float pivotX,bool flip,float alpha){
-    if(id==WS_FLASH||id==WS_PUFF||id==WS_BIG_FLASH){
+    if(id==WS_FLASH||id==WS_PUFF||id==WS_BIG_FLASH||id==WS_SHOTGUN_FLASH){
         weaponGradeDraw(0,id,x,y,depth,angle,scale,pivotX,16,flip,alpha);return;
     }
     if(alpha<.999f||fxGrade(lightA)==fxGrade(lightB)||lightMix<.01f||lightMix>.99f){
@@ -75,13 +75,20 @@ static void drawHeldWeapon(float bob){
         return;
     }
     WeaponPose p=gunPose(bob);
-    weaponWorldDraw(gunSprite(g.gun,g.silencer),p.x,p.y,p.depth,p.angle,p.scale,10,cosf(p.angle)<0,1);
-    // Suppress the cosmetic flash if its position is behind solid geometry.
-    if(g.muzzleT>0&&g.reloadT<=0&&!bulletHitsWall(g.px,g.py,p.tipx,p.tipy)){
+    // Keep the same visibility guard for both the firing pose and its flash.
+    // This is presentation only: the simulation's shot event and collider
+    // positions, timing and suppressed variants are unchanged.
+    bool flashVisible=g.muzzleT>0&&g.reloadT<=0&&!bulletHitsWall(g.px,g.py,p.tipx,p.tipy);
+    bool customFire=flashVisible&&!g.silencer&&g.gun==G_SHOTGUN;
+    bool flip=cosf(p.angle)<0;
+    int heldSprite=customFire?WS_SHOTGUN_FIRE:gunSprite(g.gun,g.silencer);
+    weaponWorldDraw(heldSprite,p.x,p.y,p.depth,p.angle,p.scale,10,flip,1);
+    if(flashVisible){
         float dx=cosf(p.angle),dy=sinf(p.angle);
-        int id=g.silencer?WS_PUFF:g.gun==G_SHOTGUN?WS_BIG_FLASH:WS_FLASH;
-        float scale=g.silencer?.43f:g.gun==G_SHOTGUN?.82f:.57f;
+        int id=customFire?WS_SHOTGUN_FLASH:g.silencer?WS_PUFF:WS_FLASH;
+        float scale=customFire?p.scale:g.silencer?.43f:.57f;
         float alpha=clampf(g.muzzleT/(g.silencer?.055f:.045f),0,1);
-        weaponWorldDraw(id,p.tipx+dx*3,p.tipy+dy*3,.59f,p.angle,scale,16,false,alpha);
+        float offset=customFire?0:3;
+        weaponWorldDraw(id,p.tipx+dx*offset,p.tipy+dy*offset,.59f,p.angle,scale,16,customFire&&flip,alpha);
     }
 }

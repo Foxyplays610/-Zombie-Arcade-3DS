@@ -118,6 +118,24 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==91:
+        # Reconstruct the user-drawn top-down idle and firing artwork in
+        # miniature, using the same gray/brown/orange palette.
+        a=canvas((27,37,42))
+        rect(a,4,3,120,9,(19,24,30));tiny(a,19,5,"SHOTGUN REDESIGN",(244,194,109))
+        palette={"D":(28,31,34),"B":(102,77,48),"S":(105,111,118),
+                 "W":(213,213,213),"L":(140,140,140),"O":(244,122,47),"Y":(246,195,88)}
+        base=[".DDDDD.","DSSBSSD","DSSBSSD","DSSBSSD","DSSBSSD","DSSBSSD","DSSBSSD",
+              "DSSBSSD","DBBBBBD",".DBBBD.","..DBD..","..DBD..","..DDD.."]
+        fire=["...Y...",".YYOYY.",".OYOYO.",".OOYOO.",".DDBDD.",
+              "DWWBWWD","DLLBLLD"]+base[3:]
+        for x,pose,label in [(31,base,"IDLE"),(83,fire,"FIRING")]:
+            rect(a,x-20,16,42,36,(44,55,56))
+            for yy,row in enumerate(reversed(pose)):
+                for xx,ch in enumerate(row):
+                    if ch in palette:rect(a,x-16+yy*2,26+xx*2,2,2,palette[ch])
+            tiny(a,x-len(label)*2,55,label,(172,201,181))
+        return a
     if era==90:
         # Historical reconstruction of the weathered menu and its settings plate.
         a=canvas((57,42,32))
