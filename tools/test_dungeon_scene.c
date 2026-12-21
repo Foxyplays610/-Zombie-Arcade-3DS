@@ -14,6 +14,7 @@ typedef uint32_t u32;
 #define ST_DUNGEON_END 5
 #include "../source/dungeon_story.h"
 static struct { int state; DungeonStory dungeon; } g;
+static bool combatEffectsEnabled=true;
 static bool catArtReady=true,artReady=true,divineArtReady=true,spriteExtraReady=true;
 static float clampf(float x,float lo,float hi){return fmaxf(lo,fminf(hi,x));}
 static unsigned altarCount,occupiedCount;

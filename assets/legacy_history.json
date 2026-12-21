@@ -615,7 +615,14 @@
       "desc": "Foxyplays610's original James sprite is adapted into twelve detailed 32-pixel frames: idle and two steps in each direction, with white shirt, blue trousers, brown hair and gray pack. All four lighting grades and the existing HUD and cinematic uses share the new art.",
       "commit": "JAMES78",
       "sourceIndex": 92
-    }
+    },
+{
+    "version": 79.0,
+    "title": "COMBAT & QUALITY OF LIFE",
+    "desc": "Weapon-specific ammo drops and caches, semi-auto pistol, stronger Tanks, accessible pickups, barricade prompts, wave progress, Save & Quit and optional cartoon condiment particles. Dungeon arcane marks persist until departure. No new levels.",
+    "commit": "QUALITY79",
+    "sourceIndex": 93
+  }
   ],
   "maps": {
     "6": [

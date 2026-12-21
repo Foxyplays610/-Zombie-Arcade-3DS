@@ -118,6 +118,16 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==93:
+        # New rustic checkpoint and route tracker, independent of future artwork.
+        a=canvas((57,42,32))
+        for y in range(0,H,12):
+            rect(a,0,y,W,1,(105,77,52))
+        rect(a,3,3,122,10,(27,27,26));tiny(a,7,6,"WAVE 7/10",(241,218,176))
+        for i in range(10):rect(a,7+i*11,16,9,3,(205,158,90) if i<7 else (77,66,54))
+        rect(a,4,23,120,16,(43,37,32));tiny(a,9,27,"SAVE & QUIT",(241,218,176))
+        rect(a,4,43,120,16,(43,37,32));tiny(a,9,48,"CONTINUE RUN",(241,218,176))
+        return a
     if era==92:
         from sprite_refresh import player_designed_james
         a=canvas((27,37,42))

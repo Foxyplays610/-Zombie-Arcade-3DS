@@ -34,7 +34,7 @@ An eight-second original pixel-art introduction credits Foxyplays610 (creator an
 
 - Circle Pad: move; ABXY: shoot right/down/up/left; New 3DS C-Stick: aim/fire.
 - L/R/ZL/ZR: melee (knife available from the start).
-- D-pad Up: search a nearby container, read a nearby note, or use hospital stairs; at the safehouse door, barricade it from inside or remove barricade.
+- D-pad Up: collect nearby drops, search containers, read notes, or use stairs; at the safehouse door, put up or remove its planks. Walk near a drop to auto-collect it.
 - D-pad Down: reload (also automatic when firing at an empty magazine).
 - D-pad Left: switch owned firearm; D-pad Right: flashlight.
 - Touchscreen: status, inventory, map, zombie index; tap a gun to equip, medkit/bandage to heal, ammo meter to reload, search button to interact.
@@ -119,3 +119,14 @@ Foxyplays610’s original normal and firing shotgun drawings are adapted to the 
 ### v78.0 — The Survivor Redesign
 
 Foxyplays610’s original James artwork now supplies the four directions and three animation poses of the player sprite, adapted to the existing 32-pixel perspective. The same cells appear in gameplay, HUD character art and dungeon dialogue scenes. All four lighting grades are generated in the same 512×512 atlas. Movement, weapons, hitboxes, camera and the maps are unchanged.
+
+
+### v79.0 — Combat & Quality of Life
+
+- Weapon-specific ammo caches and color-coded drops: pistol, shotgun and SMG use separate reserves. The pistol fires once per new press; other firing controls are unchanged.
+- Tanks have 50% more health than the previous multiplier, rounded up, with a proportional health bar.
+- Drops are placed on accessible ground, last longer, and can be collected at closer range automatically or with E (PC) / D-pad Up (3DS). Context prompts use the actual platform controls. Use the interact button to remove safehouse planks; a durability bar shows the barricade's remaining strength.
+- Wave tracker: main levels show progress toward 10, transit levels toward 5. The tracker indicates an unlocked exit and displays the actual wave beyond the threshold. The Dungeon has no onward exit; its boss and post-boss survival are indicated separately.
+- Pause > Save & Quit creates a local checkpoint. Continue Run restarts the saved wave on the same map with inventory, ammo, equipment and upgrades. The live enemies, position, partial wave, score, remaining life, timed buffs and opened crates are not saved. Dungeon rescue and relic milestones are retained; an unfinished boss restarts from phase one. A new run requires confirmation if a checkpoint exists.
+- Optional cartoon condiment pixels settle on the ground; defeat stains hold for 30 seconds then fade over four seconds. Fixed-size pools keep rendering bounded (oldest ordinary stains can be recycled in dense combat). Dungeon relic debris persists until leaving the stage and is restored after continuing a completed boss checkpoint. Settings > Combat Effects controls these effects, off by default.
+- Legacy labels for 76.0–78.0 corrected without altering their historical previews. No new levels or routes.

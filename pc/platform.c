@@ -65,13 +65,15 @@ void pcSetSceneLabel(const char *s){sceneLabel=s;}
 int pcRenderErrors(void){return errors;}
 int pcFrameDrawCount(void){return frameDrawCount;}
 static void mouseLogical(int x,int y){SDL_RenderWindowToLogical(renderer,x,y,&mouseX,&mouseY);mouseInGame=mouseX>=GAME_X&&mouseX<GAME_X+GAME_W&&mouseY>=GAME_Y&&mouseY<GAME_Y+GAME_H;mouseInHud=mouseX>=HUD_X&&mouseX<HUD_X+320&&mouseY>=HUD_Y&&mouseY<HUD_Y+240;}
+static bool gameFireClick=false;
+bool pcFirePressed(void){return gameFireClick;}
 void hidScanInput(void){
     SDL_Event ev;bool click=false;
     memset(keyDown,0,sizeof keyDown);
     while(SDL_PollEvent(&ev)){if(ev.type==SDL_QUIT)running=false;else if(ev.type==SDL_KEYDOWN&&!ev.key.repeat){keyDown[ev.key.keysym.scancode]=1;}else if(ev.type==SDL_MOUSEBUTTONDOWN&&ev.button.button==SDL_BUTTON_LEFT)click=true;}
     if(pcPressed(SDL_SCANCODE_F11))pcToggleFullscreen();
     const Uint8 *k=SDL_GetKeyboardState(NULL);int mx,my;Uint32 buttons=SDL_GetMouseState(&mx,&my);
-    mouseLogical(mx,my);leftMouse=(buttons&SDL_BUTTON_LMASK)&&mouseInGame;rightMouse=(buttons&SDL_BUTTON_RMASK)&&mouseInGame;
+    mouseLogical(mx,my);gameFireClick=click&&mouseInGame&&playing;leftMouse=(buttons&SDL_BUTTON_LMASK)&&mouseInGame;rightMouse=(buttons&SDL_BUTTON_RMASK)&&mouseInGame;
     #define K(s) k[SDL_SCANCODE_##s]
     held=0;
     if(K(ESCAPE))held|=KEY_START;
@@ -97,7 +99,7 @@ void hidTouchRead(touchPosition *p){*p=touch;}
 void hidCircleRead(circlePosition *p){const Uint8 *k=SDL_GetKeyboardState(NULL);p->dx=156*((k[SDL_SCANCODE_D]!=0)-(k[SDL_SCANCODE_A]!=0));p->dy=156*((k[SDL_SCANCODE_W]!=0)-(k[SDL_SCANCODE_S]!=0));}
 void hidCstickRead(circlePosition *p){*p=(circlePosition){0,0};}
 bool pcAim(float px,float py,float *ax,float *ay,bool *fire){
-    *fire=leftMouse;
+    *fire=leftMouse||gameFireClick;
     if(!mouseInGame||!playing)return false;
     *ax=(mouseX-GAME_X)*400/GAME_W-px;*ay=(mouseY-GAME_Y)*240/GAME_H-py;
     return *ax**ax+*ay**ay>1;

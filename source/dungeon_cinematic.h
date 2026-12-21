@@ -236,7 +236,14 @@ static void dunCurseAfterglow(float t){
 static void dunEndTop(void){
     float t=g.dungeon.time;
     dunRoom(0,true,false);
-    if(t>=DUNGEON_END_REVEAL)dunCurseAfterglow(t);
+    if(t>=DUNGEON_END_REVEAL){
+        dunCurseAfterglow(t);
+        if(combatEffectsEnabled)for(int i=0;i<8;i++){
+            float a=i*2.399963f,r=9+(i%4)*5,x=200+cosf(a)*r,y=101+sinf(a)*r;
+            dunRect(x-4,y-2,.256f,8,4,C2D_Color32(154,48,64,155));
+            dunRect(x+2,y-3,.27f,3,3,C2D_Color32(202,141,226,220));
+        }
+    }
     float approach=dunEase((t-19.8f)/1.4f),retreat=dunEase((t-DUNGEON_END_CHARGE)/1.15f);
     dunJames(200,158-12*approach+12*retreat);
     if(t<DUNGEON_END_BOOM){

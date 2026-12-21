@@ -32,6 +32,7 @@ int ndspInit(void);void ndspExit(void);void ndspChnReset(int i);void ndspChnSetR
 static inline void ndspSetOutputMode(int m){(void)m;}static inline void ndspChnSetInterp(int i,int m){(void)i;(void)m;}static inline void ndspChnSetFormat(int i,int m){(void)i;(void)m;}static inline void DSP_FlushDataCache(void *p,size_t n){(void)p;(void)n;}
 const char *pcSavePath(const char *name);
 void pcSetPlaying(bool p);
+bool pcFirePressed(void);
 bool pcAim(float playerX,float playerY,float *ax,float *ay,bool *fire);
 bool pcPressed(SDL_Scancode key);
 bool pcFullScreen(void);void pcToggleFullscreen(void);

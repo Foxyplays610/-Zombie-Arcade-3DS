@@ -1,10 +1,10 @@
 /* Shared menu layout and touch geometry (320x240 logical bottom screen).
  * Selection and hit testing use the same row definitions on both platforms. */
 #pragma once
-typedef enum { MENU_START, MENU_LEVEL, MENU_CONTEXT, MENU_SETTINGS, MAIN_MENU_COUNT } MainMenuItem;
-typedef enum { PAUSE_RESUME, PAUSE_RESTART, PAUSE_SETTINGS, PAUSE_TITLE, PAUSE_MENU_COUNT } PauseMenuItem;
+typedef enum { MENU_START, MENU_CONTINUE, MENU_LEVEL, MENU_CONTEXT, MENU_SETTINGS, MAIN_MENU_COUNT } MainMenuItem;
+typedef enum { PAUSE_RESUME, PAUSE_SAVE, PAUSE_RESTART, PAUSE_SETTINGS, PAUSE_TITLE, PAUSE_MENU_COUNT } PauseMenuItem;
 typedef enum { SET_MODE, SET_SOUND, SET_LIGHT, SET_GRAPHICS, SET_DISPLAY, SET_COMBAT, SETTINGS_COUNT } SettingsItem;
-enum { MENU_X=12, MENU_W=296, MENU_Y=42, MENU_PITCH=40, MENU_H=36,
+enum { MENU_X=12, MENU_W=296, MENU_Y=40, MENU_PITCH=34, MENU_H=30,
        SETTINGS_Y=40, SETTINGS_PITCH=27, SETTINGS_H=24, SETTINGS_BACK_Y=205, SETTINGS_BACK_H=25 };
 static int menuWrap(int item,int delta,int count){return (item+delta+count)%count;}
 static int menuRowAt(int x,int y,int first,int pitch,int height,int count){

@@ -57,6 +57,9 @@ jobs:
       - name: Test shared title and settings hitboxes
         run: cc -std=c11 -Wall -Wextra tools/test_menu_ui.c -o /tmp/test-za-menu && /tmp/test-za-menu
 
+      - name: Test round checkpoints and bounded effects
+        run: cc -std=c11 -Wall -Wextra tools/test_round_progress.c -lm -o /tmp/test-za-round && /tmp/test-za-round /tmp/za-round-checkpoint
+
       - name: Test startup timeline and rendering budget
         run: cc -std=c11 -Wall -Wextra tools/test_boot.c -lm -o /tmp/test-za-boot && /tmp/test-za-boot
 

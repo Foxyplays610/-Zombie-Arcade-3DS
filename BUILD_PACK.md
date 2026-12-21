@@ -232,3 +232,7 @@ Preserve original author PNGs in assets/user_sprites. The editable sheet changes
 ### v78.0 — The Survivor Redesign
 
 The unaltered author drawing is assets/user_sprites/player_original.png. tools/sprite_refresh.py generates twelve James cells (29–40) for the same existing atlas, including a mirrored left/right view and alternating steps. Prior Legacy artwork referencing James is explicitly pinned to historical=True. Old atlas source art remains intact. PC smoke renders each facing/step/grade using the actual gameplay selector; the shared sprite tests verify all 48 new graded cells.
+
+
+### v79.0 — Combat & Quality of Life
+Shared C implementation: round_progress.h handles firing policy, health and wave counts; run_checkpoint.h stores a versioned, checksummed round checkpoint separately from scores and archives; ketchup_fx.h bounds abstract particle simulation and stage-local stains. Menu and input use the same five rows on both platforms. Run tests with tools/test_round_progress.c and the existing regression suite. PC smoke tests round restoration, typed pickups, effects, and the new HUD and menu.

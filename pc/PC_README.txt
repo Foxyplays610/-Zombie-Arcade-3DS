@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v78.0. Standalone local single-player game.
+Based on the original 3DS v79.0. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
@@ -17,9 +17,9 @@ Hollow Cathedral. Level Select is unchanged.
 
 Controls:
 WASD - movement
-Mouse - aim; hold left button - fire
+Mouse - aim; click left button for pistol, hold for other guns
 Right mouse button or Space - melee
-E - search / interact / read / stairs
+E - collect nearby drops / search / interact / read / stairs; remove safehouse planks
 R - reload
 Q - cycle weapons; 1/2/3 - select weapon when unlocked
 F - flashlight
@@ -50,9 +50,17 @@ SDL2 is distributed under the zlib license (included in the Windows ZIP).
 
 Dungeon: At the throne cinematic press Enter to skip to the rescue choice. Use arrows and Enter, or click YES/NO on the lower panel.
 
-Combat Effects (Settings): optional brief hit/defeat particles;
+Combat Effects (Settings): optional cartoon ketchup particles and temporary floor stains;
 Off by default. The preference is saved separately and gameplay is unchanged.
 
 Dungeon: a Cursed Cult Relic drops after the first-phase midpoint; walk over
 it to collect it. Story items appear in Items and do not occupy medical bag slots.
 Esc (Start on 3DS) can skip the new cinematics.
+
+
+Wave tracker: 10 per normal map, 5 per transit route; exit unlock turns green.
+Save & Quit in Pause; Continue Run in the main menu. Local checkpoint restores
+map, wave, inventory, ammo and upgrades, not partial-wave progress or position.
+The saved wave is restarted, with starter life and a fresh score.
+New game asks before replacing an existing saved run.
+Ammo drops are type-specific; walk close or press E to collect.
