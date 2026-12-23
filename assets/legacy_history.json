@@ -629,6 +629,13 @@
         "desc": "Seven-wave routes, three-wave travel, Rush waves, tougher infected, smoother movement, two residential upper floors, permanent skills, special arcane gear, difficulty, rewards, supplies and run statistics.",
         "commit": "RUSH80",
         "sourceIndex": 94
+    },
+    {
+        "version": 80.1,
+        "title": "HEALING SCARCITY",
+        "desc": "Random medkits, bandages and Extra Life pickups are 90% rarer than v80.0. Starter supplies, chosen rewards, saves and all other gameplay remain intact.",
+        "commit": "SCARCITY801",
+        "sourceIndex": 95
     }
   ],
   "maps": {

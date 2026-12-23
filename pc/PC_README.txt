@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v80.0. Standalone local single-player game.
+Based on the original 3DS v80.1. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.

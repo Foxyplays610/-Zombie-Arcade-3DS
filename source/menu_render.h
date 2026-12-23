@@ -101,7 +101,7 @@ static void drawRusticTitleTop(void){
     rusticCenter("ZOMBIE",35,330,37,2.5f,rusticCream());
     rusticCenter("ARCADE",36,330,94,2.5f,hudCol(33,25,22));
     rusticCenter("ARCADE",35,330,91,2.5f,hudCol(215,140,77));
-    rusticCenter("V80.0",35,330,147,.4f,rusticCream());
+    rusticCenter("V80.1",35,330,147,.4f,rusticCream());
 #ifdef ZA_PC
     rusticRect(17,181,366,44,.21f,hudCol(28,27,24));
     rusticRect(18,182,364,1,.22f,hudCol(160,118,72));

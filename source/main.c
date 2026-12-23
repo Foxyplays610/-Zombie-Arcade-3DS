@@ -727,8 +727,8 @@ static bool nearestCrate(int *bestCol,int *bestRow) {
     return true;
 }
 // Context actions and inventory. All equipment and loot reset with the run.
-enum { LOOT_NONE,LOOT_EMPTY,LOOT_SILENCER,LOOT_SHOES,LOOT_DAMAGE,LOOT_MEDKIT,LOOT_BANDAGE,LOOT_AMMO,LOOT_SHOTGUN,LOOT_SMG,LOOT_BAGFULL,LOOT_BARRICADE,LOOT_UNBAR,LOOT_DOOR_BUSY,LOOT_REST,LOOT_BROKEN,LOOT_RELOADING,LOOT_NO_AMMO,LOOT_HEAL,LOOT_RELIC,LOOT_PISTOL_AMMO,LOOT_SHELLS,LOOT_SMG_AMMO,LOOT_PICKUP,LOOT_WEAPON,LOOT_MATERIAL,LOOT_REPAIR,LOOT_BLAST,LOOT_FLAME,LOOT_PROJECTOR,LOOT_USED,LOOT_COUNT };
-static const char *LOOT_MESSAGES[LOOT_COUNT]={"","NO CONTAINER IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT","FOUND: BANDAGE","FOUND: AMMUNITION","FOUND: SHOTGUN","FOUND: SMG","BACKPACK FULL","SAFEHOUSE BARRICADED","BARRICADE REMOVED","CLEAR THE DOOR FIRST","SAFEHOUSE: RESTED & RESUPPLIED","BARRICADE BROKEN!","RELOADING","OUT OF AMMO","HEALED","FOUND: CURSED CULT RELIC","PISTOL AMMO COLLECTED","SHOTGUN SHELLS COLLECTED","SMG AMMO COLLECTED","POWERUP COLLECTED","MELEE WEAPON COLLECTED","FOUND: REPAIR MATERIAL","BARRICADE REPAIRED","FOUND: BLAST CHARGE","FOUND: FLAME ORB","FOUND: ARCANE PROJECTOR","SUPPLY USED"};
+enum { LOOT_NONE,LOOT_EMPTY,LOOT_SILENCER,LOOT_SHOES,LOOT_DAMAGE,LOOT_MEDKIT,LOOT_BANDAGE,LOOT_AMMO,LOOT_SHOTGUN,LOOT_SMG,LOOT_BAGFULL,LOOT_BARRICADE,LOOT_UNBAR,LOOT_DOOR_BUSY,LOOT_REST,LOOT_BROKEN,LOOT_RELOADING,LOOT_NO_AMMO,LOOT_HEAL,LOOT_RELIC,LOOT_PISTOL_AMMO,LOOT_SHELLS,LOOT_SMG_AMMO,LOOT_PICKUP,LOOT_WEAPON,LOOT_MATERIAL,LOOT_REPAIR,LOOT_BLAST,LOOT_FLAME,LOOT_PROJECTOR,LOOT_USED,LOOT_CRATE_EMPTY,LOOT_COUNT };
+static const char *LOOT_MESSAGES[LOOT_COUNT]={"","NO CONTAINER IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT","FOUND: BANDAGE","FOUND: AMMUNITION","FOUND: SHOTGUN","FOUND: SMG","BACKPACK FULL","SAFEHOUSE BARRICADED","BARRICADE REMOVED","CLEAR THE DOOR FIRST","SAFEHOUSE: RESTED & RESUPPLIED","BARRICADE BROKEN!","RELOADING","OUT OF AMMO","HEALED","FOUND: CURSED CULT RELIC","PISTOL AMMO COLLECTED","SHOTGUN SHELLS COLLECTED","SMG AMMO COLLECTED","POWERUP COLLECTED","MELEE WEAPON COLLECTED","FOUND: REPAIR MATERIAL","BARRICADE REPAIRED","FOUND: BLAST CHARGE","FOUND: FLAME ORB","FOUND: ARCANE PROJECTOR","SUPPLY USED","CONTAINER EMPTY"};
 static void notice(int result){g.lootNotice=2.2f;g.lootResult=result;}
 static void addAmmo(int gun,int n){
     if(gun<0||gun>=G_COUNT||n<=0)return;
@@ -850,10 +850,17 @@ static void searchContainer(void) {
         if(hasSkill(SK_ARSENAL)&&!g.projectorEnergy&&special<4)reward=LOOT_PROJECTOR;
         else if(hasSkill(SK_BLAST)&&special>=4&&special<10)reward=LOOT_BLAST;
         else if(hasSkill(SK_FLAME)&&special>=10&&special<16)reward=LOOT_FLAME;
+        // Duplicate upgrades also used to yield healing. Filter the final
+        // candidate once and cache it, so reopening a full bag cannot reroll.
+        if(reward==LOOT_SILENCER&&g.silencer) reward=LOOT_MEDKIT;
+        if(reward==LOOT_SHOES&&g.quietShoes) reward=LOOT_BANDAGE;
+        if((reward==LOOT_MEDKIT||reward==LOOT_BANDAGE)&&!keepHealingSpawn((unsigned)rand()))
+            reward=LOOT_CRATE_EMPTY;
         g.crateReward[row][col]=(u8)reward;
     }
-    if(reward==LOOT_SILENCER&&g.silencer) reward=LOOT_MEDKIT;
-    if(reward==LOOT_SHOES&&g.quietShoes) reward=LOOT_BANDAGE;
+    if(reward==LOOT_CRATE_EMPTY){
+        g.openedCrates[row][col]=true;notice(reward);audioPlaySfx(SFX_MENU_CONFIRM);return;
+    }
     if(reward==LOOT_SHOTGUN&&g.owned[G_SHOTGUN])reward=LOOT_AMMO;
     if(reward==LOOT_SMG&&g.owned[G_SMG])reward=LOOT_AMMO;
     if((reward==LOOT_MEDKIT||reward==LOOT_BANDAGE)&&g.medkits+g.bandages>=bagCapacity()){notice(LOOT_BAGFULL);return;}
@@ -1233,7 +1240,11 @@ static void dropPickup(float x, float y) {
     if(!safeDropPosition(&x,&y))return;
     for (int i = 0; i < MAX_PICKUPS; i++) {
         if (!g.pickups[i].active) {
-            g.pickups[i] = (Pickup){ .x=x, .y=y, .life=28.0f, .type=randomPower(), .active=true };
+            PowerType type=randomPower();
+            // Extra Life is the other randomly spawned healing pickup.
+            // A rejected healing candidate does not inflate other drop rates.
+            if(type==PU_LIFE&&!keepHealingSpawn((unsigned)rand()))return;
+            g.pickups[i] = (Pickup){ .x=x, .y=y, .life=28.0f, .type=type, .active=true };
             return;
         }
     }

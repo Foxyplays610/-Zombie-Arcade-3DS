@@ -118,6 +118,19 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==95:
+        a=canvas((57,42,32))
+        for y in range(0,H,12):rect(a,0,y,W,1,(105,77,52))
+        rect(a,3,3,122,12,(25,25,27));tiny(a,7,6,"HEALING SCARCITY",(242,218,174))
+        for i in range(10):
+            x=5+i*12
+            rect(a,x,22,10,13,(91,71,52) if i==0 else (39,34,31))
+            if i==0:
+                rect(a,x+1,25,8,7,(220,218,190))
+                rect(a,x+4,26,2,5,(161,59,54));rect(a,x+2,28,6,1,(161,59,54))
+        tiny(a,7,40,"1 IN 10 RETAINED",(241,218,176))
+        tiny(a,7,53,"V80.1",(236,178,92))
+        return a
     if era==94:
         a=canvas((58,43,33))
         for y in range(0,H,12):rect(a,0,y,W,1,(101,77,52))

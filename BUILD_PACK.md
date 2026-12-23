@@ -241,3 +241,8 @@ Shared C implementation: round_progress.h handles firing policy, health and wave
 ### v80.0 — Rush & Progression
 
 The shared progression.h stores 17 permanent skill unlocks, points and difficulty in zombiearcade.skills; checksums and temporary/backup file rotation are independent of checkpoints and other archives. run_checkpoint.h v2 accepts v1 records and keeps the old round-start behavior with additional fields. Outskirts' two new upper rooms share the existing stair distance field, route guide and level-select topology. The Rush score and ambient sounds are original short PCM clips generated at build time; the PC mixer supports the additional music channel. The menu and reward/gear panels are shared. Host tests cover old checkpoint migration, all skill dependencies, balance, all stair links and archive preservation; Windows smoke renders every branch and reward screen, verifies new inventory and Rush-wave behavior.
+
+
+### v80.1 — Healing Scarcity
+
+A shared one-in-ten filter in round_progress.h runs on final healing candidates, including duplicate gear conversions, before the crate result is cached. Rejected healing crates open empty; rejected Extra Life drops are skipped. Host regression covers the actual shared loot functions, all maps, difficulties, duplicate gear, bag-full retries and non-healing loot. No change to checkpoint or profile formats.

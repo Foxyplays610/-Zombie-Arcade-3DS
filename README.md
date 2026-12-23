@@ -141,3 +141,8 @@ Foxyplays610’s original James artwork now supplies the four directions and thr
 - Choose Easy, Normal or Hard for the next run independently of Survival Mode. Each completed wave offers a supply, field kit or adrenaline reward, plus a modest reserve refill. Crates visibly change when searched; environmental footsteps, creaks and wind are generated original effects.
 - Save & Quit still restarts the saved wave; it now retains difficulty, special gear and run statistics. Permanent skills use a separate local checksummed file. v79 saves are accepted and migrate on the next save.
 - PC shortcuts: G opens gear, 4/5/6 use the three magic items, B repairs, V dodges. On 3DS, use the bottom-screen gear tab or SELECT to dodge. Arrow keys / D-pad select skills and A / Enter unlocks them.
+
+
+### v80.1 — Healing Scarcity
+
+Random medkits, bandages and Extra Life pickups are now 90% rarer **relative to v80.0**, across all difficulties and maps. Rejected healing crates are empty; other loot rates, starting inventory, safehouse rest, chosen wave rewards and save compatibility are unchanged.
