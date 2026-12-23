@@ -68,7 +68,7 @@ source/art32_texture.h: tools/sprite_refresh.py source/art32.h tools/pack_art32.
 	python3 tools/pack_art32.py --tex3ds "$(TEX3DS)" --source source/art32.h --output $@ --build-dir build
 source/audio.o: source/audio_assets.h source/music_assets.h
 
-MUSIC_FILES := source/music_assets.h source/music_menu.pcm source/music_outskirts.pcm source/music_pause.pcm source/music_yard.pcm source/music_boot.pcm
+MUSIC_FILES := source/music_assets.h source/music_menu.pcm source/music_outskirts.pcm source/music_pause.pcm source/music_yard.pcm source/music_boot.pcm source/music_rush.pcm
 $(MUSIC_FILES) &: tools/compose_music.py
 	python3 tools/compose_music.py --output source/music_assets.h
 

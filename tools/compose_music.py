@@ -18,6 +18,7 @@ SCORE = {
     "pause": (56, 8, "A Moment of Shelter"),
     "yard": (84, 12, "Last Shift"),
     "boot": (120, 4, "First Light"),
+    "rush": (138, 8, "No Safe Ground"),
 }
 
 def freq(midi):
@@ -209,6 +210,19 @@ def boot():
         pcm[i]=round(v*max(0,a))
     return pcm
 
+def rush():
+    t=Track(*SCORE["rush"][:2])
+    for bar,root in enumerate([38,38,35,36,38,38,41,36]):
+        b=bar*4
+        for beat in range(4):
+            t.note(b+beat,35,.15,.30,"kick")
+            t.note(b+beat,root,.36,.26,"bass")
+            t.note(b+beat+.5,root+12,.23,.18,"pulse")
+        t.chord(b,[root+12,root+15,root+19],3.6,.09,"pad")
+        for i,n in enumerate([root+24,root+19,root+22,root+19]):
+            t.note(b+i*.75+.25,n,.18,.17,"pluck")
+    return t.finish(.13,.24)
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--output", type=pathlib.Path, default=pathlib.Path("source/music_assets.h"))
@@ -220,7 +234,7 @@ def main():
     # PCM samples are embedded directly in read-only data, not a massive C initializer.
     with args.output.open("w") as h:
         h.write("/* Original Zombie Arcade scores, rendered at build time. */\n#pragma once\n#include <stdint.h>\n#define MUSIC_RATE 16000\n")
-        for name,fn in [("menu",menu),("outskirts",outskirts),("pause",pause),("yard",yard),("boot",boot)]:
+        for name,fn in [("menu",menu),("outskirts",outskirts),("pause",pause),("yard",yard),("boot",boot),("rush",rush)]:
             data=fn()
             if sys.byteorder!="little": data.byteswap()
             pcm_path=args.output.parent / ("music_"+name+".pcm")

@@ -236,3 +236,8 @@ The unaltered author drawing is assets/user_sprites/player_original.png. tools/s
 
 ### v79.0 — Combat & Quality of Life
 Shared C implementation: round_progress.h handles firing policy, health and wave counts; run_checkpoint.h stores a versioned, checksummed round checkpoint separately from scores and archives; ketchup_fx.h bounds abstract particle simulation and stage-local stains. Menu and input use the same five rows on both platforms. Run tests with tools/test_round_progress.c and the existing regression suite. PC smoke tests round restoration, typed pickups, effects, and the new HUD and menu.
+
+
+### v80.0 — Rush & Progression
+
+The shared progression.h stores 17 permanent skill unlocks, points and difficulty in zombiearcade.skills; checksums and temporary/backup file rotation are independent of checkpoints and other archives. run_checkpoint.h v2 accepts v1 records and keeps the old round-start behavior with additional fields. Outskirts' two new upper rooms share the existing stair distance field, route guide and level-select topology. The Rush score and ambient sounds are original short PCM clips generated at build time; the PC mixer supports the additional music channel. The menu and reward/gear panels are shared. Host tests cover old checkpoint migration, all skill dependencies, balance, all stair links and archive preservation; Windows smoke renders every branch and reward screen, verifies new inventory and Rush-wave behavior.

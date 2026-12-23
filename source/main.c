@@ -43,7 +43,8 @@
 #define MAX_ZOMBIES 80
 #define MAX_PICKUPS 16
 
-#define PLAYER_SPEED 110.0f
+#define PLAYER_SPEED 121.0f
+#define PLAYER_RADIUS 5.5f
 #define BULLET_SPEED 320.0f
 #define PI_F 3.14159265f
 
@@ -210,7 +211,7 @@ static void buildMaps(void) {
             for(int x=0;x<MAP_COLS;x++) MAPS[m][y][x]=m==0&&y>=TOWN_ROWS?'~':(x==0||y==0||x>=cols-1||y>=rows-1)?'#':'.';
             MAPS[m][y][MAP_COLS]=0;
         }
-        if(m==0){buildOutskirts();buildHospital();}else if(m==1)buildYard();else if(m==2)buildGroundZero();else if(m==3)buildCathedral();else if(m==HIGHWAY_MAP)buildHighway();else if(m==DIRT_ROAD_MAP)buildDirtRoad();else if(m==FOREST_MAP)buildForest();else buildDungeon();
+        if(m==0){buildOutskirts();buildHospital();buildResidentialUpper();}else if(m==1)buildYard();else if(m==2)buildGroundZero();else if(m==3)buildCathedral();else if(m==HIGHWAY_MAP)buildHighway();else if(m==DIRT_ROAD_MAP)buildDirtRoad();else if(m==FOREST_MAP)buildForest();else buildDungeon();
     }
     buildRouteGates();
 }
@@ -232,6 +233,19 @@ static void toggleSound(void){
 #include "ketchup_fx.h"
 #include "round_progress.h"
 #include "run_checkpoint.h"
+#include "progression.h"
+static Progression progression={.difficulty=DIFF_NORMAL};
+#define PROGRESS_PATH ZA_SAVE_PATH("zombiearcade.skills")
+static bool progressDirty=false,progressError=false;
+static int skillBranch=0,skillSelection=0,rewardSelection=0;
+static bool hasSkill(int id){return skillOwned(&progression,id);}
+static void saveProgress(void){
+#ifdef ZA_PC
+    if(pcSmokeRequested())return;
+#endif
+    if(progressDirty){ZA_SAVE_DIR();progressError=!progressSave(PROGRESS_PATH,progression);if(!progressError)progressDirty=false;}
+}
+static void earnSkill(unsigned n){skillEarn(&progression,n);progressDirty=true;saveProgress();}
 static KetchupFX ketchupFX;
 #include "spitter_anim.h"
 static SpitterEffects spitterEffects;
@@ -372,7 +386,7 @@ typedef enum {
 
 static const char *PU_NAME[PU_COUNT] = {
     "SPREAD", "RAPID", "BOMB", "SHIELD", "SPEED", "PIERCE", "FREEZE",
-    "2X SCORE", "FIRE ROUNDS", "MELEE", "TIME STOP", "LIFE"
+    "2X SCORE", "ARCANE PROJECTOR", "MELEE", "TIME STOP", "LIFE"
 };
 static const char *PU_LABEL[PU_COUNT] = { "S", "R", "B", "H", "V", "P", "F", "2", "^", "M", "T", "+" };
 static const char *PU_LEGEND[PU_COUNT] = {
@@ -411,7 +425,7 @@ static const WeaponDef WEAPONS[W_COUNT] = {
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT, ST_DUNGEON_MID, ST_DUNGEON_END, ST_SETTINGS, ST_CONFIRM_NEW } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT, ST_DUNGEON_MID, ST_DUNGEON_END, ST_SETTINGS, ST_CONFIRM_NEW, ST_SKILLS, ST_WAVE_REWARD } State;
 static State settingsReturn=ST_TITLE;
 static int settingsSelection=0;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
@@ -432,9 +446,12 @@ _Static_assert(Z_CONFLUX==FUSION_PARENT_COUNT,"Fusion parent ordering must match
 static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","CONFLUX","TITAN","BRUTE"};
 typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
 typedef struct {const char *name;int mag,maxReserve,damage,pellets;float cool,reload;} GunDef;
-static const GunDef GUNS[G_COUNT]={{"PISTOL",12,180,1,1,.18f,.70f},{"SHOTGUN",6,60,1,5,.65f,1.10f},{"SMG",24,240,1,1,.085f,.85f}};
-#define BAG_CAP 6
-typedef struct { float x, y, vx, vy, spitVisual; bool active, pierce, fire, hostile; int damage;u32 hit[(MAX_ZOMBIES+31)/32]; } Bullet;
+static const GunDef GUNS[G_COUNT]={{"PISTOL",12,216,1,1,.18f,.70f},{"SHOTGUN",6,72,1,5,.65f,1.10f},{"SMG",24,288,1,1,.085f,.85f}};
+#define BAG_CAP 7
+#define GEAR_CAP 6
+#define MATERIAL_CAP 12
+#define PROJECTOR_ENERGY 500
+typedef struct { float x, y, vx, vy, spitVisual; bool active, pierce, fire, hostile,countedHit; int damage;u32 hit[(MAX_ZOMBIES+31)/32]; } Bullet;
 static bool bulletFirstHit(Bullet *b,int slot){
     u32 bit=1u<<(slot&31);
     if(b->hit[slot>>5]&bit)return false;
@@ -450,6 +467,11 @@ typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weap
 
 typedef struct {
     State state;
+    Difficulty difficulty;
+    int materials,blastCharges,flameOrbs,projectorEnergy;
+    unsigned shots,hits,defeats,supplies;
+    float damageCredit,meleeCredit,healCd,dodgeCd,dodgeT,rushNotice,ambientClock,stepClock,gearFx;
+    float gearX,gearY,gearRadius;
     DungeonStory dungeon;
     bool dungeonRelicClaimed;
     unsigned cultRelics; // story inventory; separate from medical bag capacity
@@ -493,6 +515,17 @@ typedef struct {
 } Game;
 
 static Game g;
+static int bagCapacity(void){return BAG_CAP+(hasSkill(SK_BAG)?1:0);}
+static int ammoCapacity(int k){return GUNS[k].maxReserve+(hasSkill(SK_AMMO)?(GUNS[k].maxReserve+10)/20:0);}
+static int lifeStart(void){return g.survival?1:g.difficulty==DIFF_EASY?4:g.difficulty==DIFF_HARD?2:3;}
+static int barricadeCapacity(void){return hasSkill(SK_FORTIFY)?110:100;}
+static bool rollResist(void){return hasSkill(SK_RESIST)&&rand()%100<5;}
+static void loseLife(void){if(!rollResist())g.lives--;}
+static int boostedDamage(int n,bool melee){
+    if(!hasSkill(melee?SK_MELEE:SK_PRECISION))return n;
+    float *credit=melee?&g.meleeCredit:&g.damageCredit;*credit+=n*.05f;
+    int extra=(int)*credit;*credit-=extra;return n+extra;
+}
 static void restoreDungeonResidue(void){
     if(currentMap==DUNGEON_MAP&&g.dungeon.phase==DUNGEON_DONE)ketchupBoss(&ketchupFX,DUNGEON_JOSH_X,DUNGEON_JOSH_Y,mapBlocked);
 }
@@ -694,17 +727,17 @@ static bool nearestCrate(int *bestCol,int *bestRow) {
     return true;
 }
 // Context actions and inventory. All equipment and loot reset with the run.
-enum { LOOT_NONE,LOOT_EMPTY,LOOT_SILENCER,LOOT_SHOES,LOOT_DAMAGE,LOOT_MEDKIT,LOOT_BANDAGE,LOOT_AMMO,LOOT_SHOTGUN,LOOT_SMG,LOOT_BAGFULL,LOOT_BARRICADE,LOOT_UNBAR,LOOT_DOOR_BUSY,LOOT_REST,LOOT_BROKEN,LOOT_RELOADING,LOOT_NO_AMMO,LOOT_HEAL,LOOT_RELIC,LOOT_PISTOL_AMMO,LOOT_SHELLS,LOOT_SMG_AMMO,LOOT_PICKUP,LOOT_WEAPON,LOOT_COUNT };
-static const char *LOOT_MESSAGES[LOOT_COUNT]={"","NO CONTAINER IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT","FOUND: BANDAGE","FOUND: AMMUNITION","FOUND: SHOTGUN","FOUND: SMG","BACKPACK FULL","SAFEHOUSE BARRICADED","BARRICADE REMOVED","CLEAR THE DOOR FIRST","SAFEHOUSE: RESTED & RESUPPLIED","BARRICADE BROKEN!","RELOADING","OUT OF AMMO","HEALED","FOUND: CURSED CULT RELIC","PISTOL AMMO COLLECTED","SHOTGUN SHELLS COLLECTED","SMG AMMO COLLECTED","POWERUP COLLECTED","MELEE WEAPON COLLECTED"};
+enum { LOOT_NONE,LOOT_EMPTY,LOOT_SILENCER,LOOT_SHOES,LOOT_DAMAGE,LOOT_MEDKIT,LOOT_BANDAGE,LOOT_AMMO,LOOT_SHOTGUN,LOOT_SMG,LOOT_BAGFULL,LOOT_BARRICADE,LOOT_UNBAR,LOOT_DOOR_BUSY,LOOT_REST,LOOT_BROKEN,LOOT_RELOADING,LOOT_NO_AMMO,LOOT_HEAL,LOOT_RELIC,LOOT_PISTOL_AMMO,LOOT_SHELLS,LOOT_SMG_AMMO,LOOT_PICKUP,LOOT_WEAPON,LOOT_MATERIAL,LOOT_REPAIR,LOOT_BLAST,LOOT_FLAME,LOOT_PROJECTOR,LOOT_USED,LOOT_COUNT };
+static const char *LOOT_MESSAGES[LOOT_COUNT]={"","NO CONTAINER IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT","FOUND: BANDAGE","FOUND: AMMUNITION","FOUND: SHOTGUN","FOUND: SMG","BACKPACK FULL","SAFEHOUSE BARRICADED","BARRICADE REMOVED","CLEAR THE DOOR FIRST","SAFEHOUSE: RESTED & RESUPPLIED","BARRICADE BROKEN!","RELOADING","OUT OF AMMO","HEALED","FOUND: CURSED CULT RELIC","PISTOL AMMO COLLECTED","SHOTGUN SHELLS COLLECTED","SMG AMMO COLLECTED","POWERUP COLLECTED","MELEE WEAPON COLLECTED","FOUND: REPAIR MATERIAL","BARRICADE REPAIRED","FOUND: BLAST CHARGE","FOUND: FLAME ORB","FOUND: ARCANE PROJECTOR","SUPPLY USED"};
 static void notice(int result){g.lootNotice=2.2f;g.lootResult=result;}
 static void addAmmo(int gun,int n){
     if(gun<0||gun>=G_COUNT||n<=0)return;
-    g.ammo[gun]+=n;if(g.ammo[gun]>GUNS[gun].maxReserve)g.ammo[gun]=GUNS[gun].maxReserve;
+    g.ammo[gun]+=n;if(g.ammo[gun]>ammoCapacity(gun))g.ammo[gun]=ammoCapacity(gun);
 }
 static int ammoNotice(int k){return LOOT_PISTOL_AMMO+k;}
 static int chooseAmmoKind(void){
     int choices[G_COUNT],n=0;
-    for(int k=0;k<G_COUNT;k++)if(g.owned[k]&&g.ammo[k]<GUNS[k].maxReserve)choices[n++]=k;
+    for(int k=0;k<G_COUNT;k++)if(g.owned[k]&&g.ammo[k]<ammoCapacity(k))choices[n++]=k;
     return n?choices[rand()%n]:g.gun;
 }
 static bool pickupReachable(const Pickup *p,float radius){
@@ -714,7 +747,7 @@ static bool pickupReachable(const Pickup *p,float radius){
 static int nearestPickup(float radius){
     int best=-1;float d=radius*radius;
     for(int i=0;i<MAX_PICKUPS;i++)if(pickupReachable(&g.pickups[i],radius)){
-        Pickup *p=&g.pickups[i];if(p->ammoCount&&g.ammo[p->ammoGun]>=GUNS[p->ammoGun].maxReserve)continue;
+        Pickup *p=&g.pickups[i];if(p->ammoCount&&g.ammo[p->ammoGun]>=ammoCapacity(p->ammoGun))continue;
         float dd=dist2(p->x,p->y,g.px,g.py);if(dd<d){d=dd;best=i;}
     }
     return best;
@@ -730,7 +763,7 @@ static bool safeAction(void){
     float x=safeCol()*20+10,y=safeRow()*20+10;
     if(!inside||dist2(g.px,g.py,x,y)<20*20){notice(LOOT_DOOR_BUSY);return true;}
     for(int i=0;i<MAX_ZOMBIES;i++) if(g.zombies[i].active&&dist2(g.zombies[i].x,g.zombies[i].y,x,y)<20*20){notice(LOOT_DOOR_BUSY);return true;}
-    safeBarricaded=true;barricadeHp=100;g.safeRest=0;pathDirty=true;notice(LOOT_BARRICADE);audioPlaySfx(SFX_LEVEL);return true;
+    safeBarricaded=true;barricadeHp=barricadeCapacity();g.safeRest=0;pathDirty=true;notice(LOOT_BARRICADE);audioPlaySfx(SFX_LEVEL);return true;
 }
 static void selectGun(int gun) {
     if(gun<0||gun>=G_COUNT||!g.owned[gun])return;
@@ -741,30 +774,38 @@ static void startReload(void) {
     int k=g.gun;
     if(g.reloadT>0||g.mag[k]>=GUNS[k].mag)return;
     if(!g.ammo[k]){notice(LOOT_NO_AMMO);return;}
-    g.reloadT=GUNS[k].reload;notice(LOOT_RELOADING);
+    g.reloadT=GUNS[k].reload*(hasSkill(SK_RELOAD)?.95f:1.f);notice(LOOT_RELOADING);
 }
 static void useHeal(bool kit){
     int *supply=kit?&g.medkits:&g.bandages;
-    if(*supply<=0||g.lives>=5)return;
+    if(*supply<=0||g.lives>=5||g.healCd>0)return;
+    g.healCd=hasSkill(SK_MEDIC)?.65f:1.0f;
     (*supply)--;g.lives+=kit?2:1;if(g.lives>5)g.lives=5;
     notice(LOOT_HEAL);audioPlaySfx(SFX_LEVEL);
 }
-static bool nearHospitalStair(void){
+static bool nearTownStair(int *col,int *row){
     if(currentMap!=0)return false;
-    int r=HOSP_STAIR_R+(playerUpper()?HOSP_OFFSET:0);
-    return dist2(g.px,g.py,HOSP_STAIR_C*20+10,r*20+10)<25*25&&crateReachable(HOSP_STAIR_C,r);
+    float best=25*25;int bc=-1,br=-1;
+    for(unsigned i=0;i<TOWN_STAIR_COUNT;i++){
+        int c=townStairs[i].c,r=townStairs[i].r+(playerUpper()?HOSP_OFFSET:0);
+        float d=dist2(g.px,g.py,c*20+10,r*20+10);
+        if(d<best&&crateReachable(c,r)){best=d;bc=c;br=r;}
+    }
+    if(bc<0)return false;if(col)*col=bc;if(row)*row=br;return true;
 }
+static bool nearHospitalStair(void){return nearTownStair(NULL,NULL);}
 static bool hospitalStairAction(void){
-    if(!nearHospitalStair())return false;
-    int nc,nr,r=HOSP_STAIR_R+(playerUpper()?HOSP_OFFSET:0);
-    if(!hospitalStairLink(HOSP_STAIR_C,r,&nc,&nr))return false;
+    int c,r,nc,nr;if(!nearTownStair(&c,&r)||!hospitalStairLink(c,r,&nc,&nr))return false;
     float nx=nc*20+10,ny=nr*20+10;
-    if(mapBlockedBody(nx,ny,7))return false;
+    if(mapBlockedBody(nx,ny,PLAYER_RADIUS))return false;
     g.px=nx;g.py=ny;pathDirty=true;g.lootNotice=0;g.gunKick=g.muzzleT=0;
-    // A small grace period prevents an unseen infected on the landing from
-    // immediately hurting the player before the camera has moved.
-    g.invuln=fmaxf(g.invuln,.75f);
+    g.invuln=fmaxf(g.invuln,hasSkill(SK_STAIRS)?1.f:.75f);
     updateCamera();audioPlaySfx(SFX_MENU_CONFIRM);return true;
+}
+static bool repairBarricade(void){
+    if(!safeBarricaded||!nearSafeDoor()||g.materials<=0||barricadeHp>=barricadeCapacity())return false;
+    g.materials--;barricadeHp=fminf(barricadeCapacity(),barricadeHp+35);
+    notice(LOOT_REPAIR);audioPlaySfx(SFX_MENU_CONFIRM);return true;
 }
 static void searchContainer(void) {
     if(hospitalStairAction())return;
@@ -801,27 +842,41 @@ static void searchContainer(void) {
         else if(row<16&&col<22)reward=!g.owned[G_SHOTGUN]?LOOT_SHOTGUN:LOOT_DAMAGE;
         else if(row<16&&col>=34)reward=!g.owned[G_SMG]?LOOT_SMG:LOOT_AMMO;
     }
+        int roll=rand()%100, scarcity=g.difficulty==DIFF_EASY?35:g.difficulty==DIFF_HARD?65:50;
+        if(hasSkill(SK_SCAVENGE))scarcity-=5;
+        if((reward==LOOT_MEDKIT||reward==LOOT_BANDAGE)&&roll<scarcity)reward=LOOT_MATERIAL;
+        else if(reward==LOOT_AMMO&&roll<scarcity/2)reward=LOOT_MATERIAL;
+        int special=rand()%100;
+        if(hasSkill(SK_ARSENAL)&&!g.projectorEnergy&&special<4)reward=LOOT_PROJECTOR;
+        else if(hasSkill(SK_BLAST)&&special>=4&&special<10)reward=LOOT_BLAST;
+        else if(hasSkill(SK_FLAME)&&special>=10&&special<16)reward=LOOT_FLAME;
         g.crateReward[row][col]=(u8)reward;
     }
     if(reward==LOOT_SILENCER&&g.silencer) reward=LOOT_MEDKIT;
     if(reward==LOOT_SHOES&&g.quietShoes) reward=LOOT_BANDAGE;
     if(reward==LOOT_SHOTGUN&&g.owned[G_SHOTGUN])reward=LOOT_AMMO;
     if(reward==LOOT_SMG&&g.owned[G_SMG])reward=LOOT_AMMO;
-    if((reward==LOOT_MEDKIT||reward==LOOT_BANDAGE)&&g.medkits+g.bandages>=BAG_CAP){notice(LOOT_BAGFULL);return;}
-    g.openedCrates[row][col]=true;
+    if((reward==LOOT_MEDKIT||reward==LOOT_BANDAGE)&&g.medkits+g.bandages>=bagCapacity()){notice(LOOT_BAGFULL);return;}
+    if((reward==LOOT_BLAST&&g.blastCharges>=GEAR_CAP)||(reward==LOOT_FLAME&&g.flameOrbs>=GEAR_CAP)||
+       (reward==LOOT_MATERIAL&&g.materials>=MATERIAL_CAP)){notice(LOOT_BAGFULL);return;}
+    g.openedCrates[row][col]=true;g.supplies++;
     switch(reward) {
     case LOOT_SILENCER:g.silencer=true;break;
     case LOOT_SHOES:g.quietShoes=true;break;
     case LOOT_DAMAGE:g.damageUpgrade++;break;
     case LOOT_MEDKIT:g.medkits++;break;
     case LOOT_BANDAGE:g.bandages++;break;
-    case LOOT_AMMO:{int k=chooseAmmoKind();const int amount[]={36,12,48};addAmmo(k,amount[k]);reward=ammoNotice(k);break;}
+    case LOOT_AMMO:{int k=chooseAmmoKind();const int amount[]={24,8,32};addAmmo(k,amount[k]);reward=ammoNotice(k);break;}
+    case LOOT_MATERIAL:if(g.materials<MATERIAL_CAP)g.materials++;break;
+    case LOOT_BLAST:if(g.blastCharges<GEAR_CAP)g.blastCharges++;break;
+    case LOOT_FLAME:if(g.flameOrbs<GEAR_CAP)g.flameOrbs++;break;
+    case LOOT_PROJECTOR:g.projectorEnergy=PROJECTOR_ENERGY;break;
     case LOOT_SHOTGUN:case LOOT_SMG:{
         int k=reward==LOOT_SHOTGUN?G_SHOTGUN:G_SMG;
-        g.owned[k]=true;g.mag[k]=GUNS[k].mag;addAmmo(k,k==G_SHOTGUN?18:72);break;}
+        g.owned[k]=true;g.mag[k]=GUNS[k].mag;addAmmo(k,k==G_SHOTGUN?12:48);break;}
     default:break;
     }
-    notice(reward);bottomTab=1;audioPlaySfx(SFX_LEVEL);
+    notice(reward);bottomTab=reward>=LOOT_MATERIAL&&reward<=LOOT_PROJECTOR?4:1;audioPlaySfx(SFX_LEVEL);
 }
 
 /* Stage-local state is discarded when traveling, but the current run stays
@@ -835,7 +890,7 @@ static void enterStage(int map,bool traveling){
     g.state=ST_PLAY;g.wave=0;g.toSpawn=0;g.spawnT=0;g.waveDelay=1.f;
     g.secretClaimed=false;g.safeRest=0;g.safeRestWave=-1;g.cultRankSeeded=false;
     g.weatherClock=0;g.flowTimer=0;g.exposure=0;g.confuse=0;g.lootNotice=0;
-    g.reloadT=0;g.fireCd=0;g.triggerHeld=false;g.gunKick=0;g.muzzleT=0;g.swingT=0;g.swingCd=0;g.damageFlash=0;
+    g.reloadT=0;g.fireCd=0;g.triggerHeld=false;g.gearFx=0;g.rushNotice=0;g.dodgeT=g.dodgeCd=0;g.ambientClock=5;g.stepClock=0;g.gunKick=0;g.muzzleT=0;g.swingT=0;g.swingCd=0;g.damageFlash=0;
     g.fusionPairRemaining=0;g.fusionSeedPool=-1;g.fusionSeedRecipe=0;g.fusionNotice=0;g.fusionBossNotice=false;
     memset(g.bullets,0,sizeof g.bullets);memset(g.zombies,0,sizeof g.zombies);memset(g.pickups,0,sizeof g.pickups);
     memset(g.openedCrates,0,sizeof g.openedCrates);memset(g.crateReward,0,sizeof g.crateReward);
@@ -861,10 +916,10 @@ static void enterStage(int map,bool traveling){
 static void resetRunAt(int map){
     memset(&g,0,sizeof g);
     for(int i=0;i<FUSION_RECIPE_COUNT;i++)g.fusionKills[i]=fusionRecord[i];
-    g.survival=survivalMode;g.lives=g.survival?1:3;g.newRank=-1;
-    g.medkits=1;g.bandages=1;g.owned[G_PISTOL]=true;g.mag[G_PISTOL]=12;g.ammo[G_PISTOL]=120;
+    g.survival=survivalMode;g.difficulty=(Difficulty)progression.difficulty;g.lives=lifeStart();g.newRank=-1;
+    g.medkits=1;g.bandages=1;g.owned[G_PISTOL]=true;g.mag[G_PISTOL]=12;g.ammo[G_PISTOL]=84;
     g.weapon=W_KNIFE;g.weaponT=99999;g.flashlight=true;
-    if(map==2||map==3||map==DUNGEON_MAP){g.lightClock=86;g.medkits=2;}
+    if(map==2||map==3||map==DUNGEON_MAP){g.lightClock=86;if(g.difficulty==DIFF_EASY)g.medkits=2;}
     enterStage(map,false);
     indexBasePage=indexFusionPage=indexCultPage=0;indexCategory=0;
 }
@@ -891,7 +946,7 @@ static bool dungeonCollectRelic(void){
        dist2(g.px,g.py,DUNGEON_RELIC_X,DUNGEON_RELIC_Y)>=15*15)return false;
     if(!dungeonStoryCollectRelic(&g.dungeon))return false;
     g.dungeonRelicClaimed=true;
-    if(g.cultRelics<999)g.cultRelics++;
+    if(g.cultRelics<1199)g.cultRelics++;
     notice(LOOT_RELIC);audioPlaySfx(SFX_MENU_CONFIRM);return true;
 }
 static void dungeonFinishShift(void){
@@ -933,13 +988,16 @@ static void syncRouteGate(void){
 static void setupWave(int wave){
     g.wave=wave;g.cultRankSeeded=false;g.waveDelay=2.f;g.spawnT=.5f;
     g.toSpawn=wave>0?waveEnemyCount(wave,g.level,g.survival):0;
+    if(rushWave(wave)){g.rushNotice=3.5f;g.confuse=0;audioPlaySfx(SFX_LEVEL);}
     if(currentMap==2&&wave>=3){g.fusionPairRemaining=2;g.fusionSeedPool=-1;g.fusionSeedRecipe=wave==3?FUSION_TITAN_ID:pickFusionRecipe();}
     secretRoomOpen=currentMap<=2&&wave>=3;pathDirty=true;syncRouteGate();
 }
 static RunCheckpoint snapshotRun(void){
     RunCheckpoint s={.map=currentMap,.wave=g.wave,.gun=g.gun,.medkits=g.medkits,.bandages=g.bandages,
         .upgrade=g.damageUpgrade,.weapon=g.weapon,.weaponMillis=(unsigned)(clampf(g.weaponT,0,100000)*1000),
-        .fireAmmo=g.fireAmmo,.relics=g.cultRelics};
+        .fireAmmo=g.fireAmmo,.relics=g.cultRelics,.difficulty=g.difficulty,
+        .materials=g.materials,.blast=g.blastCharges,.flame=g.flameOrbs,.energy=g.projectorEnergy,
+        .shots=g.shots,.hits=g.hits,.defeats=g.defeats,.supplies=g.supplies,.seconds=(unsigned)g.runTime};
     s.flags=(g.survival?RUN_SURVIVAL:0)|(g.silencer?RUN_SILENCER:0)|(g.quietShoes?RUN_SHOES:0)|
         (g.shield?RUN_SHIELD:0)|(g.flashlight?RUN_FLASHLIGHT:0);
     if(currentMap==DUNGEON_MAP)s.flags|=(g.dungeon.rescued?RUN_SCOTT:0)|(g.dungeon.phase==DUNGEON_DONE?RUN_BOSS_DONE:0)|
@@ -955,12 +1013,14 @@ static bool saveRunAndQuit(void){
     checkpointError=false;g.state=ST_TITLE;menuSelection=MENU_CONTINUE;return true;
 }
 static void restoreRun(const RunCheckpoint *s){
-    resetRunAt(s->map);g.survival=(s->flags&RUN_SURVIVAL)!=0;g.lives=g.survival?1:3;
+    resetRunAt(s->map);g.survival=(s->flags&RUN_SURVIVAL)!=0;g.difficulty=s->version==1?DIFF_NORMAL:(Difficulty)s->difficulty;g.lives=lifeStart();
     g.medkits=s->medkits;g.bandages=s->bandages;g.damageUpgrade=s->upgrade;g.gun=(GunKind)s->gun;
     g.weapon=(Weapon)s->weapon;g.weaponT=s->weaponMillis/1000.f;g.fireAmmo=s->fireAmmo;g.cultRelics=s->relics;
+    g.materials=s->materials;g.blastCharges=s->blast;g.flameOrbs=s->flame;g.projectorEnergy=s->energy;
+    g.shots=s->shots;g.hits=s->hits;g.defeats=s->defeats;g.supplies=s->supplies;g.runTime=s->seconds;
     g.silencer=(s->flags&RUN_SILENCER)!=0;g.quietShoes=(s->flags&RUN_SHOES)!=0;
     g.shield=(s->flags&RUN_SHIELD)!=0;g.flashlight=(s->flags&RUN_FLASHLIGHT)!=0;
-    for(int k=0;k<G_COUNT;k++){g.owned[k]=(s->owned&(1u<<k))!=0;g.mag[k]=s->mag[k];g.ammo[k]=s->ammo[k];}
+    for(int k=0;k<G_COUNT;k++){g.owned[k]=(s->owned&(1u<<k))!=0;g.mag[k]=s->mag[k];g.ammo[k]=s->ammo[k]>ammoCapacity(k)?ammoCapacity(k):s->ammo[k];}
     if(currentMap==DUNGEON_MAP){
         bool rescue=(s->flags&RUN_SCOTT)!=0;
         if(s->flags&RUN_BOSS_DONE){
@@ -997,7 +1057,7 @@ static void shoot(float angle,int damage) {
             g.bullets[i] = (Bullet){ .x = g.px, .y = g.py,
                 .vx = cosf(angle) * BULLET_SPEED, .vy = sinf(angle) * BULLET_SPEED,
                 .active = true, .fire = fire, .pierce = fire || g.timer[PU_PIERCE] > 0, .damage=damage };
-            return;
+            g.shots++;return;
         }
     }
 }
@@ -1079,7 +1139,7 @@ static bool validSpawnTile(int col,int row){
     char tile=MAPS[currentMap][row][col];
     if(tile!='.'&&tile!='s'&&tile!='='&&tile!='i'&&tile!='j'&&tile!='k'&&tile!='q'&&tile!='r'&&tile!='v'&&tile!='M'&&tile!='l'&&tile!='a'&&tile!='e'&&tile!='h'&&tile!=DIRT_TILE)return false;
     if(safeInterior(col,row)||pathDist[row][col]==65535)return false;
-    if(currentMap==0&&hospitalUpperRow(row)!=playerUpper())return false;
+    /* Upper floors are now valid spawn rooms, connected by stair edges. */
     if(!secretRoomOpen&&((currentMap==0&&col>=46&&col<=52&&row>=3&&row<=6)||(currentMap==1&&col>=48&&col<=52&&row>=3&&row<=6)))return false;
     float tx=col*20+10,ty=row*20+10;
     return !mapBlockedBody(tx,ty,7)&&dist2(tx,ty,g.px,g.py)>=105.0f*105.0f;
@@ -1087,8 +1147,13 @@ static bool validSpawnTile(int col,int row){
 static bool findSpawnPoint(float *x,float *y){
     refreshPaths(0);
     for(int attempt=0;attempt<160;attempt++){
-        int col=1+rand()%(mapCols()-2),row=currentMap==0?(playerUpper()?HOSP_Y0+HOSP_OFFSET+1+rand()%(HOSP_Y1-HOSP_Y0-1):1+rand()%(TOWN_ROWS-2)):1+rand()%(mapRows()-2);
-        if(playerUpper())col=HOSP_X0+1+rand()%(HOSP_X1-HOSP_X0-1);
+        int col=1+rand()%(mapCols()-2),row=1+rand()%(mapRows()-2);
+        if(currentMap==0){
+            if(rand()%100<(playerUpper()?55:24)){
+                const TownStair *t=&townStairs[rand()%TOWN_STAIR_COUNT];
+                col=t->x0+1+rand()%(t->x1-t->x0-1);row=t->y0+HOSP_OFFSET+1+rand()%(t->y1-t->y0-1);
+            }else row=1+rand()%(TOWN_ROWS-2);
+        }
         if(validSpawnTile(col,row)){*x=col*20+10;*y=row*20+10;return true;}
     }
     // Deterministic fallback: bad random rolls can never stall a wave.
@@ -1125,14 +1190,15 @@ static bool spawnZombie(void) {
         if (kind == Z_TANK) hp = tankHealth(hp);
         if (kind == Z_SPITTER) hp += 2;
         if(kind==Z_CRAWLER&&hp>2)hp--;
-        if(kind==Z_ARMORED)hp+=3;
+        if(kind==Z_ARMORED)hp=armoredHealth(hp);
         if(kind==Z_LEECH)hp=hp>3?hp-2:hp;
         if(kind==Z_HUSK)hp=hp*2;
+        hp=difficultyHealth(hp,g.difficulty);
         // A newly spawned zombie may reuse a defeated slot. Clear that slot
         // in all active piercers so the new enemy can be hit normally.
         for(int b=0;b<MAX_BULLETS;b++)if(g.bullets[b].active&&g.bullets[b].pierce)
             bulletResetHitSlot(&g.bullets[b],i);
-        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .boss=boss, .kind=kind, .cultRank=rank, .armor=rank==5?5:kind==Z_ARMORED?3:kind==Z_HUSK?2:0, .screamCd=1.5f, .spitCd=1.0f + frand() * 1.5f, .groanCd=0.8f + frand() * 2.0f };
+        g.zombies[i] = (Zombie){ .x=x, .y=y, .hp=hp, .maxHp=hp, .active=true, .alerted=rushWave(g.wave),.alertTimer=rushWave(g.wave)?999.f:0,.boss=boss, .kind=kind, .cultRank=rank, .armor=rank==5?5:kind==Z_ARMORED?3:kind==Z_HUSK?2:0, .screamCd=1.5f, .spitCd=1.0f + frand() * 1.5f, .groanCd=0.8f + frand() * 2.0f };
         return true;
     }
     return false;
@@ -1142,6 +1208,7 @@ static PowerType randomPower(void) {
     PowerType t = (PowerType)(rand() % PU_COUNT);
     // Time Stop and Extra Life are rare: usually reroll into a common powerup.
     if ((t == PU_LIFE || t == PU_TIMESTOP) && frand() > 0.4f) t = (PowerType)(rand() % PU_TIMESTOP);
+    if(t==PU_FIRE)t=hasSkill(SK_ARSENAL)&&!g.projectorEnergy&&rand()%4==0?PU_FIRE:PU_SHIELD;
     return t;
 }
 
@@ -1204,7 +1271,7 @@ static void dungeonFinishEnd(void){
     Zombie *z=&g.zombies[0];
     if(combatEffectsEnabled)ketchupBoss(&ketchupFX,DUNGEON_JOSH_X,DUNGEON_JOSH_Y,mapBlocked);
     z->active=false;g.score+=2500;g.waveDelay=2.f;g.combo++;
-    g.state=ST_PLAY;g.invuln=1.2f;
+    g.state=ST_PLAY;g.invuln=1.2f;g.defeats++;earnSkill(3);
     audioPlaySfx(SFX_LEVEL);if(g.dungeon.endReward)dropRareWeapon(z->x,z->y);
 }
 static void killZombie(Zombie *z, bool canDrop) {
@@ -1217,14 +1284,14 @@ static void killZombie(Zombie *z, bool canDrop) {
     }
     combatEmit(&combatEffects,combatEffectsEnabled,z->x,z->y,true);
     if(combatEffectsEnabled)ketchupEmit(&ketchupFX,z->x,z->y,true,mapBlocked);
-    z->active = false;
+    z->active = false;g.defeats++;
     if(gzIsFusion(z)&&z->fusionId>=0&&z->fusionId<FUSION_RECIPE_COUNT){
         int id=z->fusionId;
         if(fusionRecord[id]<65535){g.fusionKills[id]=++fusionRecord[id];fusionRecordDirty=true;}
     }
     if(z->cultRank)recordCultDefeat(z->cultRank);else recordBaseDefeat(z->kind,z->boss);
     if(z->kind==Z_TITAN)g.zombieKills[Z_TITAN]++;else if(z->boss)g.zombieKills[Z_COUNT]++;else if((unsigned)z->kind<Z_COUNT)g.zombieKills[z->kind]++;
-    if(canDrop&&frand()<.18f)dropAmmo(z->x,z->y,chooseAmmoKind());
+    if(canDrop&&frand()<(g.difficulty==DIFF_EASY?.16f:g.difficulty==DIFF_HARD?.09f:.13f)+(hasSkill(SK_SCAVENGE)?.01f:0))dropAmmo(z->x,z->y,chooseAmmoKind());
     g.combo++;
     g.score += (z->kind==Z_TITAN?(1800+g.wave*150):z->kind==Z_CONFLUX?200+fusionDef(z->fusionId)->hpBonus*15:z->boss?(1000+g.wave*100):100) * multiplier() * (g.timer[PU_DOUBLE] > 0 ? 2 : 1) * (g.survival ? 2 : 1);
     audioPlaySfx(SFX_KILL);
@@ -1233,14 +1300,43 @@ static void killZombie(Zombie *z, bool canDrop) {
     else if (canDrop && frand() < (0.08f + (g.wave < 20 ? g.wave : 20) * 0.006f)) dropPickup(z->x, z->y);
 }
 
+static void useGear(int which){
+    if(g.state!=ST_PLAY)return;
+    if(which==3){if(!repairBarricade())audioPlaySfx(SFX_MENU);return;}
+    if(which==4){if(hasSkill(SK_DODGE)&&g.dodgeCd<=0){g.dodgeT=.23f;g.dodgeCd=4.f;g.invuln=fmaxf(g.invuln,.23f);audioPlaySfx(SFX_MENU_CONFIRM);}return;}
+    if(g.gearFx>0)return;
+    float range=which==0?95:which==1?82:65;
+    if(which==0){if(g.projectorEnergy<5)return;g.projectorEnergy-=5;}
+    else if(which==1){if(!g.blastCharges)return;g.blastCharges--;}
+    else if(which==2){if(!g.flameOrbs)return;g.flameOrbs--;}else return;
+    g.gearX=g.px;g.gearY=g.py;g.gearRadius=range;g.gearFx=.35f;
+    audioPlaySfx(SFX_LEVEL);
+    for(int i=0;i<MAX_ZOMBIES;i++){
+        Zombie *z=&g.zombies[i];if(!z->active||dist2(g.px,g.py,z->x,z->y)>range*range||!lineOfSight(g.px,g.py,z->x,z->y))continue;
+        z->hp-=which==0?3:which==1?9:4;z->alerted=true;z->hitT=.12f;
+        if(dungeonDamageCheck(z))return;
+        if(z->hp<=0){killZombie(z,true);if(g.state!=ST_PLAY)return;}
+    }
+}
+static void chooseWaveReward(int choice){
+    if(g.state!=ST_WAVE_REWARD)return;
+    setupWave(g.wave+1);
+    if(g.owned[G_PISTOL])addAmmo(G_PISTOL,12);
+    if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,4);
+    if(g.owned[G_SMG])addAmmo(G_SMG,14);
+    if(choice==0)addAmmo(g.gun,g.gun==G_SHOTGUN?5:15);
+    else if(choice==1){if(g.medkits+g.bandages<bagCapacity())g.bandages++;else g.shield=true;}
+    else {g.timer[PU_SPEED]=fmaxf(g.timer[PU_SPEED],15);if(g.materials<MATERIAL_CAP)g.materials++;}
+    g.state=ST_PLAY;audioPlaySfx(SFX_MENU_CONFIRM);
+}
 static bool collectPickup(Pickup *p){
     if(!p->active)return false;
     if(p->ammoCount){
-        if(g.ammo[p->ammoGun]>=GUNS[p->ammoGun].maxReserve)return false;
+        if(g.ammo[p->ammoGun]>=ammoCapacity(p->ammoGun))return false;
         addAmmo(p->ammoGun,p->ammoCount);notice(ammoNotice(p->ammoGun));
-        p->active=false;audioPlaySfx(SFX_MENU_CONFIRM);return true;
+        p->active=false;g.supplies++;audioPlaySfx(SFX_MENU_CONFIRM);return true;
     }
-    p->active=false;
+    p->active=false;g.supplies++;
     if(p->rareWeapon){
         g.weapon=p->dropWeapon;g.weaponT=WEAPON_SECONDS*1.5f;g.score+=500;
         notice(LOOT_WEAPON);audioPlaySfx(SFX_LEVEL);return true;
@@ -1260,7 +1356,7 @@ static bool collectPickup(Pickup *p){
                     if (g.lives < 5) g.lives++;
                     else g.score += 500;
                     break;
-                case PU_FIRE: g.fireAmmo = 2 * MAG_SIZE; break; // next two magazines
+                case PU_FIRE: if(hasSkill(SK_ARSENAL)&&!g.projectorEnergy){g.projectorEnergy=PROJECTOR_ENERGY;notice(LOOT_PROJECTOR);}else g.shield=true;break;
                 case PU_MELEE:
                     g.weapon = (Weapon)(1 + rand() % (W_COUNT - 1));
                     g.weaponT = WEAPON_SECONDS;
@@ -1305,7 +1401,7 @@ static void swingMelee(void) {
             float kx=z->x+dx/d*w->knock, ky=z->y+dy/d*w->knock;
             if (!mapBlockedBody(kx,ky,7.0f)) { z->x=kx; z->y=ky; }
         }
-        z->hp -= (w->damage + 1);
+        z->hp -= boostedDamage(w->damage + 1,true);
         z->hitT=.12f;
         if(dungeonDamageCheck(z))return;
         if (z->hp <= 0){killZombie(z, true);if(g.state!=ST_PLAY)return;}
@@ -1319,10 +1415,10 @@ static bool updateContamination(float dt){
     if(routeHasContamination(currentMap)){
         bool contaminated=MAPS[currentMap][(int)(g.py/20)][(int)(g.px/20)]=='n';
         if(contaminated){
-            g.exposure=fminf(3,g.exposure+dt);
+            g.exposure=fminf(3,g.exposure+dt*(hasSkill(SK_EXPOSURE)?.9f:1.f));
             if(g.exposure>=3&&g.invuln<=0){
                 g.exposure=0;g.invuln=1.5f;g.damageFlash=.6f;g.combo=0;
-                if(g.shield)g.shield=false;else g.lives--;
+                if(g.shield)g.shield=false;else loseLife();
                 audioPlaySfx(SFX_HURT);
                 if(g.lives<=0){endGame();return true;}
             }
@@ -1340,23 +1436,30 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     g.lightClock += dt;
     if(g.lightClock>=160.0f) g.lightClock-=160.0f;
     if(g.lootNotice>0) g.lootNotice-=dt;
+    g.healCd=fmaxf(0,g.healCd-dt);g.dodgeCd=fmaxf(0,g.dodgeCd-dt);g.dodgeT=fmaxf(0,g.dodgeT-dt);g.gearFx=fmaxf(0,g.gearFx-dt);g.rushNotice=fmaxf(0,g.rushNotice-dt);
     g.runTime+=dt;g.weatherClock+=dt;if(g.weatherClock>=140)g.weatherClock-=140;
     if(g.reloadT>0){g.reloadT-=dt;if(g.reloadT<=0){int k=g.gun,need=GUNS[k].mag-g.mag[k];if(need>g.ammo[k])need=g.ammo[k];g.mag[k]+=need;g.ammo[k]-=need;g.reloadT=0;}}
     // movement (circle pad dy is up-positive, screen y is down-positive)
-    float speed = PLAYER_SPEED * (g.quietShoes ? 1.12f : 1.0f) * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
+    float speed = PLAYER_SPEED * (hasSkill(SK_SPEED)?1.05f:1.f) * (g.dodgeT>0?1.8f:1.f) * (g.quietShoes ? 1.12f : 1.0f) * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
     float mx,my;
     zaMovementVector(cp.dx,-cp.dy,&mx,&my);
     playerMoving = (mx != 0.0f || my != 0.0f);
     float nextX = clampf(g.px + mx * speed * dt, 10, mapCols()*TILE_SIZE - 10);
     float nextY = clampf(g.py + my * speed * dt, 10, mapRows()*TILE_SIZE - 10);
-    if (!mapBlockedBody(nextX, g.py, 7.0f)) g.px = nextX;
-    if (!mapBlockedBody(g.px, nextY, 7.0f)) g.py = nextY;
+    if (!mapBlockedBody(nextX, g.py, PLAYER_RADIUS)) g.px = nextX;
+    if (!mapBlockedBody(g.px, nextY, PLAYER_RADIUS)) g.py = nextY;
     if(routeAtExit(currentMap,g.px,g.py,mx,my)){beginTravel(routeNext(currentMap));return;}
     if(updateContamination(dt))return;
     dungeonCollectRelic();
 
     updateCamera();
-
+    g.ambientClock-=dt;g.stepClock-=dt;
+    if(g.ambientClock<=0){
+        int ambient=currentMap==0&&(playerUpper()||hospitalInside((int)(g.px/20),(int)(g.py/20)))?SFX_CREAK:SFX_WIND;
+        if(currentMap==0)for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active&&hospitalUpperRow((int)(g.zombies[i].y/20))!=playerUpper()&&dist2(g.px,fmodf(g.py,HOSP_OFFSET*20),g.zombies[i].x,fmodf(g.zombies[i].y,HOSP_OFFSET*20))<100*100){ambient=SFX_CREAK;break;}
+        audioPlaySfx(ambient);g.ambientClock=6+frand()*6;
+    }
+    if(playerMoving&&g.stepClock<=0&&g.fireCd<=0){audioPlaySfx(SFX_STEP);g.stepClock=.48f;}
     refreshPaths(dt);
     // aiming: ABXY first, then C-stick
     float ax = 0, ay = 0;
@@ -1423,7 +1526,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             if (dist2(b->x,b->y,g.px,g.py) < 11.0f*11.0f && g.invuln <= 0) {
                 b->active=false;
                 if (g.shield) { g.shield=false; g.invuln=0.8f; }
-                else { g.lives--;g.damageFlash=.6f; g.combo=0; g.invuln=1.5f; audioPlaySfx(SFX_HURT); if (g.lives<=0) { endGame(); return; } }
+                else { loseLife();g.damageFlash=.6f; g.combo=0; g.invuln=1.5f; audioPlaySfx(SFX_HURT); if (g.lives<=0) { endGame(); return; } }
             }
             continue;
         }
@@ -1440,7 +1543,8 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             } else {
                 b->active = false;
             }
-            if(z->armor>0)z->armor--;else z->hp-=b->damage>0?b->damage:1;
+            if(!b->countedHit){b->countedHit=true;g.hits++;}
+            if(z->armor>0)z->armor--;else z->hp-=boostedDamage(b->damage>0?b->damage:1,false);
             z->hitT=.12f;
             if(dungeonDamageCheck(z))return;
             if (z->hp <= 0) {
@@ -1458,7 +1562,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     }
 
     // zombies
-    float base = 28.0f + (g.wave < 20 ? g.wave : 20) * 3.0f + g.level * 5.0f;
+    float base = (28.0f + (g.wave < 20 ? g.wave : 20) * 3.0f + g.level * 5.0f)*1.05f;
     float chase = g.timer[PU_FREEZE] > 0 ? 0.0f : base;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
@@ -1477,7 +1581,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             }
         }
 
-        float soundRange=g.quietShoes?23.0f:48.0f;
+        float soundRange=(g.quietShoes?23.0f:48.0f)*(hasSkill(SK_STEALTH)?.9f:1.f);
         if(playerMoving&&dist2(z->x,z->y,g.px,g.py)<soundRange*soundRange){z->alerted=true;z->alertTimer=4.0f;}
         const FusionDef *hybrid=gzIsFusion(z)?fusionDef(z->fusionId):NULL;
         unsigned fusionFlags=hybrid?hybrid->flags:0;
@@ -1492,6 +1596,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
             z->alerted=true; z->alertTimer=5.0f;
         }
         if (z->alerted) { z->alertTimer-=dt; if(z->alertTimer<=0) z->alerted=false; }
+        if(rushWave(g.wave)){z->alerted=true;z->alertTimer=999;g.confuse=0;}
         if(z->prophet){
             z->alerted=true;z->alertTimer=999;
             if(joshCombatStep(z,dt,chase)){if(g.state!=ST_PLAY)return;continue;}
@@ -1513,7 +1618,13 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         if(currentMap==2&&chase>0&&g.confuse<=0&&!z->alerted&&gzAttract(z,chase,dt))continue;
         if (g.confuse > 0 || !z->alerted) {
             z->wt -= dt;
-            if (z->wt <= 0) { z->wa = frand() * 2.0f * PI_F; z->wt = 0.8f + frand() * 1.8f; }
+            if (z->wt <= 0) {
+                z->wa = frand() * 2.0f * PI_F; z->wt = 0.8f + frand() * 1.8f;
+                int sc,sr;
+                if(currentMap==0&&hospitalStairLink((int)(z->x/20),(int)(z->y/20),&sc,&sr)&&frand()<.3f){
+                    z->x=sc*20+10;z->y=sr*20+10;
+                }
+            }
             float ws = chase * (g.confuse > 0 ? 0.6f : 0.22f);
             float nx=z->x+cosf(z->wa)*ws*dt, ny=z->y+sinf(z->wa)*ws*dt;
             if(!mapBlockedBody(nx,z->y,7.0f)) z->x=nx;
@@ -1602,7 +1713,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                 g.shield = false;
                 g.invuln = 1.0f;
             } else {
-                g.lives--;g.damageFlash=.6f;
+                loseLife();g.damageFlash=.6f;
                 audioPlaySfx(SFX_HURT);
                 g.combo = 0;
                 g.invuln = 2.0f;
@@ -1624,7 +1735,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     if(hasShelter()&&safeBarricaded&&safeInterior((int)(g.px/20),(int)(g.py/20))&&g.safeRestWave!=g.wave){
         bool clear=true;for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active&&safeInterior((int)(g.zombies[i].x/20),(int)(g.zombies[i].y/20)))clear=false;
         if(clear&&!playerMoving&&g.fireCd<=0)g.safeRest+=dt;else g.safeRest=0;
-        if(g.safeRest>=4){g.safeRest=0;g.safeRestWave=g.wave;if(g.lives<5)g.lives++;addAmmo(G_PISTOL,24);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,6);if(g.owned[G_SMG])addAmmo(G_SMG,24);notice(LOOT_REST);}
+        if(g.safeRest>=4){g.safeRest=0;g.safeRestWave=g.wave;if(g.lives<5)g.lives++;addAmmo(G_PISTOL,12);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,3);if(g.owned[G_SMG])addAmmo(G_SMG,16);notice(LOOT_REST);}
     }
     // The wave-three police armory has a real door in the collision grid.
     if(currentMap<=2&&g.wave>=3&&!secretRoomOpen){secretRoomOpen=true;pathDirty=true;audioPlaySfx(SFX_LEVEL);}
@@ -1671,10 +1782,8 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
         } else if (alive == 0) {
             g.waveDelay -= dt;
             if (g.waveDelay <= 0) {
-                setupWave(g.wave+1);g.spawnT=0;
-                // Gate unlocks at the start of the required wave; continuing to fight is optional.
-                addAmmo(G_PISTOL,36);if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,12);if(g.owned[G_SMG])addAmmo(G_SMG,42);
-                g.waveDelay = 2.0f;
+                if(g.wave>0){earnSkill(g.wave%5==0?2:1);rewardSelection=0;g.state=ST_WAVE_REWARD;audioPlaySfx(SFX_LEVEL);}
+                else {setupWave(1);g.spawnT=0;}
             }
         }
     }
@@ -1751,7 +1860,7 @@ static const char *districtName(void){
     if(currentMap==DUNGEON_MAP)return r<12?"THRONE HALL":r<23?"RITUAL CHAMBER":"DUNGEON PASSAGE";
     if(currentMap==3){if(r>=30)return "HOLLOW COURTYARD";if(c<9)return "WEST CLOISTER";if(c>46)return "EAST CLOISTER";if(r<12)return "TWIN ALTAR";return "CATHEDRAL NAVE";}
     if(currentMap!=0)return LEVEL_NAMES[currentMap];
-    if(playerUpper())return "HOSPITAL - FLOOR 2";
+    if(playerUpper())return townUpperRoom(c,r)==0?"HOSPITAL - FLOOR 2":"RESIDENTIAL - FLOOR 2";
     if(hospitalInside(c,r))return "HOSPITAL - FLOOR 1";
     if(c>=55)return "HOSPITAL DISTRICT";
     if(safeInterior(c,r))return "SAFEHOUSE";
@@ -1999,6 +2108,7 @@ static void drawArtTiles(int minCol,int maxCol,int minRow,int maxRow) {
         else if(gi>=0)gzDraw(gi,col*20,row*20,.10f,20,NULL);
         else if(yi>=0)yardDraw(yi,col*20,row*20);
         else artDraw(artTile(row,col,t),col*TILE_SIZE,row*TILE_SIZE,0.10f,20,20,NULL);
+        if(t=='C'&&g.openedCrates[row][col])artDraw(ART_CRATEOPEN,col*20,row*20,.16f,20,20,NULL);
         if(currentMap==HIGHWAY_MAP)drawHighwayMark(col,row,t);
         if(currentMap==1&&(t=='U'||t=='J'||t=='K')){
             // Continuous cargo-container edge caps; every panel is a solid tile.
@@ -2330,7 +2440,7 @@ static void drawArena(void) {
     drawKetchupFloor();
     if(hasShelter()&&safeBarricaded&&onScreen(safeCol()*20+10,safeRow()*20+10,20)){
         float x=safeCol()*20+10,y=safeRow()*20+10;
-        if(fxActorVisible(x,y)){C2D_DrawRectSolid(x-10,y-12,.47f,20,3,C2D_Color32(40,29,25,255));C2D_DrawRectSolid(x-10,y-12,.48f,20*clampf(barricadeHp/100,0,1),3,C2D_Color32(222,166,87,255));}
+        if(fxActorVisible(x,y)){C2D_DrawRectSolid(x-10,y-12,.47f,20,3,C2D_Color32(40,29,25,255));C2D_DrawRectSolid(x-10,y-12,.48f,20*clampf(barricadeHp/barricadeCapacity(),0,1),3,C2D_Color32(222,166,87,255));}
     }
     drawWorldLabels();
     if(powerOut())C2D_DrawRectSolid(g.camX,g.camY,.25f,TOP_W,TOP_H,C2D_Color32(18,30,56,57));
@@ -2479,6 +2589,10 @@ static void drawArena(void) {
         }
     }
 
+    if(g.gearFx>0){
+        float r=g.gearRadius*(1-g.gearFx/.4f);
+        for(int i=0;i<16;i++){float a=i*PI_F/8;C2D_DrawCircleSolid(g.gearX+cosf(a)*r,g.gearY+sinf(a)*r,.49f,3,C2D_Color32(129,210,255,190));}
+    }
     bool flash = g.invuln > 0 && ((int)(g.invuln * 10)) % 2;
     if (g.shield) C2D_DrawCircleSolid(g.px, g.py, 0.48f, 12, C2D_Color32(90, 140, 255, 110));
     if (!flash) {
@@ -2512,6 +2626,10 @@ static void drawArena(void) {
     if(currentMap==DUNGEON_MAP)dunDrawJoshMagic();
     C2D_ViewRestore(&cameraView);fxWorld=false;fxRaisedTile=false;
     drawWeather();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDrawNightFog();fxDrawZombieEyes();fxDamageVignette();
+    if(g.rushNotice>0){
+        C2D_DrawRectSolid(89,12,.72f,222,30,C2D_Color32(51,30,31,235));
+        drawText("RUSH WAVE - KEEP MOVING",101,20,.54f,C2D_Color32(255,159,105,255));
+    }
     if(g.lootNotice>0&&g.lootResult>0&&g.lootResult<LOOT_COUNT) {
         C2D_DrawRectSolid(52,211,.72f,296,24,C2D_Color32(18,23,34,230));
         drawText(LOOT_MESSAGES[g.lootResult],62,216,.46f,C2D_Color32(255,221,127,255));
@@ -2608,6 +2726,7 @@ static void terminalBg(void){
     C2D_DrawRectSolid(0,237,.03f,320,3,hudCol(96,76,49));
 }
 #include "menu_render.h"
+#include "progression_render.h"
 static void drawMenus(void){
     u32 white=hudCol(234,231,211),gold=hudCol(245,196,111);
     hudPanel(5,7,310,225,false);
@@ -2615,7 +2734,9 @@ static void drawMenus(void){
     snprintf(buf,sizeof buf,"SCORE %d",g.score);drawText(buf,15,62,.72f,white);
     snprintf(buf,sizeof buf,"WAVE %d",g.wave);drawText(buf,15,92,.58f,gold);
     if(g.newRank>=0){snprintf(buf,sizeof buf,"HIGH SCORE: #%d",g.newRank+1);drawText(buf,15,119,.52f,gold);}
-    hudArt(ART_NORMAL0,196,66,94);
+    snprintf(buf,sizeof buf,"TIME %u:%02u  ACCURACY %u%%",(unsigned)g.runTime/60,(unsigned)g.runTime%60,g.shots?(unsigned)((uint64_t)g.hits*100/g.shots):0);drawText(buf,15,143,.43f,white);
+    snprintf(buf,sizeof buf,"DEFEATS %u  SUPPLIES %u",g.defeats,g.supplies);drawText(buf,15,164,.43f,white);
+    hudArt(ART_NORMAL0,234,55,65);
     drawText("SELECT / A: TRY AGAIN",14,199,.53f,white);
 }
 static u32 mapColor(char t,int row,int col){
@@ -2649,9 +2770,11 @@ static void drawMapPanel(void){
     bool upper=playerUpper();
     // The town and hospital ward have real separate views, so the backing
     // coordinates never show up as an artificial second building on the map.
-    int c0=upper?HOSP_X0:0,r0=upper?HOSP_Y0+HOSP_OFFSET:0;
-    int cols=upper?HOSP_X1-HOSP_X0+1:mapCols();
-    int rows=upper?HOSP_Y1-HOSP_Y0+1:currentMap==0?TOWN_ROWS:mapRows();
+    int room=townUpperRoom((int)(g.px/20),(int)(g.py/20));
+    const TownStair *st=&townStairs[room>=0?room:0];
+    int c0=upper?st->x0:0,r0=upper?st->y0+HOSP_OFFSET:0;
+    int cols=upper?st->x1-st->x0+1:mapCols();
+    int rows=upper?st->y1-st->y0+1:currentMap==0?TOWN_ROWS:mapRows();
     const float cell=fminf(192.0f/cols,108.0f/rows);
     float x0=10+((upper||currentMap==DIRT_ROAD_MAP)?(192-cols*cell)*.5f:0),y0=78;
     hudPanel(6,73,308,119,false);
@@ -2675,33 +2798,34 @@ static void drawMapPanel(void){
         if(log->r<r0||log->r>=r0+rows||log->c<c0||log->c>=c0+cols)continue;
         C2D_DrawRectSolid(x0+(log->c-c0+.5f)*cell-2,y0+(log->r-r0+.5f)*cell-2,.24f,4,4,archivedLog(i)?hudCol(115,191,143):hudCol(251,211,112));
     }
-    if(currentMap==0){
-        int sr=HOSP_STAIR_R+(upper?HOSP_OFFSET:0);
-        C2D_DrawRectSolid(x0+(HOSP_STAIR_C-c0+.5f)*cell-2,y0+(sr-r0+.5f)*cell-2,.25f,4,4,hudCol(101,213,206));
+    if(currentMap==0)for(unsigned i=0;i<TOWN_STAIR_COUNT;i++){
+        if(upper&&(int)i!=room)continue;
+        int sr=townStairs[i].r+(upper?HOSP_OFFSET:0);
+        C2D_DrawRectSolid(x0+(townStairs[i].c-c0+.5f)*cell-2,y0+(sr-r0+.5f)*cell-2,.25f,4,4,hudCol(101,213,206));
     }
     if(routeGateOpen&&routeNext(currentMap)>=0){
-        int ec=upper?HOSP_STAIR_C:routeExitCol(currentMap),er=upper?HOSP_STAIR_R+HOSP_OFFSET:routeExitRow(currentMap);
+        int ec=upper?st->c:routeExitCol(currentMap),er=upper?st->r+HOSP_OFFSET:routeExitRow(currentMap);
         float ex=x0+(ec-c0+.5f)*cell,ey=y0+(er-r0+.5f)*cell;
         routeArrow(ex,ey,upper||routeExitNorth(currentMap)?0:1,upper?1:routeExitNorth(currentMap)?-1:0,7,hudCol(255,225,65),.29f);
     }
     int alive=0,otherFloor=0;
     for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active){
-        alive++;if(currentMap==0&&hospitalUpperRow((int)(g.zombies[i].y/20))!=upper)otherFloor++;
+        alive++;if(currentMap==0&&townUpperRoom((int)(g.zombies[i].x/20),(int)(g.zombies[i].y/20))!=room)otherFloor++;
     }
     if(g.toSpawn==0&&alive>0&&alive<=3){
-        for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active&&(currentMap!=0||hospitalUpperRow((int)(g.zombies[i].y/20))==upper))
+        for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active&&(currentMap!=0||townUpperRoom((int)(g.zombies[i].x/20),(int)(g.zombies[i].y/20))==room))
             C2D_DrawCircleSolid(x0+(g.zombies[i].x/20-c0)*cell,y0+(g.zombies[i].y/20-r0)*cell,.26f,2.6f,hudCol(241,82,75));
     }
     if(currentMap==DUNGEON_MAP&&g.dungeon.relicOnFloor)C2D_DrawCircleSolid(x0+(DUNGEON_RELIC_X/20-c0)*cell,y0+(DUNGEON_RELIC_Y/20-r0)*cell,.27f,2.5f,hudCol(207,132,250));
     C2D_DrawCircleSolid(x0+(g.px/20-c0)*cell,y0+(g.py/20-r0)*cell,.27f,2.9f,hudCol(255,246,223));
     int lx=207;u32 c=hudCol(211,221,211),gold=hudCol(244,192,98);
-    drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?"HOSPITAL F2":"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":currentMap==DIRT_ROAD_MAP?"DIRT ROAD":currentMap==FOREST_MAP?"FOREST":currentMap==DUNGEON_MAP?"DUNGEON":"GROUND ZERO",lx,77,.50f,gold);
+    drawText(currentMap==3?"CATHEDRAL":currentMap==1?"YARD MAP":currentMap==0?(upper?(room==0?"HOSPITAL F2":"HOUSE F2"):"TOWN MAP"):currentMap==HIGHWAY_MAP?"HIGHWAY":currentMap==DIRT_ROAD_MAP?"DIRT ROAD":currentMap==FOREST_MAP?"FOREST":currentMap==DUNGEON_MAP?"DUNGEON":"GROUND ZERO",lx,77,.50f,gold);
     drawText("WHITE: YOU",lx,92,.38f,c);
     if(currentMap==0){
         drawText(upper?"TEAL: STAIRS DOWN":"EAST: HOSPITAL",lx,104,.36f,hudCol(151,214,206));
         drawText("GOLD: NOTES",lx,116,.36f,gold);
         char buf[30];snprintf(buf,sizeof buf,"NOTES %d/5",archivedLevelCount(0));drawText(buf,lx,128,.36f,c);
-        if(otherFloor&&g.toSpawn==0&&alive<=3){snprintf(buf,sizeof buf,"%s: %d",upper?"GROUND":"FLOOR 2",otherFloor);drawText(buf,lx,141,.36f,hudCol(241,116,105));}
+        if(otherFloor&&g.toSpawn==0&&alive<=3){snprintf(buf,sizeof buf,"%s: %d",upper?"ELSEWHERE":"FLOOR 2",otherFloor);drawText(buf,lx,141,.36f,hudCol(241,116,105));}
         else drawText(upper?"TEAL: STAIRS":"TEAL: STAIRS",lx,141,.34f,hudCol(151,214,206));
     }else if(currentMap==1){
         drawText("RUST / BLUE: CARGO",lx,104,.33f,hudCol(190,129,105));
@@ -2711,10 +2835,10 @@ static void drawMapPanel(void){
         drawText("GREEN: FALLOUT",lx,104,.34f,hudCol(160,213,121));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText(secretRoomOpen?"ARCHIVE OPEN":"WAVE 3: ARCHIVE",lx,128,.33f,c);
     }else if(currentMap==DUNGEON_MAP){drawText("THRONE / RITUAL",lx,104,.34f,gold);drawText("JOSH: PROPHET",lx,116,.34f,c);if(g.dungeon.relicOnFloor)drawText("VIOLET: RELIC",lx,128,.34f,hudCol(207,132,250));
     }else if(currentMap==3){drawText("PURPLE: NAVE",lx,104,.34f,hudCol(181,129,213));drawText("YELLOW: LOGS",lx,116,.34f,gold);drawText("WAVE 5: PRIEST",lx,128,.34f,c);}
-    if(currentMap==HIGHWAY_MAP){drawText("EAST: YARD",lx,104,.36f,c);drawText("WAVE 5: EXIT",lx,116,.36f,gold);}
+    if(currentMap==HIGHWAY_MAP){drawText("EAST: YARD",lx,104,.36f,c);drawText("WAVE 3: EXIT",lx,116,.36f,gold);}
     if(currentMap==DIRT_ROAD_MAP){drawText("NORTH: GROUND ZERO",lx,104,.32f,c);drawText("GREEN: FALLOUT",lx,116,.34f,hudCol(160,213,121));drawText("TAN: DIRT TRACK",lx,128,.34f,gold);}
     if(currentMap==FOREST_MAP){drawText("EAST: CATHEDRAL",lx,104,.34f,c);drawText("GREEN: WOODS",lx,116,.34f,hudCol(160,213,121));drawText("TAN: TRAIL",lx,128,.34f,gold);}
-    if(routeNext(currentMap)>=0)drawText(routeGateOpen?"YELLOW: EXIT":routeIsTransit(currentMap)?"EXIT: WAVE 5":"EXIT: WAVE 10",lx,141,.34f,gold);
+    if(routeNext(currentMap)>=0)drawText(routeGateOpen?"YELLOW: EXIT":routeIsTransit(currentMap)?"EXIT: WAVE 3":"EXIT: WAVE 7",lx,141,.34f,gold);
     else if(currentMap!=0)drawText("GOLD  LOOT",lx,141,.39f,gold);
     drawText(g.toSpawn==0&&alive>0&&alive<=3?"RED: LAST INFECTED":currentMap==FOREST_MAP?"DARK: TREES":"GRAY  WALLS",lx,153,.34f,g.toSpawn==0&&alive>0&&alive<=3?hudCol(241,116,105):c);
     hudPanel(204,168,108,23,true);
@@ -2740,8 +2864,8 @@ static void drawInventory(void){
         drawText(buf,11,155,.33f,gold);dunRelicSymbol(301,160,.36f,0.50f);
     }else drawText("STORY ITEMS: NONE",11,155,.33f,muted);
     hudPanel(6,167,308,25,false);
-    snprintf(buf,sizeof buf,"BAG %d/%d",g.medkits+g.bandages,BAG_CAP);drawText(buf,11,168,.40f,gold);
-    for(int i=0;i<BAG_CAP;i++)hudRect(11+11*i,182,9,5,i<g.medkits+g.bandages?gold:hudCol(68,83,84));
+    snprintf(buf,sizeof buf,"BAG %d/%d",g.medkits+g.bandages,bagCapacity());drawText(buf,11,168,.40f,gold);
+    for(int i=0;i<bagCapacity();i++)hudRect(11+11*i,182,9,5,i<g.medkits+g.bandages?gold:hudCol(68,83,84));
     snprintf(buf,sizeof buf,"DMG +%d",g.damageUpgrade);drawText(buf,94,168,.40f,white);
     drawText(g.silencer?"SILENCER":"NO SILENCER",163,168,.36f,g.silencer?gold:muted);
     drawText(g.quietShoes?"QUIET SHOES":"NORMAL SHOES",232,168,.34f,g.quietShoes?gold:muted);
@@ -2993,20 +3117,20 @@ static void drawStatusPanel(void){
     else if(powerOut())drawText("BLACKOUT",242,141,.35f,hudCol(241,123,92));
     hudPanel(101,159,213,33,false);
     if(hasShelter()&&safeBarricaded){
-        snprintf(buf,sizeof buf,"BARRICADE %d%%",(int)barricadeHp);drawText(buf,108,161,.39f,green);
+        snprintf(buf,sizeof buf,"BARRICADE %d%%",(int)(100*barricadeHp/barricadeCapacity()));drawText(buf,108,161,.39f,green);
         if(safeInterior((int)(g.px/20),(int)(g.py/20))){snprintf(buf,sizeof buf,g.safeRestWave==g.wave?"RESTED":"REST %.0f/4s",g.safeRest);drawText(buf,232,162,.32f,green);}
-        hudRect(108,179,190,6,hudCol(60,70,71));C2D_DrawRectSolid(108,179,.23f,190*clampf(barricadeHp/100,0,1),6,green);
+        hudRect(108,179,190,6,hudCol(60,70,71));C2D_DrawRectSolid(108,179,.23f,190*clampf(barricadeHp/barricadeCapacity(),0,1),6,green);
     }else{
         int shown=0;
         for(int i=0;i<PU_COUNT&&shown<2;i++)if(isTimed(i)&&g.timer[i]>0){snprintf(buf,sizeof buf,"%s %ds",PU_NAME[i],(int)ceilf(g.timer[i]));drawText(buf,108,162+shown*13,.37f,puColor(i,255));shown++;}
         if(!shown) {
             if(currentMap==1){drawText(secretRoomOpen?"LOCKUP OPEN: DISPATCH":"LOCKUP OPENS WAVE 3",108,162,.36f,gold);drawText("RAILS: LOUD WITHOUT SHOES",108,178,.34f,muted);}
-            else if(currentMap==HIGHWAY_MAP){drawText("HIGHWAY TO THE YARD",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
-            else if(currentMap==FOREST_MAP){drawText("FOREST TO CATHEDRAL",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
-            else if(currentMap==DIRT_ROAD_MAP){drawText("DIRT ROAD TO GROUND ZERO",108,162,.36f,gold);drawText(routeGateOpen?"EXIT OPEN: NORTH":"EXIT OPENS WAVE 5",108,178,.36f,muted);}
+            else if(currentMap==HIGHWAY_MAP){drawText("HIGHWAY TO THE YARD",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 3",108,178,.36f,muted);}
+            else if(currentMap==FOREST_MAP){drawText("FOREST TO CATHEDRAL",108,162,.39f,gold);drawText(routeGateOpen?"EXIT OPEN: EAST":"EXIT OPENS WAVE 3",108,178,.36f,muted);}
+            else if(currentMap==DIRT_ROAD_MAP){drawText("DIRT ROAD TO GROUND ZERO",108,162,.36f,gold);drawText(routeGateOpen?"EXIT OPEN: NORTH":"EXIT OPENS WAVE 3",108,178,.36f,muted);}
             else if(currentMap==DUNGEON_MAP){drawText(g.dungeon.phase==DUNGEON_DONE?"JOSH DEFEATED":"JOSH / THE PROPHET",108,162,.39f,gold);drawText(g.dungeon.rescued?"SCOTT: RESCUED":g.dungeon.phase==DUNGEON_FIGHT1?"SCOTT: NOT RESCUED":"DUNGEON ENCOUNTER",108,178,.34f,muted);}
             else if(currentMap>=2){snprintf(buf,sizeof buf,"LOGS: %d/5",archivedLevelCount(currentMap));drawText(buf,108,162,.39f,gold);drawText(currentMap==3?"PURPLE ORDER":secretRoomOpen?"ARCHIVE UNSEALED":"ARCHIVE OPENS WAVE 3",108,178,.34f,muted);}
-            else{snprintf(buf,sizeof buf,"TOWN NOTES: %d/5",archivedLevelCount(0));drawText(buf,108,162,.39f,gold);drawText(playerUpper()?"HOSPITAL / FLOOR 2":hospitalInside((int)(g.px/20),(int)(g.py/20))?"HOSPITAL / FLOOR 1":"HOSPITAL: EAST DISTRICT",108,178,.34f,muted);}
+            else{snprintf(buf,sizeof buf,"TOWN NOTES: %d/5",archivedLevelCount(0));drawText(buf,108,162,.39f,gold);drawText(playerUpper()?(townUpperRoom((int)(g.px/20),(int)(g.py/20))==0?"HOSPITAL / FLOOR 2":"HOUSE / FLOOR 2"):hospitalInside((int)(g.px/20),(int)(g.py/20))?"HOSPITAL / FLOOR 1":"HOSPITAL: EAST DISTRICT",108,178,.34f,muted);}
         }
     }
 }
@@ -3015,6 +3139,8 @@ static void drawStatusPanel(void){
 #include "dungeon_cinematic.h"
 static int measuredFps=0;
 static void drawBottom(void){
+    if(g.state==ST_SKILLS){drawSkillsBottom();return;}
+    if(g.state==ST_WAVE_REWARD){drawRewardBottom();return;}
     if(g.state==ST_BOOT){drawBootBottom();return;}
     if(g.state==ST_LOADING){drawTravelBottom();return;}
     if(g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END){dunSceneBottom();return;}
@@ -3032,18 +3158,18 @@ static void drawBottom(void){
     hudPanel(5,5,310,30,false);
     drawText(districtName(),10,8,.45f,gold);
     int goal=routeUnlockWave(currentMap);
-    if(!goal)goal=10; // dungeon: survival milestone, no onward exit
+    if(!goal)goal=7; // dungeon: survival milestone, no onward exit
     bool unlocked=routeGateOpen;
     int shownWave=g.wave>0?g.wave:1;
     if(currentMap==DUNGEON_MAP&&g.dungeon.phase!=DUNGEON_DONE)snprintf(buf,sizeof buf,"BOSS FIGHT");
     else if(g.wave>goal)snprintf(buf,sizeof buf,"WAVE %d",shownWave);
     else snprintf(buf,sizeof buf,"WAVE %d/%d",shownWave,goal);
-    u32 waveCol=unlocked?hudCol(115,207,157):gold;
+    u32 waveCol=rushWave(g.wave)?hudCol(250,121,85):unlocked?hudCol(115,207,157):gold;
     drawText(buf,312-pixelTextWidth(buf,.39f),7,.39f,waveCol);
     /* All HUD tabs retain the tracker, capped once the gate is available. */
     if(currentMap!=DUNGEON_MAP||g.dungeon.phase==DUNGEON_DONE){
         for(int i=0;i<goal;i++){float width=74.f/goal;hudRect(238+i*width,16,width-1,3,i<g.wave?waveCol:hudCol(65,58,63));}
-        if(unlocked)drawText("EXIT UNLOCKED",175,21,.32f,waveCol);
+        if(rushWave(g.wave))drawText(unlocked?"RUSH / EXIT OPEN":"RUSH WAVE",168,21,.32f,waveCol);else if(unlocked)drawText("EXIT UNLOCKED",175,21,.32f,waveCol);
     }
     snprintf(buf,sizeof buf,"SCORE %d  BEST %d",g.score,save.entries[0].score);drawText(buf,10,21,.39f,white);
     if(measuredFps>0){snprintf(buf,sizeof buf,"%d FPS",measuredFps);drawText(buf,263,21,.36f,muted);}
@@ -3061,15 +3187,16 @@ static void drawBottom(void){
     drawText("UP",242,41,.46f,interact?gold:muted);
 #endif
     drawText(nearHospitalStair()?"STAIRS":nearbyDrop>=0?"PICK UP":nearLore()>=0?"READ":nearSafeDoor()?"DOOR":"SEARCH",250,53,.35f,white);
-    switch(bottomTab){case 1:drawInventory();break;case 2:drawMapPanel();break;case 3:drawIndex();break;default:drawStatusPanel();break;}
-    const char *labels[4]={"STATUS","ITEMS","MAP","INDEX"};
-    for(int i=0;i<4;i++){int x=4+i*79;hudPanel(x,197,75,36,bottomTab==i);
+    switch(bottomTab){case 1:drawInventory();break;case 2:drawMapPanel();break;case 3:drawIndex();break;case 4:drawGearPanel();break;default:drawStatusPanel();break;}
+    const char *labels[5]={"STATUS","ITEMS","MAP","INDEX","GEAR"};
+    for(int i=0;i<5;i++){int x=4+i*63;hudPanel(x,197,60,36,bottomTab==i);
         u32 c=bottomTab==i?gold:muted;
         if(i==0){C2D_DrawRectSolid(x+31,203,.3f,14,4,c);C2D_DrawRectSolid(x+36,198,.3f,4,14,c);}
         if(i==1){C2D_DrawRectSolid(x+29,201,.3f,16,11,c);C2D_DrawRectSolid(x+33,198,.3f,8,4,c);}
         if(i==2){C2D_DrawRectSolid(x+29,200,.3f,16,13,c);C2D_DrawRectSolid(x+32,203,.31f,10,7,hudCol(38,55,61));}
         if(i==3){C2D_DrawRectSolid(x+29,201,.3f,17,12,c);C2D_DrawRectSolid(x+32,204,.31f,4,6,hudCol(38,55,61));C2D_DrawRectSolid(x+39,204,.31f,4,6,hudCol(38,55,61));}
-        drawText(labels[i],pixelFontReady?x+(75-pixelTextWidth(labels[i],.42f))*.5f:x+16,216,.42f,bottomTab==i?gold:white);
+        if(i==4)C2D_DrawCircleSolid(x+30,206,.3f,6,c);
+        drawText(labels[i],pixelFontReady?x+(60-pixelTextWidth(labels[i],.42f))*.5f:x+10,216,.42f,bottomTab==i?gold:white);
     }
 }
 
@@ -3083,6 +3210,8 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     else if(g.state==ST_DUNGEON_MID)dunMidTop();
     else if(g.state==ST_DUNGEON_SHIFT)dunShiftTop();
     else if(g.state==ST_DUNGEON_END)dunEndTop();
+    else if(g.state==ST_SKILLS)drawSkillsTop();
+    else if(g.state==ST_WAVE_REWARD)drawRewardTop();
     else if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
     else if(g.state==ST_DEATH)drawDeathScreen();
     else if(g.state==ST_LOG)drawLoreScreen();
@@ -3113,6 +3242,7 @@ static void applySetting(int item){
 #endif
         break;
     case SET_COMBAT:toggleCombatEffects();break;
+    case SET_DIFFICULTY:progression.difficulty=(progression.difficulty+1)%DIFF_COUNT;progressDirty=true;saveProgress();break;
     default:return;
     }
     audioPlaySfx(SFX_MENU_CONFIRM);
@@ -3156,6 +3286,7 @@ int main(void) {
 
     buildMaps();
     loadSave();
+    progressLoad(PROGRESS_PATH,&progression);
     hasCheckpoint=runLoad(RUN_SAVE_PATH,&checkpoint);
     loadFusionRecord();
     bestiaryBaseLoad(BASE_INDEX_SAVE_PATH,baseRecord);loadCultRecord();
@@ -3174,6 +3305,26 @@ int main(void) {
     if(pcSmokeRequested()){
         if(!artReady||!yardArtReady||!gzArtReady||!dirtArtReady||!forestArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!travelerMapReady||!fusionArtReady||!weaponArtReady||!spriteExtraReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
         TravelArchive savedTravel=travelArchive;travelArchive=travelEmpty();
+        progression=(Progression){.difficulty=DIFF_NORMAL,.points=20};
+        if(!skillPurchase(&progression,SK_SPEED)||!skillPurchase(&progression,SK_PRECISION)||
+           !skillPurchase(&progression,SK_RELOAD)||!skillPurchase(&progression,SK_ARSENAL)||
+           !skillPurchase(&progression,SK_BLAST)||!skillPurchase(&progression,SK_FORTIFY))return 122;
+        resetRunAt(0);if(!hasSkill(SK_SPEED)||!hasSkill(SK_ARSENAL)||barricadeCapacity()!=110)return 123;
+        setupWave(4);g.toSpawn=0;g.waveDelay=0;unsigned pts=progression.points;
+        update(1.f/60,0,(circlePosition){0,0},(circlePosition){0,0});
+        if(g.state!=ST_WAVE_REWARD||progression.points!=pts+1)return 124;
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        chooseWaveReward(2);if(g.state!=ST_PLAY||g.wave!=5||!g.materials||g.timer[PU_SPEED]<=0)return 125;
+        if(!spawnZombie()||!g.zombies[0].alerted)return 126;
+        g.projectorEnergy=500;g.blastCharges=2;useGear(0);if(g.projectorEnergy!=495)return 127;
+        RunCheckpoint gearSave=snapshotRun();restoreRun(&gearSave);
+        if(g.projectorEnergy!=495||g.blastCharges!=2||g.materials!=1||g.wave!=5)return 128;
+        bottomTab=4;
+        C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        for(int branch=0;branch<3;branch++){skillBranch=branch;skillSelection=0;g.state=ST_SKILLS;
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);}
+        progression=(Progression){.difficulty=DIFF_NORMAL};progressDirty=false;
+        puts("v80: permanent skills, reward screen, Rush wave, gear inventory/checkpoint, all three skill branches rendered.");
         // Round checkpoint integration: never overwrite a real player save.
         RunCheckpoint originalSave=checkpoint;
         const char *testSave=pcSavePath("zombiearcade.smoke.run");
@@ -3242,7 +3393,7 @@ int main(void) {
             for(int mode=LIGHT_DAY;mode<=LIGHT_NIGHT;mode+=2){
                 lightingMode=(LightingMode)mode;g.flashlight=true;enhancedGraphics=true;
                 for(int j=0;j<3;j++){update(1.f/60,0,(circlePosition){156,0},(circlePosition){0,0});if(j==1)g.face+=.5f;
-                    C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);bottomTab=(map+j)%4;drawBottom();C3D_FrameEnd(0);}
+                    C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);bottomTab=(map+j)%5;drawBottom();C3D_FrameEnd(0);}
             }
         }
         if(travelLegCount(&travelArchive)!=0){fprintf(stderr,"Level select marked a road\n");return 25;}
@@ -3370,7 +3521,7 @@ int main(void) {
         closeTravelerMap();if(g.state!=ST_CONTEXT)return 30;
         g.state=ST_PLAY;g.wave=9;syncRouteGate();
         if(routeGateOpen||!mapBlockedBody(550,110,7)){fprintf(stderr,"Dungeon gate open early\n");return 40;}
-        g.wave=10;syncRouteGate();g.px=550;g.py=113;updateCamera();
+        g.wave=routeUnlockWave(currentMap);syncRouteGate();g.px=550;g.py=113;updateCamera();
         update(1.f/60,0,(circlePosition){0,156},(circlePosition){0,0});
         if(g.state!=ST_LOADING||travelDestination!=DUNGEON_MAP){fprintf(stderr,"Dungeon gate failed\n");return 41;}
         advanceTravel(3.f);
@@ -3493,7 +3644,7 @@ int main(void) {
             if(!pass)for(int p=LORE_LOG_COUNT-1;p>=0;p--)contextUnlock(&loreArchive,loreLog(loreTimelineIndex(p))->archiveId);
         }
         loreArchive=savedArchive;contextNoteSelection=0;
-        State testStates[]={ST_TITLE,ST_PAUSE,ST_SETTINGS,ST_CONTEXT,ST_NOTES,ST_INDEX,ST_DIVINE,ST_LEGACY,ST_LOG,ST_DEATH,ST_OVER};
+        State testStates[]={ST_TITLE,ST_PAUSE,ST_SETTINGS,ST_SKILLS,ST_WAVE_REWARD,ST_CONTEXT,ST_NOTES,ST_INDEX,ST_DIVINE,ST_LEGACY,ST_LOG,ST_DEATH,ST_OVER};
         for(unsigned i=0;i<sizeof testStates/sizeof testStates[0];i++){
             g.state=testStates[i];g.loreSelected=0;legacySelection=LEGACY_COUNT-1;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
@@ -3581,6 +3732,12 @@ int main(void) {
         if(g.state==ST_PLAY && !(down&KEY_START)) {
             bool searchPressed=(down&KEY_DUP)!=0;
 #ifdef ZA_PC
+            if(pcPressed(SDL_SCANCODE_G))bottomTab=bottomTab==4?0:4;
+            if(pcPressed(SDL_SCANCODE_4))useGear(0);
+            if(pcPressed(SDL_SCANCODE_5))useGear(1);
+            if(pcPressed(SDL_SCANCODE_6))useGear(2);
+            if(pcPressed(SDL_SCANCODE_V))useGear(4);
+            if(pcPressed(SDL_SCANCODE_B))useGear(3);
             if(pcPressed(SDL_SCANCODE_I))bottomTab=bottomTab==1?0:1;
             if(pcPressed(SDL_SCANCODE_M))bottomTab=bottomTab==2?0:2;
             if(pcPressed(SDL_SCANCODE_T)){bottomTab=2;openTravelerMap(ST_PLAY);}
@@ -3590,14 +3747,16 @@ int main(void) {
             if(pcPressed(SDL_SCANCODE_2))selectGun(1);
             if(pcPressed(SDL_SCANCODE_3))selectGun(2);
 #endif
-            if(down&KEY_DDOWN)startReload();
+            if(down&KEY_SELECT)useGear(4);
+            if(g.state==ST_PLAY&&(down&KEY_DDOWN))startReload();
             if(down&KEY_DLEFT)cycleGun();
             if(down&KEY_DRIGHT){g.flashlight=!g.flashlight;audioPlaySfx(SFX_MENU_CONFIRM);}
             if(down&KEY_TOUCH){
-                if(touch.py>=197&&touch.py<234){int k=(touch.px-4)/79;if(k<0)k=0;if(k>3)k=3;bottomTab=k;}
+                if(touch.py>=197&&touch.py<234){int k=(touch.px-4)/63;if(k<0)k=0;if(k>4)k=4;bottomTab=k;}
                 else if(touch.py>=38&&touch.py<69&&touch.px>=236)searchPressed=true;
                 else if(touch.py>=38&&touch.py<69&&touch.px>=125&&touch.px<232)startReload();
                 else if(bottomTab==2&&touch.px>=204&&touch.px<312&&touch.py>=168&&touch.py<191)openTravelerMap(ST_PLAY);
+                else if(bottomTab==4&&touch.py>=73&&touch.py<192){int item=(touch.py-73)/24;if(item<5)useGear(item);}
                 else if(bottomTab==3)indexTouch(touch.px,touch.py);
                 else if(bottomTab==1&&touch.py>=73&&touch.py<117){selectGun((touch.px-6)/104);}
                 else if(bottomTab==1&&touch.py>=121&&touch.py<153)useHeal(touch.px<160);
@@ -3658,8 +3817,31 @@ int main(void) {
                 else if(menuSelection==MENU_LEVEL)stepSelectedLevel();
                 else if(menuSelection==MENU_CONTEXT)g.state=ST_CONTEXT;
                 else if(menuSelection==MENU_SETTINGS)openSettings(ST_TITLE);
+                else if(menuSelection==MENU_SKILLS){skillBranch=skillSelection=0;g.state=ST_SKILLS;}
                 audioPlaySfx(SFX_MENU_CONFIRM);
             }
+        } else if(g.state==ST_SKILLS){
+            bool tap=down&KEY_TOUCH;
+            if((down&(KEY_B|KEY_START))||(tap&&touch.py>=208&&touch.px<95)){g.state=ST_TITLE;}
+            else{
+                if(down&KEY_DLEFT){skillBranch=(skillBranch+2)%3;skillSelection=0;}
+                if(down&KEY_DRIGHT){skillBranch=(skillBranch+1)%3;skillSelection=0;}
+                if(tap&&touch.py>=35&&touch.py<59){skillBranch=touch.px/107;if(skillBranch>2)skillBranch=2;skillSelection=0;}
+                int n=skillCounts[skillBranch];
+                if(down&KEY_DUP)skillSelection=(skillSelection+n-1)%n;
+                if(down&KEY_DDOWN)skillSelection=(skillSelection+1)%n;
+                if(tap&&touch.py>=62&&touch.py<62+20*n)skillSelection=(touch.py-62)/20;
+                if((down&KEY_A)||(tap&&touch.py>=208&&touch.px>=95)){
+                    if(skillPurchase(&progression,skillStarts[skillBranch]+skillSelection)){progressDirty=true;saveProgress();audioPlaySfx(SFX_LEVEL);}
+                    else audioPlaySfx(SFX_MENU);
+                }
+            }
+        } else if(g.state==ST_WAVE_REWARD){
+            if(down&KEY_DUP)rewardSelection=(rewardSelection+2)%3;
+            if(down&KEY_DDOWN)rewardSelection=(rewardSelection+1)%3;
+            int tapped=(down&KEY_TOUCH)&&touch.py>=66&&touch.py<192?(touch.py-66)/42:-1;
+            if(tapped>=0)rewardSelection=tapped;
+            if((down&KEY_A)||tapped>=0)chooseWaveReward(rewardSelection);
         } else if(g.state==ST_CONFIRM_NEW){
             if(down&(KEY_B|KEY_START)){g.state=confirmReturn;checkpointError=false;}
             else {
@@ -3761,7 +3943,7 @@ int main(void) {
             else{
                 if(down&KEY_DUP){pauseSelection=menuWrap(pauseSelection,-1,PAUSE_MENU_COUNT);audioPlaySfx(SFX_MENU);}
                 if(down&KEY_DDOWN){pauseSelection=menuWrap(pauseSelection,1,PAUSE_MENU_COUNT);audioPlaySfx(SFX_MENU);}
-                int tapped=(down&KEY_TOUCH)?mainMenuRowAt(touch.px,touch.py):-1;
+                int tapped=(down&KEY_TOUCH)?menuRowAt(touch.px,touch.py,MENU_Y,MENU_PITCH,MENU_H,PAUSE_MENU_COUNT):-1;
                 if(tapped>=0)pauseSelection=tapped;
                 if((down&KEY_A)||tapped>=0){
                     if(pauseSelection==PAUSE_RESUME)g.state=ST_PLAY;
@@ -3782,10 +3964,10 @@ int main(void) {
             if(down&(KEY_A|KEY_B|KEY_START)){g.state=ST_PLAY;audioPlaySfx(SFX_MENU_CONFIRM);}
         } else if(g.state==ST_OVER&&((down&KEY_A)||(down&KEY_SELECT))) requestNewRun(selectedLevel,ST_TITLE);
 
-        if(before==ST_PLAY&&g.state!=ST_PLAY)flushDefeatRecords();
+        if(before==ST_PLAY&&g.state!=ST_PLAY){flushDefeatRecords();saveProgress();}
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
         // Keep the soundtrack in sync with the final state of this frame.
-        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_PAUSE||(g.state==ST_SETTINGS&&settingsReturn==ST_PAUSE)||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
+        audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(rushWave(g.wave)?MUSIC_RUSH:currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_WAVE_REWARD||g.state==ST_PAUSE||(g.state==ST_SETTINGS&&settingsReturn==ST_PAUSE)||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
 
         // The physical slider controls depth; 2DS and slider-zero use only
@@ -3815,7 +3997,7 @@ int main(void) {
         if(elapsed>=1000){measuredFps=(int)((1000ull*fpsFrames+elapsed/2)/elapsed);fpsFrames=0;fpsStart=now;}
     }
 
-    flushDefeatRecords();
+    flushDefeatRecords();saveProgress();
     writeContextRecord();writeTravelArchive();
     audioFini();
     if (cstickAvailable) irrstExit();

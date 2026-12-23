@@ -126,7 +126,7 @@ static void gzTitanHit(const Zombie *z){
         g.invuln=.5f;return;
     }
     if(g.shield){g.shield=false;g.invuln=1;return;}
-    g.lives--;g.combo=0;g.invuln=1.7f;g.damageFlash=.6f;audioPlaySfx(SFX_HURT);
+    loseLife();g.combo=0;g.invuln=1.7f;g.damageFlash=.6f;audioPlaySfx(SFX_HURT);
     if(g.lives<=0)endGame();
 }
 /* True means the Titan's special state owns its movement for this tick.

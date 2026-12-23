@@ -101,6 +101,19 @@ def synth_spore():
         out.append(round(23000*(pop+air)*edge))
     return out
 
+def synth_ambient(name):
+    duration={"wind":1.25,"creak":.5,"step":.12}[name]
+    n=int(RATE*duration);seed=8471;low=0.;out=[]
+    for i in range(n):
+        t=i/RATE;seed=(1664525*seed+1013904223)&0xffffffff
+        noise=2*seed/4294967295-1;low=.96*low+.04*noise
+        env=min(1.,t/.025,(n-1-i)/(RATE*.035))
+        if name=="wind":v=low*(.65+.35*math.sin(2*math.pi*1.3*t))
+        elif name=="creak":v=.24*math.sin(2*math.pi*(92*t+18*t*t))+.18*low
+        else:v=(.4*low+.18*noise)*math.exp(-30*t)
+        out.append(round(22000*env*v))
+    return out
+
 def emit(name, data):
     lines = [f"static const int16_t audio_{name}[] = {{"]
     for i in range(0, len(data), 16):
@@ -117,6 +130,7 @@ for name in ("ui_hover", "ui_confirm"):
     chunks.append(emit(name, synth_ui(name)))
 chunks.append(emit("magic_boom", synth_magic()))
 chunks.append(emit("spore_pop", synth_spore()))
+for name in ("wind","creak","step"):chunks.append(emit(name,synth_ambient(name)))
 out = ROOT / "source" / "audio_assets.h"
 out.write_text("/* CC0 recorded SFX converted to mono PCM16/22050 Hz. UI tones are original. */\n#pragma once\n#include <stdint.h>\n\n" + "\n\n".join(chunks) + "\n")
 print("Converted CC0 recorded SFX and generated compact 3DS PCM arrays")

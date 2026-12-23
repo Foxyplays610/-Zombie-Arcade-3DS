@@ -65,7 +65,7 @@ static const char *const rusticSettingsNames[SETTINGS_COUNT]={
 #else
     "3D MODE",
 #endif
-    "COMBAT EFFECTS"
+    "COMBAT EFFECTS","DIFFICULTY"
 };
 static const char *rusticSettingValue(int item){
     switch(item){
@@ -79,6 +79,7 @@ static const char *rusticSettingValue(int item){
 #else
         return stereoEnabled?"SLIDER":"OFF";
 #endif
+    case SET_DIFFICULTY:return difficultyNames[progression.difficulty];
     default:return combatEffectsEnabled?"ON":"OFF";
     }
 }
@@ -100,7 +101,7 @@ static void drawRusticTitleTop(void){
     rusticCenter("ZOMBIE",35,330,37,2.5f,rusticCream());
     rusticCenter("ARCADE",36,330,94,2.5f,hudCol(33,25,22));
     rusticCenter("ARCADE",35,330,91,2.5f,hudCol(215,140,77));
-    rusticCenter("V79.0",35,330,147,.4f,rusticCream());
+    rusticCenter("V80.0",35,330,147,.4f,rusticCream());
 #ifdef ZA_PC
     rusticRect(17,181,366,44,.21f,hudCol(28,27,24));
     rusticRect(18,182,364,1,.22f,hudCol(160,118,72));
@@ -133,7 +134,8 @@ static void drawRusticSettingsTop(void){
 #else
         {"ENABLE STEREO WITH THE SLIDER.","OFF USES ONE FLAT VIEW."},
 #endif
-        {"OPTIONAL STYLIZED HIT EFFECTS.","NO CHANGE TO DAMAGE OR RULES."}
+        {"OPTIONAL STYLIZED HIT EFFECTS.","NO CHANGE TO DAMAGE OR RULES."},
+        {"EASY / NORMAL / HARD.","APPLIES TO THE NEXT RUN."}
     };
     rusticCenter(help[settingsSelection][0],20,360,155,.4f,rusticMuted());
     rusticCenter(help[settingsSelection][1],20,360,171,.4f,rusticMuted());
@@ -177,7 +179,7 @@ static void drawRusticMenuBottom(void){
         if(checkpointError)rusticCenter("COULD NOT DELETE SAVE",12,296,181,.4f,rusticGold());
         return;
     }
-    static const char *const titleItems[MAIN_MENU_COUNT]={"START GAME","CONTINUE RUN","SELECT LEVEL","CONTEXT","SETTINGS"};
+    static const char *const titleItems[MAIN_MENU_COUNT]={"START GAME","CONTINUE RUN","SELECT LEVEL","CONTEXT","SKILL TREE","SETTINGS"};
     static const char *const pauseItems[PAUSE_MENU_COUNT]={"RESUME","SAVE & QUIT","RESTART LEVEL","SETTINGS","MAIN MENU"};
     for(int i=0;i<(paused?PAUSE_MENU_COUNT:MAIN_MENU_COUNT);i++){
         int y=MENU_Y+i*MENU_PITCH;bool sel=i==(paused?pauseSelection:menuSelection);
@@ -187,8 +189,8 @@ static void drawRusticMenuBottom(void){
         drawText(paused?pauseItems[i]:titleItems[i],38,y+3,.79f,unavailable?rusticMuted():sel?rusticGold():rusticCream());
         char savedRun[64];snprintf(savedRun,sizeof savedRun,"%s / WAVE %u",LEVEL_NAMES[hasCheckpoint?checkpoint.map:0],checkpoint.wave);
         const char *sub=paused?(i==PAUSE_SETTINGS?"AUDIO / DISPLAY / GAMEPLAY":i==PAUSE_SAVE?"RESTART THIS WAVE LATER":i==PAUSE_RESTART?"RESET CURRENT RUN":i==PAUSE_TITLE?"LEAVE WITHOUT SAVING":"CONTINUE CURRENT RUN"):
-            (i==MENU_CONTINUE?(hasCheckpoint?savedRun:"NO SAVED RUN"):i==MENU_LEVEL?LEVEL_NAMES[selectedLevel]:i==MENU_CONTEXT?"NOTES / INDEX / MAP / LEGACY":i==MENU_SETTINGS?"AUDIO / DISPLAY / GAMEPLAY":survivalMode?"SURVIVAL MODE":"ARCADE MODE");
-        drawText(sub,39,y+19,.36f,rusticMuted());
+            (i==MENU_CONTINUE?(hasCheckpoint?savedRun:"NO SAVED RUN"):i==MENU_LEVEL?LEVEL_NAMES[selectedLevel]:i==MENU_CONTEXT?"NOTES / INDEX / MAP / LEGACY":i==MENU_SKILLS?"PERMANENT UPGRADES":i==MENU_SETTINGS?"AUDIO / DISPLAY / GAMEPLAY":survivalMode?"SURVIVAL MODE":"ARCADE MODE");
+        drawText(sub,39,y+17,.30f,rusticMuted());
     }
     if(checkpointError){rusticCenter("SAVE ERROR - TRY AGAIN",0,320,220,.4f,rusticGold());return;}
 #ifdef ZA_PC

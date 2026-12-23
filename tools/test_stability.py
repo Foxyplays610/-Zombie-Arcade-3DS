@@ -96,8 +96,8 @@ int main(void){
 #define NDSP_FORMAT_MONO_PCM16 0
 typedef struct{const void *data_vaddr;unsigned nsamples;bool looping;} ndspWaveBuf;
 extern unsigned allocs,frees,flushes,queues;
-extern float gain[8],rate[8];
-extern const void *queued[8];
+extern float gain[9],rate[9];
+extern const void *queued[9];
 static inline void *linearAlloc(unsigned bytes){allocs++;return malloc(bytes);}
 static inline void linearFree(void *p){frees++;free(p);}
 static inline void DSP_FlushDataCache(void *p,unsigned n){(void)p;(void)n;flushes++;}
@@ -114,27 +114,27 @@ static inline void ndspChnSetPaused(int i,bool v){(void)i;(void)v;}
 static inline void ndspChnWaveBufClear(int i){queued[i]=NULL;}
 static inline void ndspChnWaveBufAdd(int i,ndspWaveBuf *b){queued[i]=b->data_vaddr;queues++;}
 ''')
-    (d/'audio_assets.h').write_text('\n'.join(f'static const int16_t audio_{n}[]={{1000,-2000,3000}};\n#define AUDIO_{n.upper()}_SAMPLES 3' for n in ('zombie_death','gunshot','melee','zombie_groan','zombie_alt','ui_hover','ui_confirm','magic_boom','spore_pop')))
-    (d/'music_assets.h').write_text('#define MUSIC_RATE 22050\n'+'\n'.join(f'static const int16_t music_{n}[]={{10,20,30}};\n#define MUSIC_{n.upper()}_SAMPLES 3' for n in ('menu','outskirts','pause','yard','boot')))
+    (d/'audio_assets.h').write_text('\n'.join(f'static const int16_t audio_{n}[]={{1000,-2000,3000}};\n#define AUDIO_{n.upper()}_SAMPLES 3' for n in ('zombie_death','gunshot','melee','zombie_groan','zombie_alt','ui_hover','ui_confirm','magic_boom','spore_pop','wind','creak','step')))
+    (d/'music_assets.h').write_text('#define MUSIC_RATE 22050\n'+'\n'.join(f'static const int16_t music_{n}[]={{10,20,30}};\n#define MUSIC_{n.upper()}_SAMPLES 3' for n in ('menu','outskirts','pause','yard','boot','rush')))
     audio_test=r'''
 #include <assert.h>
 #include <stdio.h>
 #include <math.h>
 #include "audio.c"
 unsigned allocs,frees,flushes,queues;
-float gain[8],rate[8];const void *queued[8];
+float gain[9],rate[9];const void *queued[9];
 int main(void){
- audioInit();assert(allocs==14&&flushes==14);
+ audioInit();assert(allocs==18&&flushes==18);
  unsigned a=allocs,f=flushes,q=queues;
  audioPlaySfx(SFX_KILL);const void *first=queued[1];
  assert(first&&fabsf(gain[1]-.62f)<.001f&&rate[1]==22050);
  audioPlaySfx(SFX_KILL);assert(queued[2]==first&&queued[1]==first);
- for(int i=0;i<1000;i++)audioPlaySfx(i%14);
+ for(int i=0;i<1000;i++)audioPlaySfx(i%17);
  assert(allocs==a&&flushes==f&&queues==q+1002);
  assert(((const int16_t*)first)[0]==1000&&((const int16_t*)first)[1]==-2000);
  q=queues;audioSetEnabled(false);audioPlaySfx(SFX_KILL);assert(queues==q);
  audioFini();assert(frees==allocs);
- puts("SFX: nine shared immutable clips, 1002 plays without new allocations or cache uploads, independent gain and proper teardown passed.");
+ puts("SFX: twelve shared immutable clips, 1002 plays without new allocations or cache uploads, independent gain and proper teardown passed.");
 }
 '''
     run(d,'audio_test.c',audio_test)

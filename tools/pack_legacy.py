@@ -118,6 +118,17 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==94:
+        a=canvas((58,43,33))
+        for y in range(0,H,12):rect(a,0,y,W,1,(101,77,52))
+        rect(a,3,3,122,11,(25,25,27));tiny(a,7,6,"SKILL TREE / RUSH",(242,218,174))
+        for i,label in enumerate(("COMBAT","MOBILITY","SURVIVAL")):
+            x=3+i*41
+            rect(a,x,17,40,42,(37,35,31));tiny(a,x+3,20,label,(236,178,92))
+            for j in range(3):
+                rect(a,x+4,30+j*9,32,7,(97,72,47) if j==0 else (60,55,48))
+                rect(a,x+7,32+j*9,3,3,(241,190,100) if j==0 else (127,111,85))
+        return a
     if era==93:
         # New rustic checkpoint and route tracker, independent of future artwork.
         a=canvas((57,42,32))

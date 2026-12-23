@@ -30,5 +30,9 @@ music_yard:
 music_boot:
 .incbin "source/music_boot.pcm"
 .size music_boot, .-music_boot
+.balign 32
+.global music_rush
+music_rush:
+.incbin "source/music_rush.pcm"
 .section .note.GNU-stack,"",%progbits
 

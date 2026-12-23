@@ -24,9 +24,37 @@ static bool hospitalInside(int c,int r){
     if(hospitalUpperRow(r))r-=HOSP_OFFSET;
     return c>=HOSP_X0&&c<=HOSP_X1&&r>=HOSP_Y0&&r<=HOSP_Y1;
 }
+typedef struct {int c,r,x0,y0,x1,y1;} TownStair;
+static const TownStair townStairs[]={
+ {HOSP_STAIR_C,HOSP_STAIR_R,HOSP_X0,HOSP_Y0,HOSP_X1,HOSP_Y1},
+ {7,4,2,2,11,8},
+ {19,4,16,2,23,8}
+};
+#define TOWN_STAIR_COUNT (sizeof townStairs/sizeof townStairs[0])
+static int townUpperRoom(int col,int row){
+    if(!hospitalUpperRow(row))return -1;
+    row-=HOSP_OFFSET;
+    for(unsigned i=0;i<TOWN_STAIR_COUNT;i++){
+        const TownStair *t=&townStairs[i];if(col>=t->x0&&col<=t->x1&&row>=t->y0&&row<=t->y1)return i;
+    }
+    return -1;
+}
 static bool hospitalStairLink(int c,int r,int *nc,int *nr){
-    if(c!=HOSP_STAIR_C||(r!=HOSP_STAIR_R&&r!=HOSP_STAIR_R+HOSP_OFFSET))return false;
-    *nc=c;*nr=r==HOSP_STAIR_R?r+HOSP_OFFSET:r-HOSP_OFFSET;return true;
+    for(unsigned i=0;i<TOWN_STAIR_COUNT;i++){
+        const TownStair *t=&townStairs[i];
+        if(c==t->c&&(r==t->r||r==t->r+HOSP_OFFSET)){*nc=c;*nr=r==t->r?r+HOSP_OFFSET:r-HOSP_OFFSET;return true;}
+    }
+    return false;
+}
+static void buildResidentialUpper(void){
+    for(unsigned i=1;i<TOWN_STAIR_COUNT;i++){
+        const TownStair *t=&townStairs[i];int y=t->y0+HOSP_OFFSET;
+        mapRect(0,t->x0,y,t->x1,t->y1+HOSP_OFFSET,'#');
+        mapRect(0,t->x0+1,y+1,t->x1-1,t->y1+HOSP_OFFSET-1,'i');
+        MAPS[0][t->r][t->c]='u';MAPS[0][t->r+HOSP_OFFSET][t->c]='w';
+        MAPS[0][y+1][t->x0+1]='B';MAPS[0][y+1][t->x1-1]='S';
+        MAPS[0][y+5][t->x1-1]='C';MAPS[0][y][t->x0+2]='W';
+    }
 }
 static void hospitalRoom(int offset){
     mapRect(0,HOSP_X0,HOSP_Y0+offset,HOSP_X1,HOSP_Y1+offset,'#');

@@ -622,7 +622,14 @@
     "desc": "Weapon-specific ammo drops and caches, semi-auto pistol, stronger Tanks, accessible pickups, barricade prompts, wave progress, Save & Quit and optional cartoon condiment particles. Dungeon arcane marks persist until departure. No new levels.",
     "commit": "QUALITY79",
     "sourceIndex": 93
-  }
+  },
+    {
+        "version": 80.0,
+        "title": "RUSH & PROGRESSION",
+        "desc": "Seven-wave routes, three-wave travel, Rush waves, tougher infected, smoother movement, two residential upper floors, permanent skills, special arcane gear, difficulty, rewards, supplies and run statistics.",
+        "commit": "RUSH80",
+        "sourceIndex": 94
+    }
   ],
   "maps": {
     "6": [

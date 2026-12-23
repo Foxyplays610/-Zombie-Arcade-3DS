@@ -42,6 +42,7 @@ static void refreshPaths(float dt){(void)dt;}
 static bool validSpawnTile(int c,int r){
  float x=c*20+10,y=r*20+10;return c>0&&r>0&&c<55&&r<35&&MAPS[2][r][c]!='n'&&!mapBlockedBody(x,y,7)&&dist2(x,y,g.px,g.py)>=105*105;
 }
+static void loseLife(void){g.lives--;}
 #include "../source/fusion_logic.h"
 static void clear(void){memset(&g,0,sizeof g);g.wave=3;g.lives=3;g.toSpawn=7;g.fusionSeedPool=-1;for(int p=0;p<GZ_POOL_COUNT;p++)g.fusionPools[p].a=g.fusionPools[p].b=-1;g.px=270;g.py=310;}
 static void put(int i,ZombieKind kind,float x,float y,int hp,int max){g.zombies[i]=(Zombie){.active=true,.x=x,.y=y,.kind=kind,.hp=hp,.maxHp=max};}

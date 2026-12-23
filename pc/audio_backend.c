@@ -2,7 +2,7 @@
 #include <math.h>
 #include <string.h>
 typedef struct {const int16_t *data; unsigned count;double pos;float rate,gain;bool loop,paused;} Channel;
-static Channel channels[8];
+static Channel channels[9];
 static SDL_AudioDeviceID dev;
 static float master=0.58f;
 static void lock(void){if(dev)SDL_LockAudioDevice(dev);}
@@ -11,7 +11,7 @@ static void mix(void *unused,Uint8 *stream,int len){
     (void)unused;int16_t *out=(int16_t*)stream;
     for(int i=0;i<len/4;i++){
         float sum=0;
-        for(int j=0;j<8;j++){Channel *c=&channels[j];if(c->paused||!c->data||!c->count)continue;
+        for(int j=0;j<9;j++){Channel *c=&channels[j];if(c->paused||!c->data||!c->count)continue;
             unsigned k=(unsigned)c->pos;
             if(k>=c->count){if(!c->loop){c->data=NULL;continue;}c->pos=fmod(c->pos,c->count);k=(unsigned)c->pos;}
             unsigned next=k+1<c->count?k+1:c->loop?0:k;

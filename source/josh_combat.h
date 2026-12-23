@@ -24,7 +24,7 @@ static bool joshCombatStep(Zombie *z,float dt,float chase){
             }
         }else if(g.invuln<=0&&joshAreaContains(a,g.px,g.py)&&lineOfSight(a->x,a->y,g.px,g.py)){
             if(g.shield){g.shield=false;g.invuln=.8f;}
-            else{g.lives--;g.damageFlash=.6f;g.combo=0;g.invuln=1.5f;audioPlaySfx(SFX_HURT);if(g.lives<=0)endGame();}
+            else{loseLife();g.damageFlash=.6f;g.combo=0;g.invuln=1.5f;audioPlaySfx(SFX_HURT);if(g.lives<=0)endGame();}
         }
     }
     // Movement and contact attacks are disabled during the telegraph and recovery.

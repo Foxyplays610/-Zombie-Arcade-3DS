@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 89
+#define LEGACY_COUNT 90
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -94,6 +94,7 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE SHOTGUN REDESIGN","Foxyplays610's hand-drawn shotgun idle and firing sprites have been adapted for all directions and lighting grades. The firing pose uses the original orange pixel flash. Gameplay and the suppressed variant remain unchanged.","SHOTGUN77"},
     {"THE SURVIVOR REDESIGN","Foxyplays610's original James sprite is adapted into twelve detailed 32-pixel frames: idle and two steps in each direction, with white shirt, blue trousers, brown hair and gray pack. All four lighting grades and the existing HUD and cinematic uses share the new art.","JAMES78"},
     {"COMBAT & QUALITY OF LIFE","Weapon-specific ammo drops and caches, semi-auto pistol, stronger Tanks, accessible pickups, barricade prompts, wave progress, Save & Quit and optional cartoon condiment particles. Dungeon arcane marks persist until departure. No new levels.","QUALITY79"},
+    {"RUSH & PROGRESSION","Seven-wave routes, three-wave travel, Rush waves, tougher infected, smoother movement, two residential upper floors, permanent skills, special arcane gear, difficulty, rewards, supplies and run statistics.","RUSH80"},
 };
 /* Archive slots remain stable while patch releases get their own labels. */
 static double legacyDisplayVersion(int index){return index==75?74.1:index==76?74.2:index==77?74.3:index==78?74.4:index==79?74.5:index==80?74.6:index==82?75.1:index==83?75.2:index==84?75.3:index>=85?index-9:index==81?75.0:index;}

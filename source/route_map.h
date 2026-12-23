@@ -9,7 +9,7 @@ static bool routeExitNorth(int map){return map==1||map==DIRT_ROAD_MAP||map==3;}
 static int routeNext(int map){
     switch(map){case 0:return HIGHWAY_MAP;case HIGHWAY_MAP:return 1;case 1:return DIRT_ROAD_MAP;case DIRT_ROAD_MAP:return 2;case 2:return FOREST_MAP;case FOREST_MAP:return 3;case 3:return DUNGEON_MAP;default:return -1;}
 }
-static int routeUnlockWave(int map){return routeNext(map)<0?0:routeIsTransit(map)?5:10;}
+static int routeUnlockWave(int map){return routeNext(map)<0?0:routeIsTransit(map)?3:7;}
 static int routeExitRow(int map){return map==3?5:routeExitNorth(map)?0:map==HIGHWAY_MAP?11:map==FOREST_MAP?FOREST_ROWS/2:18;}
 static int routeExitCol(int map){
     if(map==3)return 27;

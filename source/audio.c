@@ -9,11 +9,11 @@
 #define MAX_SFX_SAMPLES 65536
 #define SFX_CHANNELS 3
 // Fixed, immutable PCM buffers; no streaming, runtime synthesis, or buffer
-// reuse across music tracks. Channels 0, 4, 5, 6 and 7 are music; 1-3 remain SFX.
-static const int musicChannels[MUSIC_COUNT]={0,4,5,6,7};
-static const int16_t *const musicSources[MUSIC_COUNT]={music_menu,music_outskirts,music_pause,music_yard,music_boot};
-static const unsigned musicSamples[MUSIC_COUNT]={MUSIC_MENU_SAMPLES,MUSIC_OUTSKIRTS_SAMPLES,MUSIC_PAUSE_SAMPLES,MUSIC_YARD_SAMPLES,MUSIC_BOOT_SAMPLES};
-static const float musicVolumes[MUSIC_COUNT]={.54f,.66f,.46f,.60f,.51f};
+// reuse across music tracks. Channels 0, 4, 5, 6, 7 and 8 are music; 1-3 remain SFX.
+static const int musicChannels[MUSIC_COUNT]={0,4,5,6,7,8};
+static const int16_t *const musicSources[MUSIC_COUNT]={music_menu,music_outskirts,music_pause,music_yard,music_boot,music_rush};
+static const unsigned musicSamples[MUSIC_COUNT]={MUSIC_MENU_SAMPLES,MUSIC_OUTSKIRTS_SAMPLES,MUSIC_PAUSE_SAMPLES,MUSIC_YARD_SAMPLES,MUSIC_BOOT_SAMPLES,MUSIC_RUSH_SAMPLES};
+static const float musicVolumes[MUSIC_COUNT]={.54f,.66f,.46f,.60f,.51f,.60f};
 static int16_t *musicData[MUSIC_COUNT];
 static ndspWaveBuf musicBuf[MUSIC_COUNT];
 static float musicGain[MUSIC_COUNT];
@@ -21,7 +21,7 @@ static bool musicPlaying[MUSIC_COUNT];
 static MusicMode musicMode=MUSIC_MENU;
 // Each unique recording has one immutable DMA-safe copy, shared by
 // independent channel descriptors. Pitch and gain are set on the channel.
-#define SFX_CLIP_COUNT 9
+#define SFX_CLIP_COUNT 12
 typedef struct {const int16_t *source;unsigned samples;int16_t *data;} SfxCache;
 static SfxCache sfxCache[SFX_CLIP_COUNT]={
     {audio_zombie_death,AUDIO_ZOMBIE_DEATH_SAMPLES,NULL},
@@ -32,7 +32,10 @@ static SfxCache sfxCache[SFX_CLIP_COUNT]={
     {audio_ui_hover,AUDIO_UI_HOVER_SAMPLES,NULL},
     {audio_ui_confirm,AUDIO_UI_CONFIRM_SAMPLES,NULL},
     {audio_magic_boom,AUDIO_MAGIC_BOOM_SAMPLES,NULL},
-    {audio_spore_pop,AUDIO_SPORE_POP_SAMPLES,NULL}
+    {audio_spore_pop,AUDIO_SPORE_POP_SAMPLES,NULL},
+    {audio_wind,AUDIO_WIND_SAMPLES,NULL},
+    {audio_creak,AUDIO_CREAK_SAMPLES,NULL},
+    {audio_step,AUDIO_STEP_SAMPLES,NULL}
 };
 static ndspWaveBuf sfxBuf[SFX_CHANNELS];
 static bool audioReady=false, audioEnabled=true;
@@ -78,6 +81,9 @@ void audioUpdateMusic(float dt) {
 typedef struct { const int16_t *samples; unsigned int count; float pitch,gain; } SfxClip;
 static SfxClip getClip(int kind) {
  switch(kind) {
+  case SFX_WIND:return (SfxClip){audio_wind,AUDIO_WIND_SAMPLES,1.f,.19f};
+  case SFX_CREAK:return (SfxClip){audio_creak,AUDIO_CREAK_SAMPLES,1.f,.20f};
+  case SFX_STEP:return (SfxClip){audio_step,AUDIO_STEP_SAMPLES,1.f,.13f};
   case SFX_SPORE_POP: return (SfxClip){audio_spore_pop,AUDIO_SPORE_POP_SAMPLES,1.0f,0.70f};
   case SFX_MAGIC_BOOM: return (SfxClip){audio_magic_boom,AUDIO_MAGIC_BOOM_SAMPLES,1.0f,0.80f};
   case SFX_SHOOT: return (SfxClip){audio_gunshot,AUDIO_GUNSHOT_SAMPLES,1.0f,0.52f};

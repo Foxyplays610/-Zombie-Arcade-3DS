@@ -1,5 +1,5 @@
 ZOMBIE ARCADE - PC EDITION
-Based on the original 3DS v79.0. Standalone local single-player game.
+Based on the original 3DS v80.0. Standalone local single-player game.
 
 Windows 10/11 (64-bit):
 Extract the entire ZIP to a writable folder, then open ZombieArcade.exe.
@@ -8,11 +8,11 @@ No emulator, Nintendo hardware or ROM is needed.
 
 Startup: Enter / Escape / click the terminal to skip the introduction.
 
-Campaign: main chapter exits open at the start of wave 10.
-The Highway links Outskirts to Abandoned Yard; its east exit opens at wave 5.
-Yard exits north to the Dirt Road, whose north exit opens at wave 5.
+Campaign: main chapter exits open at the start of wave 7.
+The Highway links Outskirts to Abandoned Yard; its east exit opens at wave 3.
+Yard exits north to the Dirt Road, whose north exit opens at wave 3.
 Avoid green contamination puddles and continue to Ground Zero.
-Ground Zero exits east into the Forest, with a wave-five east exit to
+Ground Zero exits east into the Forest, with a wave-three east exit to
 Hollow Cathedral. Level Select is unchanged.
 
 Controls:
@@ -62,5 +62,10 @@ Wave tracker: 10 per normal map, 5 per transit route; exit unlock turns green.
 Save & Quit in Pause; Continue Run in the main menu. Local checkpoint restores
 map, wave, inventory, ammo and upgrades, not partial-wave progress or position.
 The saved wave is restarted, with starter life and a fresh score.
+Difficulty, gear and run statistics are retained; v79 saves migrate.
+Skill Tree upgrades persist in a separate local file.
+G: gear tab; 4/5/6: arcane items; B: repair; V: dodge (requires unlock).
+Choose Easy / Normal / Hard in Settings; waves 5-7 are Rush waves.
+D-pad equivalents: arrow keys, Enter to unlock skills.
 New game asks before replacing an existing saved run.
 Ammo drops are type-specific; walk close or press E to collect.

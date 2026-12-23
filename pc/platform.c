@@ -90,7 +90,7 @@ void hidScanInput(void){
     // Keep very quick menu/action taps even if released between video frames.
     if(pcPressed(SDL_SCANCODE_ESCAPE))down|=KEY_START;
     if(playing){if(pcPressed(SDL_SCANCODE_E))down|=KEY_DUP;if(pcPressed(SDL_SCANCODE_R))down|=KEY_DDOWN;if(pcPressed(SDL_SCANCODE_Q))down|=KEY_DLEFT;if(pcPressed(SDL_SCANCODE_F))down|=KEY_DRIGHT;}
-    else{if(pcPressed(SDL_SCANCODE_RETURN)||pcPressed(SDL_SCANCODE_SPACE))down|=KEY_A;if(pcPressed(SDL_SCANCODE_UP)||pcPressed(SDL_SCANCODE_W))down|=KEY_DUP;if(pcPressed(SDL_SCANCODE_DOWN)||pcPressed(SDL_SCANCODE_S))down|=KEY_DDOWN;}
+    else{if(pcPressed(SDL_SCANCODE_RETURN)||pcPressed(SDL_SCANCODE_SPACE))down|=KEY_A;if(pcPressed(SDL_SCANCODE_UP)||pcPressed(SDL_SCANCODE_W))down|=KEY_DUP;if(pcPressed(SDL_SCANCODE_DOWN)||pcPressed(SDL_SCANCODE_S))down|=KEY_DDOWN;if(pcPressed(SDL_SCANCODE_LEFT)||pcPressed(SDL_SCANCODE_A))down|=KEY_DLEFT;if(pcPressed(SDL_SCANCODE_RIGHT)||pcPressed(SDL_SCANCODE_D))down|=KEY_DRIGHT;}
     if(click&&mouseInHud){touch.px=(u16)(mouseX-HUD_X);touch.py=(u16)(mouseY-HUD_Y);down|=KEY_TOUCH;}
     #undef K
 }

@@ -23,6 +23,7 @@ header=r'''
 #define TOP_H 240
 #define MAX_ZOMBIES 80
 #define PI_F 3.14159265f
+#define PLAYER_RADIUS 5.5f
 '''
 stubs=r'''
 static bool secretRoomOpen=false;
@@ -32,7 +33,7 @@ static unsigned short pathDist[MAP_ROWS][MAP_COLS];
 static int pathPlayerCol=-1,pathPlayerRow=-1;
 static bool pathDirty=true;
 '''
-functions=''.join(function(n) for n in ('mapTileBlocked','mapBlocked','mapBlockedBody','lineOfSight','bulletHitsWall','clampf','playerUpper','updateCamera','dist2','crateReachable','nearHospitalStair','refreshPaths','chaseTarget','validSpawnTile','findSpawnPoint'))
+functions=''.join(function(n) for n in ('mapTileBlocked','mapBlocked','mapBlockedBody','lineOfSight','bulletHitsWall','clampf','playerUpper','updateCamera','dist2','crateReachable','nearTownStair','nearHospitalStair','refreshPaths','chaseTarget','validSpawnTile','findSpawnPoint'))
 functions+='\n#include "route_guide.h"\n#include "context_archive.h"\n#include "divine_profiles.h"\n'
 test=r'''
 static bool referenceBody(float x,float y,float radius){
@@ -124,7 +125,9 @@ currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
  for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));assert(dist2(x,y,g.px,g.py)>=105*105);}
  g.py=sy;updateCamera();assert(g.camY+TOP_H<=TOWN_ROWS*20);
  pathDirty=true;refreshPaths(0);z=(Zombie){sx,uy};chaseTarget(&z,&tx,&ty);assert(z.y==sy);
- for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7)&&y<TOWN_ROWS*20);}
+ int upstairs=0;for(int i=0;i<400;i++){float x,y;assert(findSpawnPoint(&x,&y));assert(!mapBlockedBody(x,y,7));if(y>=TOWN_ROWS*20)upstairs++;}assert(upstairs>0);
+ for(unsigned i=1;i<TOWN_STAIR_COUNT;i++){const TownStair *t=&townStairs[i];g.px=t->c*20+10;g.py=t->r*20+10;pathDirty=true;refreshPaths(0);assert(pathDist[t->r+HOSP_OFFSET][t->c]==1);z=(Zombie){g.px,g.py+HOSP_OFFSET*20};chaseTarget(&z,&tx,&ty);assert(z.y==g.py);g.py+=HOSP_OFFSET*20;pathDirty=true;refreshPaths(0);z=(Zombie){g.px,g.py-HOSP_OFFSET*20};chaseTarget(&z,&tx,&ty);assert(z.y==g.py);}
+ g.px=sx;g.py=sy;
  for(int map=1;map<4;map++){currentMap=map;assert(mapRows()==36&&mapCols()==56);}
  // Route gates retain physical walls until the specified opening wave.
  const int routeMaps[]={0,HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP,3}, routeGoals[]={HIGHWAY_MAP,1,DIRT_ROAD_MAP,2,FOREST_MAP,3,DUNGEON_MAP};
@@ -136,7 +139,7 @@ currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
     assert(routeShouldOpen(currentMap,routeUnlockWave(currentMap)));
     bool north=routeExitNorth(currentMap);
     float x=north?c*20+10:(c+1)*20-11,y=currentMap==3?110:north?11:r*20+10;
-    assert(routeUnlockWave(currentMap)==(routeIsTransit(currentMap)?5:10));
+    assert(routeUnlockWave(currentMap)==(routeIsTransit(currentMap)?3:7));
     assert(north==(currentMap==1||currentMap==DIRT_ROAD_MAP||currentMap==3));
     routeGateOpen=false;assert(mapBlockedBody(c*20+10,r*20+10,7));
     assert(!routeAtExit(currentMap,x,y,north?0:1,north?-1:0));
@@ -155,7 +158,7 @@ currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
        assert(routeGuideTarget(&tx,&ty)==1);
     }
     if(currentMap==HIGHWAY_MAP){
-       assert(mapCols()==72&&mapRows()==22&&routeUnlockWave(currentMap)==5);
+       assert(mapCols()==72&&mapRows()==22&&routeUnlockWave(currentMap)==3);
        pathDirty=true;refreshPaths(0);
        for(int rr=0;rr<mapRows();rr++)for(int cc=0;cc<mapCols();cc++){
           if(mapBlockedBody(cc*20+10,rr*20+10,7))continue;
@@ -243,10 +246,10 @@ currentMap=0;g.px=550;g.py=370;updateCamera();refreshPaths(0);
  for(int r=1;r<mapRows()-1;r++)for(int c=1;c<mapCols()-1;c++)if(MAPS[currentMap][r][c]=='C'){
    assert(pathDist[r][c-1]!=65535||pathDist[r][c+1]!=65535||pathDist[r-1][c]!=65535||pathDist[r+1][c]!=65535);
  }
- puts("Dungeon: hidden wave-ten entrance, reachable ritual chamber, west-wall altar, six supplies and 400 safe spawns passed.");
+ puts("Dungeon: hidden wave-seven entrance, reachable ritual chamber, west-wall altar, six supplies and 400 safe spawns passed.");
  routeGateOpen=false;currentMap=0;
- printf("Routes: seven gated links, all three transit waves 5, north gates, %d connected highway tiles, %d connected dirt tiles, %d connected forest tiles; 1200 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected,forestConnected);
- printf("Outskirts: %d connected walkable tiles, all five notes, both stairs, zombie transfers, collision, 800 spawns and camera bounds passed.\n",n);
+ printf("Routes: seven gated links, all three transit waves 3, north gates, %d connected highway tiles, %d connected dirt tiles, %d connected forest tiles; 1200 transit spawns and dry bypass passed.\n",roadConnected,dirtConnected,forestConnected);
+ printf("Outskirts: %d connected walkable tiles, all five notes, all stair links, zombie transfers, collision, 800 spawns and camera bounds passed.\n",n);
  if(argc>1){FILE *f=fopen(argv[1],"w");assert(f);for(int y=0;y<MAP_ROWS;y++)fprintf(f,"%s\n",MAPS[0][y]);fclose(f);}
  if(argc>2){FILE *f=fopen(argv[2],"w");assert(f);for(int y=0;y<HIGHWAY_ROWS;y++)fprintf(f,"%s\n",MAPS[HIGHWAY_MAP][y]);fclose(f);}
  if(argc>3){FILE *f=fopen(argv[3],"w");assert(f);for(int y=0;y<DIRT_ROWS;y++)fprintf(f,"%.*s\n",DIRT_COLS,MAPS[DIRT_ROAD_MAP][y]);fclose(f);}
