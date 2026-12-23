@@ -23,11 +23,11 @@ music_yard:
 .global music_boot
 music_boot:
 .incbin "pc/generated/music_boot.pcm"
-#ifndef _WIN32
-.balign 32
+.balign 16
 .global music_rush
 music_rush:
 .incbin "pc/generated/music_rush.pcm"
+#ifndef _WIN32
 .section .note.GNU-stack,"",%progbits
 #endif
 

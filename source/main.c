@@ -3519,7 +3519,7 @@ int main(void) {
         if(travelerMarkerMap()!=3){fprintf(stderr,"Context last-visited pin failed\n");return 29;}
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         closeTravelerMap();if(g.state!=ST_CONTEXT)return 30;
-        g.state=ST_PLAY;g.wave=9;syncRouteGate();
+        g.state=ST_PLAY;g.wave=routeUnlockWave(currentMap)-1;syncRouteGate();
         if(routeGateOpen||!mapBlockedBody(550,110,7)){fprintf(stderr,"Dungeon gate open early\n");return 40;}
         g.wave=routeUnlockWave(currentMap);syncRouteGate();g.px=550;g.py=113;updateCamera();
         update(1.f/60,0,(circlePosition){0,156},(circlePosition){0,0});

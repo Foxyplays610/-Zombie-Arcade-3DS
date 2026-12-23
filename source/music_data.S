@@ -32,7 +32,9 @@ music_boot:
 .size music_boot, .-music_boot
 .balign 32
 .global music_rush
+.type music_rush,%object
 music_rush:
 .incbin "source/music_rush.pcm"
+.size music_rush, .-music_rush
 .section .note.GNU-stack,"",%progbits
 
