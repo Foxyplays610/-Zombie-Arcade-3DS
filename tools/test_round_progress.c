@@ -22,8 +22,8 @@ int main(int argc,char **argv){
     assert(waveEnemyCount(10,0,false)==36&&waveEnemyCount(5,2,true)==29);
     assert(tankHealth(4)==45&&tankHealth(5)==58);
     assert(shotRequested(true,true,true)&&!shotRequested(true,true,false)&&shotRequested(false,true,false)&&!shotRequested(false,false,true));
-    assert(legacyStep(87,5)==90);
-    assert(legacyDisplayVersion(81)==75&&legacyDisplayVersion(85)==76&&legacyDisplayVersion(86)==77&&legacyDisplayVersion(87)==78&&legacyDisplayVersion(88)==79&&legacyDisplayVersion(89)==80&&legacyDisplayVersion(90)==80.1);
+    assert(legacyStep(87,5)==91);
+    assert(legacyDisplayVersion(81)==75&&legacyDisplayVersion(85)==76&&legacyDisplayVersion(86)==77&&legacyDisplayVersion(87)==78&&legacyDisplayVersion(88)==79&&legacyDisplayVersion(89)==80&&legacyDisplayVersion(90)==80.1&&legacyDisplayVersion(91)==81.0);
     int retained=0;for(unsigned i=0;i<10000;i++)retained+=keepHealingSpawn(i);assert(retained==1000);
     KetchupFX fx={0};
     ketchupEmit(&fx,10,10,true,blocked);assert(fx.stains[0].life==34);

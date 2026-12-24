@@ -143,6 +143,11 @@ Foxyplays610’s original James artwork now supplies the four directions and thr
 - PC shortcuts: G opens gear, 4/5/6 use the three magic items, B repairs, V dodges. On 3DS, use the bottom-screen gear tab or SELECT to dodge. Arrow keys / D-pad select skills and A / Enter unlocks them.
 
 
+### v81.0 — Christmas of the Dead
+- Settings → Holidays: Automatic (default), Disabled, or any of eight holiday themes. Changes apply immediately, including during a paused run, and are saved separately.
+- Local calendar windows (recur every year): Christmas Dec 1–30, New Year Dec 31–Jan 2, Valentine's Feb 7–14, St. Patrick's Mar 10–17, Easter from one week before through Easter Monday (Gregorian Western Easter; St. Patrick's has priority in an overlap), Independence Day Jul 1–4, Halloween Oct 1–31, Thanksgiving from one week before through the fourth Thursday in November (US).
+- Original pixel decorations, snow, confetti, seasonal leaves, costumes and festive scenery. Cosmetic only; no level, wave, item, difficulty, checkpoint, or underlying weather-rule changes. Bounded decoration and particle counts for both graphics modes.
+
 ### v80.1 — Healing Scarcity
 
 Random medkits, bandages and Extra Life pickups are now 90% rarer **relative to v80.0**, across all difficulties and maps. Rejected healing crates are empty; other loot rates, starting inventory, safehouse rest, chosen wave rewards and save compatibility are unchanged.

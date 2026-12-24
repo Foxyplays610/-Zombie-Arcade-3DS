@@ -65,7 +65,7 @@ static const char *const rusticSettingsNames[SETTINGS_COUNT]={
 #else
     "3D MODE",
 #endif
-    "COMBAT EFFECTS","DIFFICULTY"
+    "COMBAT EFFECTS","DIFFICULTY","HOLIDAYS"
 };
 static const char *rusticSettingValue(int item){
     switch(item){
@@ -79,6 +79,7 @@ static const char *rusticSettingValue(int item){
 #else
         return stereoEnabled?"SLIDER":"OFF";
 #endif
+    case SET_SEASON:return seasonModeName(seasonMode);
     case SET_DIFFICULTY:return difficultyNames[progression.difficulty];
     default:return combatEffectsEnabled?"ON":"OFF";
     }
@@ -101,7 +102,12 @@ static void drawRusticTitleTop(void){
     rusticCenter("ZOMBIE",35,330,37,2.5f,rusticCream());
     rusticCenter("ARCADE",36,330,94,2.5f,hudCol(33,25,22));
     rusticCenter("ARCADE",35,330,91,2.5f,hudCol(215,140,77));
-    rusticCenter("V80.1",35,330,147,.4f,rusticCream());
+    rusticCenter("V81.0",35,330,147,.4f,rusticCream());
+    if(seasonActive!=SEASON_NONE){
+        seasonMotif(seasonActive,46,130,.24f,1.4f,0);
+        seasonMotif(seasonActive,337,130,.24f,1.4f,1);
+        rusticCenter(seasonNames[seasonActive],35,330,166,.4f,rusticGold());
+    }
 #ifdef ZA_PC
     rusticRect(17,181,366,44,.21f,hudCol(28,27,24));
     rusticRect(18,182,364,1,.22f,hudCol(160,118,72));
@@ -135,8 +141,10 @@ static void drawRusticSettingsTop(void){
         {"ENABLE STEREO WITH THE SLIDER.","OFF USES ONE FLAT VIEW."},
 #endif
         {"OPTIONAL STYLIZED HIT EFFECTS.","NO CHANGE TO DAMAGE OR RULES."},
-        {"EASY / NORMAL / HARD.","APPLIES TO THE NEXT RUN."}
+        {"EASY / NORMAL / HARD.","APPLIES TO THE NEXT RUN."},
+        {"USE TODAY'S DATE OR PICK A THEME.","COSMETIC ONLY. PREFERENCE SAVED."}
     };
+    if(settingsSelection==SET_SEASON)rusticCenter(seasonActive==SEASON_NONE?"NO ACTIVE EVENT":seasonNames[seasonActive],20,360,133,.4f,rusticGold());
     rusticCenter(help[settingsSelection][0],20,360,155,.4f,rusticMuted());
     rusticCenter(help[settingsSelection][1],20,360,171,.4f,rusticMuted());
     rusticCenter(settingsReturn==ST_PAUSE?"RUN PAUSED":"MAIN MENU",20,360,193,.4f,rusticGold());
@@ -156,11 +164,11 @@ static void drawRusticMenuBottom(void){
         for(int i=0;i<SETTINGS_COUNT;i++){
             int y=SETTINGS_Y+i*SETTINGS_PITCH;
             rusticPlate(MENU_X,y,MENU_W,SETTINGS_H,i==settingsSelection);
-            if(i==settingsSelection)drawText(">",22,y+9,.4f,rusticGold());
-            drawText(rusticSettingsNames[i],36,y+5,.79f,rusticCream());
+            if(i==settingsSelection)drawText(">",22,y+5,.4f,rusticGold());
+            drawText(rusticSettingsNames[i],36,y+3,.65f,rusticCream());
             const char *v=rusticSettingValue(i);
-            int tw=pixelFontReady?pixelTextWidth(v,.79f):(int)strlen(v)*8;
-            drawText(v,284-tw,y+5,.79f,i==settingsSelection?rusticGold():rusticMuted());
+            int tw=pixelFontReady?pixelTextWidth(v,.65f):(int)strlen(v)*7;
+            drawText(v,284-tw,y+3,.65f,i==settingsSelection?rusticGold():rusticMuted());
         }
         rusticPlate(MENU_X,SETTINGS_BACK_Y,MENU_W,SETTINGS_BACK_H,false);
 #ifdef ZA_PC

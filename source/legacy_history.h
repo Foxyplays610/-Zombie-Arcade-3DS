@@ -2,7 +2,7 @@
  * Prototype is 0.0; each subsequent distinct update is incremented by 1.0.
  * Existing archive entries must never be renumbered. */
 #pragma once
-#define LEGACY_COUNT 91
+#define LEGACY_COUNT 92
 typedef struct {const char *title,*description,*commit;} LegacyEntry;
 static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"THE ORIGINAL PROTOTYPE","Blue player dot, green infected dots. Basic arcade waves, weapons and powerups. No terrain or elaborate sprites yet.","b7af9b85"},
@@ -96,9 +96,10 @@ static const LegacyEntry legacyEntries[LEGACY_COUNT]={
     {"COMBAT & QUALITY OF LIFE","Weapon-specific ammo drops and caches, semi-auto pistol, stronger Tanks, accessible pickups, barricade prompts, wave progress, Save & Quit and optional cartoon condiment particles. Dungeon arcane marks persist until departure. No new levels.","QUALITY79"},
     {"RUSH & PROGRESSION","Seven-wave routes, three-wave travel, Rush waves, tougher infected, smoother movement, two residential upper floors, permanent skills, special arcane gear, difficulty, rewards, supplies and run statistics.","RUSH80"},
     {"HEALING SCARCITY","Random medkits, bandages and Extra Life pickups are 90% rarer than v80.0. Starter supplies, chosen rewards, saves and all other gameplay remain intact.","SCARCITY801"},
+    {"CHRISTMAS OF THE DEAD","Eight recurring holiday themes follow the local calendar. Choose Automatic, Disabled or a favorite theme year-round in Settings. Pixel decorations, seasonal particles and infected costumes are cosmetic only; saves, levels and balance are unchanged.","HOLIDAY81"},
 };
 /* Archive slots remain stable while patch releases get their own labels. */
-static double legacyDisplayVersion(int index){return index==90?80.1:index==75?74.1:index==76?74.2:index==77?74.3:index==78?74.4:index==79?74.5:index==80?74.6:index==82?75.1:index==83?75.2:index==84?75.3:index>=85?index-9:index==81?75.0:index;}
+static double legacyDisplayVersion(int index){return index==91?81.0:index==90?80.1:index==75?74.1:index==76?74.2:index==77?74.3:index==78?74.4:index==79?74.5:index==80?74.6:index==82?75.1:index==83?75.2:index==84?75.3:index>=85?index-9:index==81?75.0:index;}
 static int legacyStep(int current,int delta){
     int next=current+delta;return next<0?0:next>=LEGACY_COUNT?LEGACY_COUNT-1:next;
 }

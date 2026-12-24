@@ -636,6 +636,13 @@
         "desc": "Random medkits, bandages and Extra Life pickups are 90% rarer than v80.0. Starter supplies, chosen rewards, saves and all other gameplay remain intact.",
         "commit": "SCARCITY801",
         "sourceIndex": 95
+    },
+    {
+        "version": 81.0,
+        "title": "CHRISTMAS OF THE DEAD",
+        "desc": "Eight recurring holiday themes follow the local calendar. Choose Automatic, Disabled or a favorite theme year-round in Settings. Pixel decorations, seasonal particles and infected costumes are cosmetic only; saves, levels and balance are unchanged.",
+        "commit": "HOLIDAY81",
+        "sourceIndex": 96
     }
   ],
   "maps": {

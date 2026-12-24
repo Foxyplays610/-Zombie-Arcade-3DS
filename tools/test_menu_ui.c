@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include "../source/menu_ui.h"
 int main(void){
-    assert(MAIN_MENU_COUNT==6&&PAUSE_MENU_COUNT==5&&SETTINGS_COUNT==7);
+    assert(MAIN_MENU_COUNT==6&&PAUSE_MENU_COUNT==5&&SETTINGS_COUNT==8);
     assert(menuWrap(0,-1,MAIN_MENU_COUNT)==MAIN_MENU_COUNT-1);
     assert(menuWrap(SETTINGS_COUNT-1,1,SETTINGS_COUNT)==0);
     for(int y=0;y<240;y++)for(int x=0;x<320;x++){
@@ -24,5 +24,5 @@ int main(void){
         assert(settingsRowAt(160,SETTINGS_Y+i*SETTINGS_PITCH+SETTINGS_H)==-1);
     }
     assert(settingsBackAt(160,217)&&!settingsBackAt(160,204)&&!settingsBackAt(160,230));
-    puts("Menu geometry: all 6 navigation rows, 7 preference rows, gaps, boundaries, back button and wrapping passed.");
+    puts("Menu geometry: all 6 navigation rows, 8 preference rows, gaps, boundaries, back button and wrapping passed.");
 }

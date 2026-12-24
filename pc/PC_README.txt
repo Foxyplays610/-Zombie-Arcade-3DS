@@ -69,3 +69,9 @@ Choose Easy / Normal / Hard in Settings; waves 5-7 are Rush waves.
 D-pad equivalents: arrow keys, Enter to unlock skills.
 New game asks before replacing an existing saved run.
 Ammo drops are type-specific; walk close or press E to collect.
+
+HOLIDAYS (v81.0)
+Open Settings > Holidays from title or pause. Enter/right arrow or click
+cycles Automatic, Disabled and all eight themes. Automatic uses your local
+calendar; manual themes can be played any day. The setting is saved separately
+and has no effect on combat, checkpoints, loot or map progression.

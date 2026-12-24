@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
+#include "seasonal.h"
 #ifdef ZA_PC
 #define ZA_SAVE_PATH(name) pcSavePath(name)
 #define ZA_SAVE_DIR() ((void)0)
@@ -216,6 +218,22 @@ static void buildMaps(void) {
     buildRouteGates();
 }
 static bool soundEnabled=true;
+#define SEASON_PREF_PATH ZA_SAVE_PATH("zombiearcade.season")
+static int seasonMode=SEASON_AUTO;
+static SeasonTheme seasonCalendar=SEASON_NONE,seasonActive=SEASON_NONE;
+static void refreshSeason(void){
+    time_t now=time(NULL);struct tm *local=now==(time_t)-1?NULL:localtime(&now);
+    seasonCalendar=local?seasonForDate(local->tm_year+1900,local->tm_mon+1,local->tm_mday):SEASON_NONE;
+    seasonActive=seasonResolve(seasonMode,seasonCalendar);
+}
+static void stepSeason(void){
+    seasonMode=(seasonMode+1)%SEASON_MODE_COUNT;
+    seasonActive=seasonResolve(seasonMode,seasonCalendar);
+#ifdef ZA_PC
+    if(pcSmokeRequested())return;
+#endif
+    ZA_SAVE_DIR();seasonPrefSave(SEASON_PREF_PATH,seasonMode);
+}
 // Keep the boot ident silent on future launches if sound was toggled off.
 // Separate one-byte settings file: existing scores/lore and graphics saves stay compatible.
 #define SOUND_PREF_PATH ZA_SAVE_PATH("zombiearcade.sound")
@@ -1848,7 +1866,8 @@ static int lightA=1,lightB=1;
 static float lightMix=0.0f,lightGlow=0.0f,sunShadow=0.0f;
 static const float GLOW_AMOUNTS[4]={0.45f,0.0f,0.75f,1.0f};
 static const float SUN_SHADOWS[4]={0.25f,0.7f,1.0f,0.0f};
-static const char *weatherName(void){if(currentMap==1)return g.weatherClock>=84&&g.weatherClock<122?"HAZE":"CLEAR";if(routeHasContamination(currentMap))return "FALLOUT";if(currentMap==3||currentMap==DUNGEON_MAP)return "CANDLELIGHT";if(currentMap!=0)return "CLEAR";float t=g.weatherClock;return t<34||t>=130?"CLEAR":t<70?"RAIN":t<102?"STORM":"FOG";}
+static bool seasonOutdoorTile(int map,char tile);
+static const char *weatherName(void){if(seasonActive==SEASON_CHRISTMAS&&!routeHasContamination(currentMap)){int c=(int)(g.px/20),r=(int)(g.py/20);if(c>=0&&r>=0&&c<mapCols()&&r<mapRows()&&seasonOutdoorTile(currentMap,MAPS[currentMap][r][c]))return "SNOW";}if(currentMap==1)return g.weatherClock>=84&&g.weatherClock<122?"HAZE":"CLEAR";if(routeHasContamination(currentMap))return "FALLOUT";if(currentMap==3||currentMap==DUNGEON_MAP)return "CANDLELIGHT";if(currentMap!=0)return "CLEAR";float t=g.weatherClock;return t<34||t>=130?"CLEAR":t<70?"RAIN":t<102?"STORM":"FOG";}
 static bool powerOut(void){return (currentMap==0&&g.weatherClock>=82&&g.weatherClock<96)||(currentMap==1&&g.weatherClock>=66&&g.weatherClock<80)||(currentMap==2&&g.weatherClock>=46&&g.weatherClock<68);}
 static const char *districtName(void){
     int c=(int)(g.px/20),r=(int)(g.py/20);
@@ -2261,7 +2280,7 @@ static void drawWeather(void){
     if(row>=0&&row<mapRows()&&col>=0&&col<mapCols()){
         char tile=MAPS[0][row][col];indoors=tile=='i'||tile=='R'||hospitalInside(col,row);
     }
-    if(t>=34&&t<102&&!indoors){
+    if(t>=34&&t<102&&!indoors&&!(seasonActive==SEASON_CHRISTMAS&&col>=0&&row>=0&&col<mapCols()&&row<mapRows()&&seasonOutdoorTile(currentMap,MAPS[currentMap][row][col]))){
         bool storm=t>=70;
         int n=storm?52:28;if(fxEye!=0)n=(n+1)/2;
         for(int i=0;i<n;i++){float x=fmodf(i*93.71f+g.runTime*41,414)-7,y=fmodf(i*57.39f+g.runTime*(storm?185:130),258)-9;
@@ -2277,6 +2296,7 @@ static void drawWeather(void){
         C2D_DrawRectSolid(0,0,.62f,400,240,C2D_Color32(118,150,168,18));
     }
 }
+#include "seasonal_render.h"
 static int artFrame(float stride) {
     return stride>0.30f?1:stride<-0.30f?2:0;
 }
@@ -2445,6 +2465,7 @@ static void drawArena(void) {
             }
         }
     }
+    seasonDrawWorld(minCol,maxCol,minRow,maxRow);
     if (stopped)
         C2D_DrawRectSolid(g.camX, g.camY, 0.2f, TOP_W, TOP_H, C2D_Color32(110, 90, 170, 110));
 
@@ -2493,6 +2514,7 @@ static void drawArena(void) {
     }
     if(currentMap==2)gzDrawFusionWorld();
     bool frozen = g.timer[PU_FREEZE] > 0;
+    int holidayHats=enhancedGraphics?10:6;
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g.zombies[i];
         // Always draw an alive on-screen body. The night mask shades it;
@@ -2539,6 +2561,9 @@ static void drawArena(void) {
         if (z->kind == Z_SPITTER) {
             C2D_DrawRectSolid(z->x-2*body,z->y+2*body,0.43f,4*body,2*body,C2D_Color32(159,220,91,255));
         }
+        }
+        if(holidayHats>0&&!z->prophet&&!z->boss&&!z->cultRank&&spitPose==SPIT_WALK&&(seasonActive==SEASON_CHRISTMAS||seasonActive==SEASON_HALLOWEEN)){
+            seasonDrawHat(z->x,z->y-(artReady?12.f:8.f)*body-((frozen||stopped)?0:bob*.5f),body);holidayHats--;
         }
         // Do not expose bright health indicators outside the player's beam.
         if(!fxActorVisible(z->x,z->y))continue;
@@ -2636,7 +2661,7 @@ static void drawArena(void) {
     // has been drawn. Restoring earlier detached the player from the camera.
     if(currentMap==DUNGEON_MAP)dunDrawJoshMagic();
     C2D_ViewRestore(&cameraView);fxWorld=false;fxRaisedTile=false;
-    drawWeather();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDrawNightFog();fxDrawZombieEyes();fxDamageVignette();
+    drawWeather();seasonDrawAir();fxColorGrade();fxAtmosphere();fxOpticalVignette();fxDrawNightMask();fxDrawNightFog();fxDrawZombieEyes();fxDamageVignette();
     if(g.rushNotice>0){
         C2D_DrawRectSolid(89,12,.72f,222,30,C2D_Color32(51,30,31,235));
         drawText("RUSH WAVE - KEEP MOVING",101,20,.54f,C2D_Color32(255,159,105,255));
@@ -3253,6 +3278,7 @@ static void applySetting(int item){
 #endif
         break;
     case SET_COMBAT:toggleCombatEffects();break;
+    case SET_SEASON:stepSeason();break;
     case SET_DIFFICULTY:progression.difficulty=(progression.difficulty+1)%DIFF_COUNT;progressDirty=true;saveProgress();break;
     default:return;
     }
@@ -3304,6 +3330,7 @@ int main(void) {
     contextLoad(CONTEXT_SAVE_PATH,&loreArchive);
     travelLoad(TRAVEL_SAVE_PATH,&travelArchive);
     loadSoundPref();
+    seasonMode=seasonPrefLoad(SEASON_PREF_PATH);refreshSeason();
     combatEffectsEnabled=combatPrefLoad(COMBAT_PREF_PATH);
     audioInit();
     audioSetMusic(MUSIC_BOOT);
@@ -3314,6 +3341,7 @@ int main(void) {
 
 #ifdef ZA_PC
     if(pcSmokeRequested()){
+        seasonMode=SEASON_DISABLED;seasonActive=SEASON_NONE;
         if(!artReady||!yardArtReady||!gzArtReady||!dirtArtReady||!forestArtReady||!catArtReady||!hospitalArtReady||!divineArtReady||!legacyArtReady||!travelerMapReady||!fusionArtReady||!weaponArtReady||!spriteExtraReady||!pixelFontReady||!fxMaskReady||!fxSoftReady){fprintf(stderr,"Atlas or light mask failed to load\n");return 2;}
         TravelArchive savedTravel=travelArchive;travelArchive=travelEmpty();
         progression=(Progression){.difficulty=DIFF_NORMAL,.points=20};
@@ -3723,6 +3751,45 @@ int main(void) {
         cultRecord[0]=previousCult;cultDirty=false;
         fprintf(stderr,"Combat effects: bounded stereo draw budget, both menus and one defeat pulse passed.\n");
         fprintf(stderr,"Cathedral stereo stress: %u left-eye draw submissions, %u total, shared beam; duplicate kill guard passed.\n",leftCount,bothCount);
+        /* Every preset across every map, both graphics modes and stereo eyes.
+         * Compare with its own unseasonal baseline; rendering must not mutate
+         * the simulation, consume gameplay RNG, or exceed the fixed extra budget. */
+        static char beforeSeasonMaps[sizeof MAPS];
+        memcpy(beforeSeasonMaps,MAPS,sizeof MAPS);
+        unsigned worstHolidayExtra=0;
+        for(int mode=0;mode<SEASON_MODE_COUNT;mode++){
+            seasonMode=mode;seasonActive=seasonResolve(mode,SEASON_CHRISTMAS);
+            int expect=(mode+1)%SEASON_MODE_COUNT;applySetting(SET_SEASON);
+            if(seasonMode!=expect||seasonActive!=seasonResolve(expect,seasonCalendar))return 131;
+        }
+        for(int map=0;map<TOTAL_MAPS;map++){
+            resetRunAt(map);g.state=ST_PLAY;g.runTime=17;
+            for(int graphics=0;graphics<2;graphics++)for(int night=0;night<2;night++){
+                enhancedGraphics=graphics;lightingMode=night?LIGHT_NIGHT:LIGHT_DAY;
+                seasonActive=SEASON_NONE;
+                C3D_FrameBegin(0);drawTopScene(top,.85f);drawTopScene(top,-.85f);
+                unsigned baseline=pcFrameDrawCount();C3D_FrameEnd(0);
+                for(int theme=1;theme<SEASON_THEME_COUNT;theme++){
+                    seasonActive=(SeasonTheme)theme;
+                    int score0=g.score,wave0=g.wave;float x0=g.px,y0=g.py;
+                    srand(813);int nextRandom=rand();srand(813);
+                    C3D_FrameBegin(0);drawTopScene(top,.85f);drawTopScene(top,-.85f);
+                    unsigned themed=pcFrameDrawCount();C3D_FrameEnd(0);
+                    if(themed>baseline+560||g.score!=score0||g.wave!=wave0||g.px!=x0||g.py!=y0||rand()!=nextRandom){
+                        fprintf(stderr,"Holiday rendering invariant failed map=%d theme=%d baseline=%u themed=%u\n",map,theme,baseline,themed);return 132;
+                    }
+                    if(themed>baseline&&themed-baseline>worstHolidayExtra)worstHolidayExtra=themed-baseline;
+                }
+            }
+        }
+        if(memcmp(beforeSeasonMaps,MAPS,sizeof MAPS)!=0)return 133;
+        g.state=ST_SETTINGS;settingsSelection=SET_SEASON;
+        for(int mode=0;mode<SEASON_MODE_COUNT;mode++){
+            seasonMode=mode;seasonActive=seasonResolve(mode,SEASON_CHRISTMAS);
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+            g.state=ST_TITLE;C3D_FrameBegin(0);drawTopScene(top,0);C3D_FrameEnd(0);g.state=ST_SETTINGS;
+        }
+        fprintf(stderr,"Holiday rendering: 8 themes x 8 maps x 2 graphics x 2 lighting modes, stereo; worst extra submissions %u; menu and RNG/map invariants passed.\n",worstHolidayExtra);
         int errors=pcRenderErrors();fprintf(stderr,"PC smoke: startup cards, 8 maps, all 7 route transitions, loading screens, carryover, two hospital floors, all five Outskirts notes, locked/unlocked story timeline, empty/partial/full traveler map and both entry points, day/night, 11 menus, atlases and lighting; render errors=%d\n",errors);
         audioFini();gfxExit();return errors?3:0;
     }
@@ -3730,7 +3797,9 @@ int main(void) {
     u64 bootStart=osGetTime();
     u64 fpsStart=bootStart;unsigned fpsFrames=0;
     bool stereoOutput=false;
+    u64 seasonChecked=bootStart;
     while (aptMainLoop()) {
+        u64 seasonNow=osGetTime();if(seasonNow-seasonChecked>=60000){seasonChecked=seasonNow;refreshSeason();}
 #ifdef ZA_PC
         pcSetPlaying(g.state==ST_PLAY);
 #endif
