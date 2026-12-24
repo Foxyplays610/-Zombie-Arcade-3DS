@@ -7,13 +7,13 @@ An original top-down zombie survival arcade game for Nintendo 3DS homebrew and W
 **[Latest official release — version and downloads](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/latest)**
 
 <!-- BEGIN LATEST DOWNLOADS -->
-**Current release: v80.1 — Healing Scarcity**
+**Current release: v81.0 — Christmas Of The Dead**
 
 | Platform | Direct download | How to play |
 | --- | --- | --- |
-| **Nintendo 3DS — HOME Menu** | **[Download CIA — v80.1](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v80.1.cia)** | Install on a compatible, already-modded 3DS. |
-| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v80.1](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v80.1.3dsx)** | Use the Homebrew Launcher. |
-| **Windows PC (64-bit)** | **[Download Windows ZIP — v80.1](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v80.1-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
+| **Nintendo 3DS — HOME Menu** | **[Download CIA — v81.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v81.0.cia)** | Install on a compatible, already-modded 3DS. |
+| **Nintendo 3DS — Homebrew Launcher** | **[Download 3DSX — v81.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v81.0.3dsx)** | Use the Homebrew Launcher. |
+| **Windows PC (64-bit)** | **[Download Windows ZIP — v81.0](https://github.com/Foxyplays610/-Zombie-Arcade-3DS/releases/download/latest/zombiearcade-v81.0-windows.zip)** | Extract the entire ZIP, then open ZombieArcade.exe. |
 <!-- END LATEST DOWNLOADS -->
 
 The latest release page is the permanent bookmark. Each playable download shows its version in the link and filename; older versioned files are removed when a new tested release is published. Both editions are built from the same commit and published together. If a new build fails, the last working release remains available.
