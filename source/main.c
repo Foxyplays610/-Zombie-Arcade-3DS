@@ -252,11 +252,24 @@ static void toggleSound(void){
 #include "round_progress.h"
 #include "run_checkpoint.h"
 #include "progression.h"
+#include "easter_eggs.h"
+static EasterArchive eggs;
+static bool eggsDirty=false,eggsError=false;
+static int eggSelection=0;
+#define EGG_SAVE_PATH ZA_SAVE_PATH("zombiearcade.eggs")
+static int skillBranchCount(void){return eggOrbs(&eggs)?4:3;}
+static void saveEggs(void){
+#ifdef ZA_PC
+    if(pcSmokeRequested())return;
+#endif
+    if(eggsDirty){ZA_SAVE_DIR();eggsError=!eggSave(EGG_SAVE_PATH,eggs);if(!eggsError)eggsDirty=false;}
+}
+static bool discoverEgg(int id){if(!eggDiscover(&eggs,id))return false;eggsDirty=true;saveEggs();return true;}
 static Progression progression={.difficulty=DIFF_NORMAL};
 #define PROGRESS_PATH ZA_SAVE_PATH("zombiearcade.skills")
 static bool progressDirty=false,progressError=false;
 static int skillBranch=0,skillSelection=0,rewardSelection=0;
-static bool hasSkill(int id){return skillOwned(&progression,id);}
+static bool hasSkill(int id){return (id<SK_SPIRIT||eggOrbs(&eggs))&&skillOwned(&progression,id);}
 static void saveProgress(void){
 #ifdef ZA_PC
     if(pcSmokeRequested())return;
@@ -423,7 +436,7 @@ static bool isTimed(int t) {
 }
 
 // ---------------------------------------------------------------- melee weapons
-typedef enum { W_NONE, W_KNIFE, W_SWORD, W_MACE, W_SHIELD, W_COUNT } Weapon;
+typedef enum { W_NONE, W_KNIFE, W_SWORD, W_MACE, W_SHIELD, W_EMBER, W_COUNT } Weapon;
 typedef struct {
     const char *name;
     float range, half, cooldown, knock; // reach (px), half-arc (rad), seconds, knockback (px)
@@ -438,12 +451,13 @@ static const WeaponDef WEAPONS[W_COUNT] = {
     { "SWORD",        36,   1.1f, 0.35f, 10, 2, {180, 220, 255} },  // balanced
     { "MACE",         30,   1.6f, 0.75f, 45, 4, {255, 150, 60} },   // slow, huge arc, big knockback
     { "SWORD+SHIELD", 34,   0.9f, 0.40f, 12, 2, {120, 170, 255} },  // also blocks hits from the front
+    {"EMBER REAPER",39,1.3f,.62f,16,3,{255,159,63}},
 };
 
 static u32 wColor(int w, int a) { return C2D_Color32(WEAPONS[w].rgb[0], WEAPONS[w].rgb[1], WEAPONS[w].rgb[2], a); }
 
 // ---------------------------------------------------------------- game types
-typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT, ST_DUNGEON_MID, ST_DUNGEON_END, ST_SETTINGS, ST_CONFIRM_NEW, ST_SKILLS, ST_WAVE_REWARD } State;
+typedef enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_NAME, ST_OVER, ST_DEATH, ST_LOG, ST_INDEX, ST_CONTEXT, ST_NOTES, ST_DIVINE, ST_LEGACY, ST_BOOT, ST_LOADING, ST_WORLD_MAP, ST_DUNGEON_INTRO, ST_DUNGEON_CHOICE, ST_DUNGEON_SHIFT, ST_DUNGEON_MID, ST_DUNGEON_END, ST_SETTINGS, ST_CONFIRM_NEW, ST_SKILLS, ST_WAVE_REWARD, ST_EGGS, ST_EGG_FOUND } State;
 static State settingsReturn=ST_TITLE;
 static int settingsSelection=0;
 typedef enum { LIGHT_CYCLE, LIGHT_DAY, LIGHT_NORMAL, LIGHT_NIGHT, LIGHT_DUSK, LIGHT_COUNT } LightingMode;
@@ -462,14 +476,14 @@ typedef enum { Z_NORMAL,Z_RUNNER,Z_TANK,Z_SPITTER,Z_CRAWLER,Z_SCREAMER,Z_ARMORED
 #include "divine_profiles.h"
 _Static_assert(Z_CONFLUX==FUSION_PARENT_COUNT,"Fusion parent ordering must match recipe table");
 static const char *Z_NAMES[Z_COUNT+1]={"WALKER","RUNNER","TANK","SPITTER","CRAWLER","SCREAMER","ARMORED","LEECH","HUSK","CONFLUX","TITAN","BRUTE"};
-typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_COUNT } GunKind;
+typedef enum { G_PISTOL,G_SHOTGUN,G_SMG,G_RIFT,G_COUNT } GunKind;
 typedef struct {const char *name;int mag,maxReserve,damage,pellets;float cool,reload;} GunDef;
-static const GunDef GUNS[G_COUNT]={{"PISTOL",12,216,1,1,.18f,.70f},{"SHOTGUN",6,72,1,5,.65f,1.10f},{"SMG",24,288,1,1,.085f,.85f}};
+static const GunDef GUNS[G_COUNT]={{"PISTOL",12,216,1,1,.18f,.70f},{"SHOTGUN",6,72,1,5,.65f,1.10f},{"SMG",24,288,1,1,.085f,.85f},{"RIFT RAY",20,80,5,1,.48f,1.3f}};
 #define BAG_CAP 7
 #define GEAR_CAP 6
 #define MATERIAL_CAP 12
 #define PROJECTOR_ENERGY 500
-typedef struct { float x, y, vx, vy, spitVisual; bool active, pierce, fire, hostile,countedHit; int damage;u32 hit[(MAX_ZOMBIES+31)/32]; } Bullet;
+typedef struct { float x, y, vx, vy, spitVisual; bool active, pierce, fire, hostile,countedHit,rift; int damage;u32 hit[(MAX_ZOMBIES+31)/32]; } Bullet;
 static bool bulletFirstHit(Bullet *b,int slot){
     u32 bit=1u<<(slot&31);
     if(b->hit[slot>>5]&bit)return false;
@@ -485,6 +499,8 @@ typedef struct { float x, y, life; PowerType type; bool active, rareWeapon; Weap
 
 typedef struct {
     State state;
+    SaiygenRun saiygen;
+    bool gardenActive,emberClaimed;float gardenCd,gardenShotT,gardenTargetX,gardenTargetY;
     Difficulty difficulty;
     int materials,blastCharges,flameOrbs,projectorEnergy;
     unsigned shots,hits,defeats,supplies;
@@ -538,10 +554,12 @@ static int ammoCapacity(int k){return GUNS[k].maxReserve+(hasSkill(SK_AMMO)?(GUN
 static int lifeStart(void){return g.survival?1:g.difficulty==DIFF_EASY?4:g.difficulty==DIFF_HARD?2:3;}
 static int barricadeCapacity(void){return hasSkill(SK_FORTIFY)?110:100;}
 static bool rollResist(void){return hasSkill(SK_RESIST)&&rand()%100<5;}
-static void loseLife(void){if(!rollResist())g.lives--;}
+static void loseLife(void){if(!rollResist()){g.lives--;if(g.lives>0)saiygenHurt(&g.saiygen,hasSkill(SK_ASCENDED));}}
+static void trySaiygen(void){if(g.state==ST_PLAY&&saiygenStart(&g.saiygen,&eggs,hasSkill(SK_ASCENDED)))audioPlaySfx(SFX_LEVEL);}
 static int boostedDamage(int n,bool melee){
-    if(!hasSkill(melee?SK_MELEE:SK_PRECISION))return n;
-    float *credit=melee?&g.meleeCredit:&g.damageCredit;*credit+=n*.05f;
+    float boost=(hasSkill(melee?SK_MELEE:SK_PRECISION)?.05f:0)+(hasSkill(SK_SPIRIT)?.05f:0)+saiygenDamage(g.saiygen.stage);
+    if(boost<=0)return n;
+    float *credit=melee?&g.meleeCredit:&g.damageCredit;*credit+=n*boost;
     int extra=(int)*credit;*credit-=extra;return n+extra;
 }
 static void restoreDungeonResidue(void){
@@ -666,10 +684,10 @@ static int bottomTab=0,indexBasePage=0,indexFusionPage=0;
 static int indexCategory=0,indexCultPage=0;
 static int contextSelection=0,contextNoteSelection=0,divineSelection=0,legacySelection=0;
 #define CONTEXT_NOTE_PER_PAGE 5
-#define CONTEXT_SECTION_COUNT 5
-#define CONTEXT_ROW_Y 42
-#define CONTEXT_ROW_H 30
-#define CONTEXT_ROW_BOX 28
+#define CONTEXT_SECTION_COUNT 6
+#define CONTEXT_ROW_Y 37
+#define CONTEXT_ROW_H 26
+#define CONTEXT_ROW_BOX 25
 static void indexStep(int direction){
     int *page=indexCategory==2?&indexCultPage:indexCategory==1?&indexFusionPage:&indexBasePage;
     int count=indexCategory==2?CULT_PAGES:indexCategory==1?BESTIARY_FUSION_PAGES:BESTIARY_BASE_PAGES;
@@ -730,6 +748,38 @@ static int nearLore(void){
     }
     return best;
 }
+static bool eggPosition(int id,int *col,int *row){
+    const EggDef *e=&eggDefs[id];if(e->map!=currentMap||e->col<0)return false;
+    for(int radius=0;radius<=5;radius++)for(int dy=-radius;dy<=radius;dy++)for(int dx=-radius;dx<=radius;dx++){
+        if(abs(dx)!=radius&&abs(dy)!=radius)continue;
+        int c=e->col+dx,r=e->row+dy;if(c<1||r<1||c>=mapCols()-1||r>=mapRows()-1)continue;
+        char t=MAPS[currentMap][r][c];
+        if(t=='D'||t=='E'||t=='A'||t=='C'||t=='p'||t=='O'||t=='n'||t=='u'||t=='d')continue;
+        if(!mapBlockedBody(c*20+10,r*20+10,PLAYER_RADIUS)){*col=c;*row=r;return true;}
+    }
+    return false;
+}
+static int nearEgg(void){
+    float best=18*18;int found=-1;
+    for(int i=0;i<E_COUNT;i++){
+        if(i<7&&eggHas(&eggs,i))continue;
+        int c,r;if(!eggPosition(i,&c,&r))continue;
+        float d=dist2(c*20+10,r*20+10,g.px,g.py);
+        if(d<best&&crateReachable(c,r)){best=d;found=i;}
+    }
+    return found;
+}
+static bool interactEgg(void){
+    int id=nearEgg();if(id<0)return false;
+    discoverEgg(id);eggSelection=id;
+    if(id==E_REAPERS&&!g.emberClaimed){
+        g.emberClaimed=true;g.weapon=W_EMBER;g.weaponT=90;
+        discoverEgg(E_EMBER);
+    }
+    if(id==E_GARDEN)g.gardenActive=true;
+    if(id<7&&eggOrbs(&eggs))audioPlaySfx(SFX_LEVEL);else audioPlaySfx(SFX_MENU_CONFIRM);
+    g.state=ST_EGG_FOUND;return true;
+}
 static bool nearestCrate(int *bestCol,int *bestRow) {
     int c=(int)(g.px/TILE_SIZE),r=(int)(g.py/TILE_SIZE),bc=-1,br=-1;
     float best=30.0f*30.0f;
@@ -745,18 +795,19 @@ static bool nearestCrate(int *bestCol,int *bestRow) {
     return true;
 }
 // Context actions and inventory. All equipment and loot reset with the run.
-enum { LOOT_NONE,LOOT_EMPTY,LOOT_SILENCER,LOOT_SHOES,LOOT_DAMAGE,LOOT_MEDKIT,LOOT_BANDAGE,LOOT_AMMO,LOOT_SHOTGUN,LOOT_SMG,LOOT_BAGFULL,LOOT_BARRICADE,LOOT_UNBAR,LOOT_DOOR_BUSY,LOOT_REST,LOOT_BROKEN,LOOT_RELOADING,LOOT_NO_AMMO,LOOT_HEAL,LOOT_RELIC,LOOT_PISTOL_AMMO,LOOT_SHELLS,LOOT_SMG_AMMO,LOOT_PICKUP,LOOT_WEAPON,LOOT_MATERIAL,LOOT_REPAIR,LOOT_BLAST,LOOT_FLAME,LOOT_PROJECTOR,LOOT_USED,LOOT_CRATE_EMPTY,LOOT_COUNT };
-static const char *LOOT_MESSAGES[LOOT_COUNT]={"","NO CONTAINER IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT","FOUND: BANDAGE","FOUND: AMMUNITION","FOUND: SHOTGUN","FOUND: SMG","BACKPACK FULL","SAFEHOUSE BARRICADED","BARRICADE REMOVED","CLEAR THE DOOR FIRST","SAFEHOUSE: RESTED & RESUPPLIED","BARRICADE BROKEN!","RELOADING","OUT OF AMMO","HEALED","FOUND: CURSED CULT RELIC","PISTOL AMMO COLLECTED","SHOTGUN SHELLS COLLECTED","SMG AMMO COLLECTED","POWERUP COLLECTED","MELEE WEAPON COLLECTED","FOUND: REPAIR MATERIAL","BARRICADE REPAIRED","FOUND: BLAST CHARGE","FOUND: FLAME ORB","FOUND: ARCANE PROJECTOR","SUPPLY USED","CONTAINER EMPTY"};
+enum { LOOT_NONE,LOOT_EMPTY,LOOT_SILENCER,LOOT_SHOES,LOOT_DAMAGE,LOOT_MEDKIT,LOOT_BANDAGE,LOOT_AMMO,LOOT_SHOTGUN,LOOT_SMG,LOOT_BAGFULL,LOOT_BARRICADE,LOOT_UNBAR,LOOT_DOOR_BUSY,LOOT_REST,LOOT_BROKEN,LOOT_RELOADING,LOOT_NO_AMMO,LOOT_HEAL,LOOT_RELIC,LOOT_PISTOL_AMMO,LOOT_SHELLS,LOOT_SMG_AMMO,LOOT_PICKUP,LOOT_WEAPON,LOOT_MATERIAL,LOOT_REPAIR,LOOT_BLAST,LOOT_FLAME,LOOT_PROJECTOR,LOOT_USED,LOOT_CRATE_EMPTY,LOOT_RIFT,LOOT_CELLS,LOOT_HERO,LOOT_COUNT };
+static const char *LOOT_MESSAGES[LOOT_COUNT]={"","NO CONTAINER IN REACH","FOUND: SILENCER","FOUND: QUIET SHOES","FOUND: DAMAGE UPGRADE","FOUND: MEDKIT","FOUND: BANDAGE","FOUND: AMMUNITION","FOUND: SHOTGUN","FOUND: SMG","BACKPACK FULL","SAFEHOUSE BARRICADED","BARRICADE REMOVED","CLEAR THE DOOR FIRST","SAFEHOUSE: RESTED & RESUPPLIED","BARRICADE BROKEN!","RELOADING","OUT OF AMMO","HEALED","FOUND: CURSED CULT RELIC","PISTOL AMMO COLLECTED","SHOTGUN SHELLS COLLECTED","SMG AMMO COLLECTED","POWERUP COLLECTED","MELEE WEAPON COLLECTED","FOUND: REPAIR MATERIAL","BARRICADE REPAIRED","FOUND: BLAST CHARGE","FOUND: FLAME ORB","FOUND: ARCANE PROJECTOR","SUPPLY USED","CONTAINER EMPTY","FOUND: RIFT RAY","ENERGY CELLS COLLECTED","FOUND: HERO RELICS"};
 static void notice(int result){g.lootNotice=2.2f;g.lootResult=result;}
 static void addAmmo(int gun,int n){
     if(gun<0||gun>=G_COUNT||n<=0)return;
     g.ammo[gun]+=n;if(g.ammo[gun]>ammoCapacity(gun))g.ammo[gun]=ammoCapacity(gun);
 }
-static int ammoNotice(int k){return LOOT_PISTOL_AMMO+k;}
+static int ammoNotice(int k){return k==G_RIFT?LOOT_CELLS:LOOT_PISTOL_AMMO+k;}
 static int chooseAmmoKind(void){
     int choices[G_COUNT],n=0;
-    for(int k=0;k<G_COUNT;k++)if(g.owned[k]&&g.ammo[k]<ammoCapacity(k))choices[n++]=k;
-    return n?choices[rand()%n]:g.gun;
+    if(g.owned[G_RIFT]&&g.ammo[G_RIFT]<ammoCapacity(G_RIFT)&&rand()%100<3)return G_RIFT;
+    for(int k=0;k<3;k++)if(g.owned[k]&&g.ammo[k]<ammoCapacity(k))choices[n++]=k;
+    return n?choices[rand()%n]:G_PISTOL;
 }
 static bool pickupReachable(const Pickup *p,float radius){
     return p->active&&dist2(p->x,p->y,g.px,g.py)<radius*radius&&
@@ -825,10 +876,18 @@ static bool repairBarricade(void){
     g.materials--;barricadeHp=fminf(barricadeCapacity(),barricadeHp+35);
     notice(LOOT_REPAIR);audioPlaySfx(SFX_MENU_CONFIRM);return true;
 }
+static int crateEggBonus(void){
+    int rare=eggCrateBonus((unsigned)rand(),g.owned[G_RIFT],eggHas(&eggs,E_HERO));
+    if(rare==E_RIFT){g.owned[G_RIFT]=true;g.mag[G_RIFT]=20;selectGun(G_RIFT);discoverEgg(E_RIFT);return LOOT_RIFT;}
+    if(rare==E_HERO){discoverEgg(E_HERO);eggs.skin=1;eggsDirty=true;saveEggs();return LOOT_HERO;}
+    if(rare==E_COUNT&&g.ammo[G_RIFT]<ammoCapacity(G_RIFT)){addAmmo(G_RIFT,5);return LOOT_CELLS;}
+    return LOOT_NONE;
+}
 static void searchContainer(void) {
     if(hospitalStairAction())return;
     int pickup=nearestPickup(32);
     if(pickup>=0){collectPickup(&g.pickups[pickup]);return;}
+    if(interactEgg())return;
     if(safeAction())return;
     int log=nearLore();
     if(log>=0){g.loreSelected=log;contextUnlock(&g.loreRead,loreLog(log)->archiveId);recoverContextLog(log);g.state=ST_LOG;audioPlaySfx(SFX_MENU_CONFIRM);return;}
@@ -877,7 +936,7 @@ static void searchContainer(void) {
         g.crateReward[row][col]=(u8)reward;
     }
     if(reward==LOOT_CRATE_EMPTY){
-        g.openedCrates[row][col]=true;notice(reward);audioPlaySfx(SFX_MENU_CONFIRM);return;
+        g.openedCrates[row][col]=true;int extra=crateEggBonus();notice(extra?extra:reward);audioPlaySfx(SFX_MENU_CONFIRM);return;
     }
     if(reward==LOOT_SHOTGUN&&g.owned[G_SHOTGUN])reward=LOOT_AMMO;
     if(reward==LOOT_SMG&&g.owned[G_SMG])reward=LOOT_AMMO;
@@ -891,7 +950,7 @@ static void searchContainer(void) {
     case LOOT_DAMAGE:g.damageUpgrade++;break;
     case LOOT_MEDKIT:g.medkits++;break;
     case LOOT_BANDAGE:g.bandages++;break;
-    case LOOT_AMMO:{int k=chooseAmmoKind();const int amount[]={24,8,32};addAmmo(k,amount[k]);reward=ammoNotice(k);break;}
+    case LOOT_AMMO:{int k=chooseAmmoKind();const int amount[]={24,8,32,3};addAmmo(k,amount[k]);reward=ammoNotice(k);break;}
     case LOOT_MATERIAL:if(g.materials<MATERIAL_CAP)g.materials++;break;
     case LOOT_BLAST:if(g.blastCharges<GEAR_CAP)g.blastCharges++;break;
     case LOOT_FLAME:if(g.flameOrbs<GEAR_CAP)g.flameOrbs++;break;
@@ -901,6 +960,7 @@ static void searchContainer(void) {
         g.owned[k]=true;g.mag[k]=GUNS[k].mag;addAmmo(k,k==G_SHOTGUN?12:48);break;}
     default:break;
     }
+    int extra=crateEggBonus();if(extra)reward=extra;
     notice(reward);bottomTab=reward>=LOOT_MATERIAL&&reward<=LOOT_PROJECTOR?4:1;audioPlaySfx(SFX_LEVEL);
 }
 
@@ -914,7 +974,7 @@ static void enterStage(int map,bool traveling){
     pathDirty=true;pathPlayerCol=pathPlayerRow=-1;
     g.state=ST_PLAY;g.wave=0;g.toSpawn=0;g.spawnT=0;g.waveDelay=1.f;
     g.secretClaimed=false;g.safeRest=0;g.safeRestWave=-1;g.cultRankSeeded=false;
-    g.weatherClock=0;g.flowTimer=0;g.exposure=0;g.confuse=0;g.lootNotice=0;
+    g.gardenActive=false;g.gardenCd=g.gardenShotT=0;g.emberClaimed=false;g.weatherClock=0;g.flowTimer=0;g.exposure=0;g.confuse=0;g.lootNotice=0;
     g.reloadT=0;g.fireCd=0;g.triggerHeld=false;g.gearFx=0;g.rushNotice=0;g.dodgeT=g.dodgeCd=0;g.ambientClock=5;g.stepClock=0;g.gunKick=0;g.muzzleT=0;g.swingT=0;g.swingCd=0;g.damageFlash=0;
     g.fusionPairRemaining=0;g.fusionSeedPool=-1;g.fusionSeedRecipe=0;g.fusionNotice=0;g.fusionBossNotice=false;
     memset(g.bullets,0,sizeof g.bullets);memset(g.zombies,0,sizeof g.zombies);memset(g.pickups,0,sizeof g.pickups);
@@ -1027,7 +1087,8 @@ static RunCheckpoint snapshotRun(void){
         (g.shield?RUN_SHIELD:0)|(g.flashlight?RUN_FLASHLIGHT:0);
     if(currentMap==DUNGEON_MAP)s.flags|=(g.dungeon.rescued?RUN_SCOTT:0)|(g.dungeon.phase==DUNGEON_DONE?RUN_BOSS_DONE:0)|
         (g.dungeonRelicClaimed?RUN_RELIC_CLAIMED:0)|(g.dungeon.relicOnFloor?RUN_RELIC_FLOOR:0);
-    for(int i=0;i<G_COUNT;i++){if(g.owned[i])s.owned|=1u<<i;s.mag[i]=g.mag[i];s.ammo[i]=g.ammo[i];}
+    for(int i=0;i<3;i++){if(g.owned[i])s.owned|=1u<<i;s.mag[i]=g.mag[i];s.ammo[i]=g.ammo[i];}
+    s.riftOwned=g.owned[G_RIFT];s.riftMag=g.mag[G_RIFT];s.riftAmmo=g.ammo[G_RIFT];
     return s;
 }
 static bool saveRunAndQuit(void){
@@ -1045,7 +1106,8 @@ static void restoreRun(const RunCheckpoint *s){
     g.shots=s->shots;g.hits=s->hits;g.defeats=s->defeats;g.supplies=s->supplies;g.runTime=s->seconds;
     g.silencer=(s->flags&RUN_SILENCER)!=0;g.quietShoes=(s->flags&RUN_SHOES)!=0;
     g.shield=(s->flags&RUN_SHIELD)!=0;g.flashlight=(s->flags&RUN_FLASHLIGHT)!=0;
-    for(int k=0;k<G_COUNT;k++){g.owned[k]=(s->owned&(1u<<k))!=0;g.mag[k]=s->mag[k];g.ammo[k]=s->ammo[k]>ammoCapacity(k)?ammoCapacity(k):s->ammo[k];}
+    for(int k=0;k<3;k++){g.owned[k]=(s->owned&(1u<<k))!=0;g.mag[k]=s->mag[k];g.ammo[k]=s->ammo[k]>ammoCapacity(k)?ammoCapacity(k):s->ammo[k];}
+    g.owned[G_RIFT]=s->riftOwned;g.mag[G_RIFT]=s->riftMag;g.ammo[G_RIFT]=s->riftAmmo;
     if(currentMap==DUNGEON_MAP){
         bool rescue=(s->flags&RUN_SCOTT)!=0;
         if(s->flags&RUN_BOSS_DONE){
@@ -1081,7 +1143,7 @@ static void shoot(float angle,int damage) {
         if (!g.bullets[i].active) {
             g.bullets[i] = (Bullet){ .x = g.px, .y = g.py,
                 .vx = cosf(angle) * BULLET_SPEED, .vy = sinf(angle) * BULLET_SPEED,
-                .active = true, .fire = fire, .pierce = fire || g.timer[PU_PIERCE] > 0, .damage=damage };
+                .active = true, .fire = fire, .rift=g.gun==G_RIFT, .pierce = g.gun!=G_RIFT&&(fire || g.timer[PU_PIERCE] > 0), .damage=damage };
             g.shots++;return;
         }
     }
@@ -1093,7 +1155,7 @@ static void fireGun(float angle) {
     if(g.mag[k]<=0){if(g.ammo[k])startReload();else if(g.lootNotice<=0)notice(LOOT_NO_AMMO);return;}
     g.mag[k]--;
     g.gunKick=.105f;g.muzzleT=g.silencer?.055f:.045f;
-    audioPlaySfx(SFX_SHOOT);
+    audioPlaySfx(k==G_RIFT?SFX_MAGIC_BOOM:SFX_SHOOT);
     float noiseRadius=g.silencer?58.0f:(k==G_SHOTGUN?230.0f:190.0f);
     for(int i=0;i<MAX_ZOMBIES;i++)if(g.zombies[i].active&&dist2(g.zombies[i].x,g.zombies[i].y,g.px,g.py)<noiseRadius*noiseRadius){g.zombies[i].alerted=true;g.zombies[i].alertTimer=9;}
     for(int i=0;i<gun->pellets;i++)shoot(angle+(i-(gun->pellets-1)*.5f)*.115f,gun->damage+g.damageUpgrade);
@@ -1250,7 +1312,7 @@ static bool safeDropPosition(float *x,float *y){
 static void dropAmmo(float x,float y,int k){
     if(!safeDropPosition(&x,&y))return;
     for(int i=0;i<MAX_PICKUPS;i++)if(!g.pickups[i].active){
-        const int amount[]={5,2,9};
+        const int amount[]={5,2,9,2};
         g.pickups[i]=(Pickup){.x=x,.y=y,.life=34,.active=true,.ammoCount=amount[k],.ammoGun=k};return;
     }
 }
@@ -1274,7 +1336,7 @@ static void dropRareWeapon(float x, float y) {
     for(int i=0;i<MAX_PICKUPS;i++){if(!g.pickups[i].active){slot=i;break;}if(g.pickups[i].ammoCount&&g.pickups[i].life<oldest){slot=i;oldest=g.pickups[i].life;}}
     if(slot>=0) {
         g.pickups[slot] = (Pickup){ .x=x, .y=y, .life=42.0f, .type=PU_MELEE, .active=true,
-            .rareWeapon=true, .dropWeapon=(Weapon)(1 + rand() % (W_COUNT - 1)) };
+            .rareWeapon=true, .dropWeapon=(Weapon)(1 + rand() % (W_SHIELD)) };
         return;
     }
 }
@@ -1353,7 +1415,7 @@ static void chooseWaveReward(int choice){
     if(g.owned[G_PISTOL])addAmmo(G_PISTOL,12);
     if(g.owned[G_SHOTGUN])addAmmo(G_SHOTGUN,4);
     if(g.owned[G_SMG])addAmmo(G_SMG,14);
-    if(choice==0)addAmmo(g.gun,g.gun==G_SHOTGUN?5:15);
+    if(choice==0)addAmmo(g.gun,g.gun==G_RIFT?3:g.gun==G_SHOTGUN?5:15);
     else if(choice==1){if(g.medkits+g.bandages<bagCapacity())g.bandages++;else g.shield=true;}
     else {g.timer[PU_SPEED]=fmaxf(g.timer[PU_SPEED],15);if(g.materials<MATERIAL_CAP)g.materials++;}
     g.state=ST_PLAY;audioPlaySfx(SFX_MENU_CONFIRM);
@@ -1387,7 +1449,7 @@ static bool collectPickup(Pickup *p){
                     break;
                 case PU_FIRE: if(hasSkill(SK_ARSENAL)&&!g.projectorEnergy){g.projectorEnergy=PROJECTOR_ENERGY;notice(LOOT_PROJECTOR);}else g.shield=true;break;
                 case PU_MELEE:
-                    g.weapon = (Weapon)(1 + rand() % (W_COUNT - 1));
+                    g.weapon = (Weapon)(1 + rand() % (W_SHIELD));
                     g.weaponT = WEAPON_SECONDS;
                     break;
                 case PU_TIMESTOP: g.timer[PU_TIMESTOP] = TIMESTOP_SECONDS; break;
@@ -1427,10 +1489,12 @@ static void swingMelee(void) {
         // A melee swing hits reliably in close range, including enemies beside/behind the survivor.
         if (d > w->range + 10.0f || !lineOfSight(g.px,g.py,z->x,z->y)) continue;
         if (d > 0.01f) {
-            float kx=z->x+dx/d*w->knock, ky=z->y+dy/d*w->knock;
+            float knock=w->knock*(hasSkill(SK_INNER)?1.2f:1.f);
+            float kx=z->x+dx/d*knock, ky=z->y+dy/d*knock;
             if (!mapBlockedBody(kx,ky,7.0f)) { z->x=kx; z->y=ky; }
         }
         z->hp -= boostedDamage(w->damage + 1,true);
+        if(g.weapon==W_EMBER){z->burn=2.f;z->burnTick=.5f;}
         z->hitT=.12f;
         if(dungeonDamageCheck(z))return;
         if (z->hp <= 0){killZombie(z, true);if(g.state!=ST_PLAY)return;}
@@ -1461,6 +1525,7 @@ static bool updateContamination(float dt){
 static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     if(combatEffectsEnabled){combatTick(&combatEffects,dt);ketchupTick(&ketchupFX,dt,mapBlocked);}
     spitterTick(&spitterEffects,dt);
+    if(saiygenTick(&g.saiygen,&eggs,dt)){eggsDirty=true;saveEggs();}
     animClock += dt;
     g.lightClock += dt;
     if(g.lightClock>=160.0f) g.lightClock-=160.0f;
@@ -1469,7 +1534,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     g.runTime+=dt;g.weatherClock+=dt;if(g.weatherClock>=140)g.weatherClock-=140;
     if(g.reloadT>0){g.reloadT-=dt;if(g.reloadT<=0){int k=g.gun,need=GUNS[k].mag-g.mag[k];if(need>g.ammo[k])need=g.ammo[k];g.mag[k]+=need;g.ammo[k]-=need;g.reloadT=0;}}
     // movement (circle pad dy is up-positive, screen y is down-positive)
-    float speed = PLAYER_SPEED * (hasSkill(SK_SPEED)?1.05f:1.f) * (g.dodgeT>0?1.8f:1.f) * (g.quietShoes ? 1.12f : 1.0f) * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
+    float speed = PLAYER_SPEED * (1+saiygenSpeed(g.saiygen.stage)+(hasSkill(SK_LIMIT)?.05f:0)) * (hasSkill(SK_SPEED)?1.05f:1.f) * (g.dodgeT>0?1.8f:1.f) * (g.quietShoes ? 1.12f : 1.0f) * (g.timer[PU_SPEED] > 0 ? 1.6f : 1.0f);
     float mx,my;
     zaMovementVector(cp.dx,-cp.dy,&mx,&my);
     playerMoving = (mx != 0.0f || my != 0.0f);
@@ -1539,7 +1604,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     if (wasStopped && g.timer[PU_TIMESTOP] <= 0) g.confuse = CONFUSE_SECONDS;
     else if (!wasStopped && g.confuse > 0) g.confuse -= dt;
     bool stopped = g.timer[PU_TIMESTOP] > 0;
-    if (g.invuln > 0) g.invuln -= dt;
+    if (g.invuln > 0) g.invuln -= dt*(hasSkill(SK_ODDS)&&g.lives==1?.8f:1.f);
 
     // bullets (keep flying during a time stop, and zombies still take damage)
     for (int i = 0; i < MAX_BULLETS; i++) {
@@ -1586,10 +1651,28 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
                     z->burn = 3.0f;
                 }
             }
+            if(b->rift){
+                g.gearX=b->x;g.gearY=b->y;g.gearRadius=31;g.gearFx=.3f;
+                for(int a=0;a<MAX_ZOMBIES;a++){Zombie *other=&g.zombies[a];if(a==j||!other->active||dist2(b->x,b->y,other->x,other->y)>31*31||!lineOfSight(b->x,b->y,other->x,other->y))continue;
+                    if(other->armor>0)other->armor--;else other->hp-=2;other->hitT=.12f;
+                    if(dungeonDamageCheck(other))return;
+                    if(other->hp<=0){killZombie(other,true);if(g.state!=ST_PLAY)return;}
+                }
+            }
             if (!b->pierce) break;
         }
     }
 
+    // The garden's little seed launcher assists only in its immediate vicinity.
+    if(currentMap==0&&g.gardenActive){
+        g.gardenCd-=dt;g.gardenShotT=fmaxf(0,g.gardenShotT-dt);int c,r;
+        if(g.gardenCd<=0&&eggPosition(E_GARDEN,&c,&r)&&dist2(g.px,g.py,c*20+10,r*20+10)<105*105){
+            for(int i=0;i<MAX_ZOMBIES;i++){Zombie *z=&g.zombies[i];if(!z->active||dist2(z->x,z->y,c*20+10,r*20+10)>70*70||!lineOfSight(c*20+10,r*20+10,z->x,z->y))continue;
+                g.gardenCd=1.6f;g.gardenShotT=.24f;g.gardenTargetX=z->x;g.gardenTargetY=z->y;
+                if(--z->hp<=0)killZombie(z,false);else z->hitT=.12f;break;
+            }
+        }
+    }
     // zombies
     float base = (28.0f + (g.wave < 20 ? g.wave : 20) * 3.0f + g.level * 5.0f)*1.05f;
     float chase = g.timer[PU_FREEZE] > 0 ? 0.0f : base;
@@ -1770,7 +1853,7 @@ static void update(float dt, u32 held, circlePosition cp, circlePosition cs) {
     if(currentMap<=2&&g.wave>=3&&!secretRoomOpen){secretRoomOpen=true;pathDirty=true;audioPlaySfx(SFX_LEVEL);}
     float armX=1010.0f,armY=110.0f;
     if (!routeIsTransit(currentMap) && secretRoomOpen && !g.secretClaimed && dist2(g.px,g.py,armX,armY) < 15.0f*15.0f) {
-        g.secretClaimed=true; g.weapon=(Weapon)(1+rand()%(W_COUNT-1)); g.weaponT=WEAPON_SECONDS*2.0f;
+        g.secretClaimed=true; g.weapon=(Weapon)(1+rand()%W_SHIELD); g.weaponT=WEAPON_SECONDS*2.0f;
         g.score+=1500; audioPlaySfx(SFX_LEVEL);
     }
 
@@ -1959,6 +2042,7 @@ static bool initYardArt(void){
     }
     Tex3DS_TextureFree(sheet);C3D_TexSetFilter(&yardTexture,GPU_NEAREST,GPU_NEAREST);C3D_TexSetWrap(&yardTexture,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);return true;
 }
+#include "easter_world_render.h"
 #include "weapon_render.h"
 static void yardGradeDraw(int grade,int id,float x,float y,const C2D_ImageTint *tint,float depth){
     C2D_Image im={.tex=&yardTexture,.subtex=&yardSub[fxGrade(grade)][id]};
@@ -2477,7 +2561,7 @@ static void drawArena(void) {
     drawWorldLabels();
     if(powerOut())C2D_DrawRectSolid(g.camX,g.camY,.25f,TOP_W,TOP_H,C2D_Color32(18,30,56,57));
     // Brief local muzzle lighting, masked by nighttime visibility below.
-    if(enhancedGraphics&&artReady&&g.muzzleT>0&&!g.silencer&&g.swingT<=0){
+    if(enhancedGraphics&&artReady&&g.muzzleT>0&&!g.silencer&&g.swingT<=0&&g.gun!=G_RIFT){
         WeaponPose p=gunPose(0);
         if(!bulletHitsWall(g.px,g.py,p.tipx,p.tipy)){
             C2D_ImageTint tint;C2D_AlphaImageTint(&tint,.42f*clampf(g.muzzleT/.045f,0,1));
@@ -2490,7 +2574,7 @@ static void drawArena(void) {
         if (!p->active || !onScreen(p->x,p->y,18)||!fxActorVisible(p->x,p->y)) continue;
         if (p->life < 2.0f && ((int)(p->life * 8)) % 2) continue;
         if(p->ammoCount){
-            const u32 color[]={C2D_Color32(230,199,120,255),C2D_Color32(211,111,86,255),C2D_Color32(102,191,200,255)};
+            const u32 color[]={C2D_Color32(230,199,120,255),C2D_Color32(211,111,86,255),C2D_Color32(102,191,200,255),C2D_Color32(140,244,175,255)};
             C2D_DrawRectSolid(p->x-7,p->y-5,.32f,14,10,C2D_Color32(38,40,43,255));
             C2D_DrawRectSolid(p->x-6,p->y-4,.33f,12,8,color[p->ammoGun]);
             for(int j=0;j<3;j++)C2D_DrawRectSolid(p->x-4+j*3,p->y-2,.34f,2,4,C2D_Color32(48,47,46,255));
@@ -2568,6 +2652,7 @@ static void drawArena(void) {
         // Do not expose bright health indicators outside the player's beam.
         if(!fxActorVisible(z->x,z->y))continue;
         // Brief visible impact spark; never replace or fade the body texture.
+        if(hasSkill(SK_SENSES)&&z->alerted&&dist2(z->x,z->y,g.px,g.py)<160*160)C2D_DrawRectSolid(z->x-1,z->y-19,.44f,2,3,C2D_Color32(251,201,98,220));
         if(z->hitT>0){
             float t=clampf(z->hitT/.12f,0,1),d=9+(1-t)*4;
             u32 spark=C2D_Color32(255,220,154,(int)(220*t));
@@ -2600,11 +2685,13 @@ static void drawArena(void) {
         if (!b->active || !onScreen(b->x,b->y,8)||!fxActorVisible(b->x,b->y)) continue;
         fxProjectileTrail(b);
         if (b->hostile) C2D_DrawCircleSolid(b->x, b->y-SPITTER_ORB_LIFT*b->spitVisual/SPITTER_ORB_LIFT_SECONDS, 0.45f, 4.0f, currentMap==DUNGEON_MAP&&g.dungeon.phase!=DUNGEON_DONE?dunCol(209,112,255):C2D_Color32(90, 255, 80, 255));
+        else if (b->rift) {C2D_DrawCircleSolid(b->x,b->y,.45f,5,C2D_Color32(121,255,190,210));C2D_DrawCircleSolid(b->x,b->y,.46f,2,C2D_Color32(232,211,255,255));}
         else if (b->fire) C2D_DrawCircleSolid(b->x, b->y, 0.45f, 3.5f, C2D_Color32(255, 120, 30, 255));
         else C2D_DrawCircleSolid(b->x, b->y, 0.45f, 2.5f,
                 b->pierce ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(255, 230, 80, 255));
     }
 
+    drawEggWorld();
     // melee weapon: held in front of the player, plus a sweeping arc while swinging
     if (!weaponArtReady && g.weapon != W_NONE) {
         const WeaponDef *w = &WEAPONS[g.weapon];
@@ -2654,6 +2741,7 @@ static void drawArena(void) {
         C2D_DrawRectSolid(g.px-9.0f,g.py-1.0f+playerBob*0.2f+playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
         C2D_DrawRectSolid(g.px+6.0f,g.py-1.0f+playerBob*0.2f-playerStride,0.55f,3.0f,5.0f,C2D_Color32(36,79,105,255));
     }
+        drawSaiygenLook(playerBob);
         drawHeldWeapon(playerBob);
         }
     drawCombatBursts();drawSporeBursts();
@@ -2671,7 +2759,7 @@ static void drawArena(void) {
         drawText(LOOT_MESSAGES[g.lootResult],62,216,.46f,C2D_Color32(255,221,127,255));
     } else if(nearestPickup(32)>=0){
         Pickup *p=&g.pickups[nearestPickup(32)];
-        char hint[64];const char *item=p->ammoCount?(p->ammoGun==G_SHOTGUN?"SHELLS":p->ammoGun==G_SMG?"SMG AMMO":"PISTOL AMMO"):p->rareWeapon?WEAPONS[p->dropWeapon].name:PU_NAME[p->type];
+        char hint[64];const char *item=p->ammoCount?(p->ammoGun==G_RIFT?"ENERGY CELLS":p->ammoGun==G_SHOTGUN?"SHELLS":p->ammoGun==G_SMG?"SMG AMMO":"PISTOL AMMO"):p->rareWeapon?WEAPONS[p->dropWeapon].name:PU_NAME[p->type];
 #ifdef ZA_PC
         snprintf(hint,sizeof hint,"E: PICK UP %s",item);
 #else
@@ -2686,6 +2774,9 @@ static void drawArena(void) {
 #else
         drawText(playerUpper()?"UP: GO DOWNSTAIRS":"UP: GO UPSTAIRS",116,216,.48f,C2D_Color32(236,214,151,255));
 #endif
+    } else if(nearEgg()>=0){
+        C2D_DrawRectSolid(92,211,.72f,216,24,C2D_Color32(18,23,34,225));
+        drawText("INTERACT: INSPECT OBJECT",111,216,.46f,C2D_Color32(236,214,151,255));
     } else if(nearLore()>=0){
         C2D_DrawRectSolid(92,211,.72f,216,24,C2D_Color32(18,23,34,225));
 #ifdef ZA_PC
@@ -2745,6 +2836,7 @@ static void hudArt(int id,float x,float y,float size){
     else {C2D_DrawRectSolid(x+size*.2f,y+size*.15f,.3f,size*.6f,size*.7f,hudCol(112,121,104));}
 }
 static void hudGunIcon(int k,float x,float y,u32 c){
+    if(k==G_RIFT){drawRiftWeapon(x+10,y+15,0,.36f);return;}
     if(weaponArtReady){
         weaponGradeDraw(0,gunSprite(k,g.silencer&&g.owned[k]),x+16,y+16,.36f,0,1.0f,16,16,false,g.owned[k]?1.0f:.42f);
         return;
@@ -2882,12 +2974,13 @@ static void drawMapPanel(void){
 }
 static void drawInventory(void){
     char buf[64];u32 white=hudCol(237,235,215),gold=hudCol(244,194,109),muted=hudCol(152,171,170);
-    for(int k=0;k<G_COUNT;k++){
-        int x=6+k*104;hudPanel(x,73,99,44,k==(int)g.gun);
-        hudGunIcon(k,x+4,78,g.owned[k]?gold:muted);
-        drawText(GUNS[k].name,x+38,78,.37f,g.owned[k]?white:muted);
+    int slots=g.owned[G_RIFT]?4:3,slotWidth=312/slots;
+    for(int k=0;k<slots;k++){
+        int x=6+k*slotWidth;hudPanel(x,73,slotWidth-3,44,k==(int)g.gun);
+        hudGunIcon(k,x+21,78,g.owned[k]?gold:muted);
+        drawText(GUNS[k].name,x+5,76,.33f,g.owned[k]?white:muted);
         if(g.owned[k])snprintf(buf,sizeof buf,"%d / %d",g.mag[k],g.ammo[k]);else snprintf(buf,sizeof buf,"LOCKED %d",g.ammo[k]);
-        drawText(buf,x+38,98,.36f,g.owned[k]?white:muted);
+        drawText(buf,x+5,105,.32f,g.owned[k]?white:muted);
     }
     hudPanel(6,121,151,32,false);hudArt(ART_MEDKIT,10,123,26);
     snprintf(buf,sizeof buf,"MEDKIT x%d",g.medkits);drawText(buf,45,126,.46f,white);drawText("TAP: +2 LIFE",45,140,.33f,gold);
@@ -3011,25 +3104,27 @@ static void contextBackButton(const char *label){
     hudPanel(5,197,310,36,true);
     indexCenter(label,5,310,210,.58f,gold);
 }
+#include "easter_menu_render.h"
 static void drawContextBottom(void){
     u32 gold=hudCol(244,194,109),white=hudCol(220,225,208),muted=hudCol(147,169,169);
     char buf[64];hudPanel(5,7,310,31,false);drawText("CONTEXT",13,14,.79f,gold);
-    const char *names[CONTEXT_SECTION_COUNT]={"RECOVERED NOTES","ZOMBIE INDEX","CELESTIALS","LEGACY","TRAVELER'S MAP"};
+    const char *names[CONTEXT_SECTION_COUNT]={"RECOVERED NOTES","ZOMBIE INDEX","CELESTIALS","LEGACY","TRAVELER'S MAP","EASTER EGGS"};
     for(int i=0;i<CONTEXT_SECTION_COUNT;i++){
         int y=CONTEXT_ROW_Y+i*CONTEXT_ROW_H;bool selected=contextSelection==i;
-        hudPanel(5,y,310,CONTEXT_ROW_BOX,selected);hudPanel(12,y+2,32,24,false);
+        hudPanel(5,y,310,CONTEXT_ROW_BOX,selected);hudPanel(12,y+2,32,21,false);
         if(i==0){C2D_DrawRectSolid(20,y+4,.3f,16,20,muted);C2D_DrawRectSolid(22,y+6,.31f,12,16,hudCol(32,47,50));for(int k=0;k<3;k++)C2D_DrawRectSolid(24,y+9+k*4,.32f,8,1,gold);}
         else if(i==1)hudArt(ART_NORMAL0,17,y+3,22);
         else if(i==2){if(divineArtReady&&divineFound(&loreArchive)>0)divineDraw(divineUnlocked(&loreArchive,0)?0:1,17,y+3,.3f,22,NULL);else indexCenter("?",12,32,y+5,.75f,muted);}
         else if(i==3){C2D_DrawRectSolid(17,y+4,.3f,22,20,muted);C2D_DrawRectSolid(19,y+6,.31f,18,16,hudCol(30,40,54));for(int k=0;k<3;k++)C2D_DrawRectSolid(21,y+9+k*4,.32f,k<2?14:9,1,gold);}
         else{C2D_DrawRectSolid(16,y+5,.3f,24,18,muted);C2D_DrawRectSolid(17,y+6,.31f,22,16,hudCol(46,66,49));C2D_DrawLine(20,y+19,gold,27,y+15,gold,1.6f,.32f);C2D_DrawLine(27,y+15,gold,35,y+9,gold,1.6f,.32f);C2D_DrawCircleSolid(35,y+9,.33f,2.5f,gold);}
-        drawText(names[i],52,y+2,.58f,selected?gold:white);
+        drawText(names[i],52,y+2,.49f,selected?gold:white);
         if(i==0)snprintf(buf,sizeof buf,"%d / %d RECORDS",archivedLogCount(),LORE_LOG_COUNT);
         else if(i==1)snprintf(buf,sizeof buf,"%d / %d PROFILES",bestiaryFound(baseRecord,BESTIARY_BASE_COUNT)+bestiaryFound(fusionRecord,FUSION_RECIPE_COUNT)+bestiaryFound(cultRecord,CULT_COUNT),BESTIARY_BASE_COUNT+FUSION_RECIPE_COUNT+CULT_COUNT);
         else if(i==2)snprintf(buf,sizeof buf,"%d / %d PROFILES",divineFound(&loreArchive),DIVINE_COUNT);
         else if(i==3)snprintf(buf,sizeof buf,"V0.0 - V%.1f  |  %d ENTRIES",legacyDisplayVersion(LEGACY_COUNT-1),LEGACY_COUNT);
+        else if(i==5)snprintf(buf,sizeof buf,"%d / %d DISCOVERIES",eggCount(&eggs),E_COUNT);
         else snprintf(buf,sizeof buf,"%d / %u LOCATIONS VISITED",travelVisitedCount(&travelArchive),(unsigned)TRAVEL_PLACE_COUNT);
-        drawText(buf,52,y+17,.36f,white);
+        drawText(buf,52,y+14,.34f,white);
         if(selected)drawText(">",294,y+7,.58f,gold);
     }
     contextBackButton("B: BACK TO MAIN MENU");
@@ -3137,7 +3232,12 @@ static void drawDivineTop(void){
 }
 static void drawStatusPanel(void){
     u32 white=hudCol(235,233,211),gold=hudCol(244,194,109),muted=hudCol(154,181,180),green=hudCol(115,207,157);
-    char buf[64];hudPanel(6,73,90,119,false);hudArt(ART_PLAYER0_0,14,77,73);
+    char buf[64];hudPanel(6,73,90,119,false);
+    if(hasSkill(SK_ASCENDED)){
+        hudArt(ART_PLAYER0_0,25,75,52);
+        if(g.saiygen.stage)drawSaiygenHair(51,105,52.f/28,0,1,g.saiygen.stage);
+        drawSaiygenGauge();
+    }else hudArt(ART_PLAYER0_0,14,77,73);
     drawText("SURVIVOR",15,151,.45f,gold);
     snprintf(buf,sizeof buf,"COMBO x%d",multiplier());drawText(buf,12,168,.38f,white);
     drawText(g.shield?"SHIELDED":WEAPONS[g.weapon].name,12,182,.33f,g.shield?green:muted);
@@ -3176,6 +3276,7 @@ static void drawStatusPanel(void){
 static int measuredFps=0;
 static void drawBottom(void){
     if(g.state==ST_SKILLS){drawSkillsBottom();return;}
+    if(g.state==ST_EGGS||g.state==ST_EGG_FOUND){drawEggBottom();return;}
     if(g.state==ST_WAVE_REWARD){drawRewardBottom();return;}
     if(g.state==ST_BOOT){drawBootBottom();return;}
     if(g.state==ST_LOADING){drawTravelBottom();return;}
@@ -3215,14 +3316,14 @@ static void drawBottom(void){
     snprintf(buf,sizeof buf,"%s %d/%d",GUNS[g.gun].name,g.mag[g.gun],g.ammo[g.gun]);drawText(buf,130,41,.41f,white);
     hudRect(130,56,96,7,hudCol(68,75,75));if(g.mag[g.gun]>0)C2D_DrawRectSolid(130,56,.23f,96.0f*g.mag[g.gun]/GUNS[g.gun].mag,7,g.reloadT>0?hudCol(218,151,72):gold);
     int nearbyDrop=nearestPickup(32);
-    bool interact=nearHospitalStair()||nearbyDrop>=0||nearLore()>=0||nearSafeDoor()||nearestCrate(NULL,NULL);
+    bool interact=nearEgg()>=0||nearHospitalStair()||nearbyDrop>=0||nearLore()>=0||nearSafeDoor()||nearestCrate(NULL,NULL);
     hudPanel(236,38,79,31,interact);
 #ifdef ZA_PC
     drawText("E",242,41,.46f,interact?gold:muted);
 #else
     drawText("UP",242,41,.46f,interact?gold:muted);
 #endif
-    drawText(nearHospitalStair()?"STAIRS":nearbyDrop>=0?"PICK UP":nearLore()>=0?"READ":nearSafeDoor()?"DOOR":"SEARCH",250,53,.35f,white);
+    drawText(nearHospitalStair()?"STAIRS":nearbyDrop>=0?"PICK UP":nearEgg()>=0?"INSPECT":nearLore()>=0?"READ":nearSafeDoor()?"DOOR":"SEARCH",250,53,.35f,white);
     switch(bottomTab){case 1:drawInventory();break;case 2:drawMapPanel();break;case 3:drawIndex();break;case 4:drawGearPanel();break;default:drawStatusPanel();break;}
     const char *labels[5]={"STATUS","ITEMS","MAP","INDEX","GEAR"};
     for(int i=0;i<5;i++){int x=4+i*63;hudPanel(x,197,60,36,bottomTab==i);
@@ -3247,6 +3348,7 @@ static void drawTopScene(C3D_RenderTarget *target,float eye){
     else if(g.state==ST_DUNGEON_SHIFT)dunShiftTop();
     else if(g.state==ST_DUNGEON_END)dunEndTop();
     else if(g.state==ST_SKILLS)drawSkillsTop();
+    else if(g.state==ST_EGGS||g.state==ST_EGG_FOUND)drawEggTop();
     else if(g.state==ST_WAVE_REWARD)drawRewardTop();
     else if(g.state==ST_PLAY||g.state==ST_PAUSE)drawArena();
     else if(g.state==ST_DEATH)drawDeathScreen();
@@ -3324,6 +3426,7 @@ int main(void) {
     buildMaps();
     loadSave();
     progressLoad(PROGRESS_PATH,&progression);
+    eggLoad(EGG_SAVE_PATH,&eggs);
     hasCheckpoint=runLoad(RUN_SAVE_PATH,&checkpoint);
     loadFusionRecord();
     bestiaryBaseLoad(BASE_INDEX_SAVE_PATH,baseRecord);loadCultRecord();
@@ -3362,6 +3465,33 @@ int main(void) {
         C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
         for(int branch=0;branch<3;branch++){skillBranch=branch;skillSelection=0;g.state=ST_SKILLS;
             C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);}
+        // v82: exercise real map geometry and every new discovery screen.
+        EasterArchive oldEggs=eggs;eggs=(EasterArchive){0};
+        for(int id=0;id<E_COUNT;id++){
+            if(eggDefs[id].col<0)continue;
+            resetRunAt(eggDefs[id].map);setupWave(3);refreshPaths(0);
+            int c,r;if(!eggPosition(id,&c,&r)||pathDist[r][c]==65535){fprintf(stderr,"Secret %d is unreachable\n",id);return 130;}
+            g.px=c*20+10;g.py=r*20+10;updateCamera();
+            if(nearEgg()!=id||!interactEgg()||!eggHas(&eggs,id)){fprintf(stderr,"Secret %d cannot be discovered\n",id);return 131;}
+            C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        if(!eggOrbs(&eggs)||skillBranchCount()!=4||!eggHas(&eggs,E_EMBER))return 132;
+        progression.points=100;for(int id=SK_SPIRIT;id<SK_COUNT;id++)if(!skillPurchase(&progression,id))return 133;
+        resetRunAt(0);g.owned[G_RIFT]=true;g.mag[G_RIFT]=20;g.ammo[G_RIFT]=8;g.gun=G_RIFT;discoverEgg(E_RIFT);discoverEgg(E_HERO);eggs.skin=1;
+        g.lives=5;loseLife();loseLife();if(g.saiygen.gauge!=100)return 134;
+        for(int stage=1;stage<=3;stage++){
+            eggs.mastery1=stage>=2?10:0;eggs.mastery2=stage>=3?25:0;
+            g.saiygen=(SaiygenRun){.gauge=100};trySaiygen();if(g.saiygen.stage!=(unsigned)stage)return 135;
+            g.fireCd=0;fireGun(0);if(!g.bullets[0].rift)return 136;
+            memset(g.bullets,0,sizeof g.bullets);g.weapon=W_SHIELD;g.swingT=.1f;
+            bottomTab=0;C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+            g.swingT=0;bottomTab=1;C3D_FrameBegin(0);drawTopScene(top,0);C2D_TargetClear(bot,C2D_Color32(15,15,20,255));C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        }
+        RunCheckpoint riftSave=snapshotRun();restoreRun(&riftSave);if(g.gun!=G_RIFT||g.mag[G_RIFT]!=17||g.ammo[G_RIFT]!=8)return 137;
+        g.state=ST_SKILLS;skillBranch=3;skillSelection=5;C3D_FrameBegin(0);drawTopScene(top,0);C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);
+        for(int i=0;i<E_COUNT;i++){eggSelection=i;g.state=ST_EGGS;C3D_FrameBegin(0);drawTopScene(top,0);C2D_SceneBegin(bot);drawBottom();C3D_FrameEnd(0);}
+        eggs=oldEggs;eggsDirty=false;skillBranch=skillSelection=0;
+        puts("v82: all map secrets reachable, 4th skill branch, 3 stages, Rift Ray state/shot, discovery and inventory screens passed.");
         progression=(Progression){.difficulty=DIFF_NORMAL};progressDirty=false;
         puts("v80: permanent skills, reward screen, Rush wave, gear inventory/checkpoint, all three skill branches rendered.");
         // Round checkpoint integration: never overwrite a real player save.
@@ -3826,6 +3956,8 @@ int main(void) {
             if(pcPressed(SDL_SCANCODE_1))selectGun(0);
             if(pcPressed(SDL_SCANCODE_2))selectGun(1);
             if(pcPressed(SDL_SCANCODE_3))selectGun(2);
+            if(pcPressed(SDL_SCANCODE_7))selectGun(G_RIFT);
+            if(pcPressed(SDL_SCANCODE_C))trySaiygen();
 #endif
             if(down&KEY_SELECT)useGear(4);
             if(g.state==ST_PLAY&&(down&KEY_DDOWN))startReload();
@@ -3838,7 +3970,8 @@ int main(void) {
                 else if(bottomTab==2&&touch.px>=204&&touch.px<312&&touch.py>=168&&touch.py<191)openTravelerMap(ST_PLAY);
                 else if(bottomTab==4&&touch.py>=73&&touch.py<192){int item=(touch.py-73)/24;if(item<5)useGear(item);}
                 else if(bottomTab==3)indexTouch(touch.px,touch.py);
-                else if(bottomTab==1&&touch.py>=73&&touch.py<117){selectGun((touch.px-6)/104);}
+                else if(bottomTab==1&&touch.py>=73&&touch.py<117){selectGun((touch.px-6)/(g.owned[G_RIFT]?78:104));}
+                else if(bottomTab==0&&touch.px<101&&touch.py>=127&&touch.py<151&&hasSkill(SK_ASCENDED))trySaiygen();
                 else if(bottomTab==1&&touch.py>=121&&touch.py<153)useHeal(touch.px<160);
             }
             if(searchPressed&&g.state==ST_PLAY)searchContainer();
@@ -3904,9 +4037,9 @@ int main(void) {
             bool tap=down&KEY_TOUCH;
             if((down&(KEY_B|KEY_START))||(tap&&touch.py>=208&&touch.px<95)){g.state=ST_TITLE;}
             else{
-                if(down&KEY_DLEFT){skillBranch=(skillBranch+2)%3;skillSelection=0;}
-                if(down&KEY_DRIGHT){skillBranch=(skillBranch+1)%3;skillSelection=0;}
-                if(tap&&touch.py>=35&&touch.py<59){skillBranch=touch.px/107;if(skillBranch>2)skillBranch=2;skillSelection=0;}
+                if(down&KEY_DLEFT){skillBranch=(skillBranch+skillBranchCount()-1)%skillBranchCount();skillSelection=0;}
+                if(down&KEY_DRIGHT){skillBranch=(skillBranch+1)%skillBranchCount();skillSelection=0;}
+                if(tap&&touch.py>=35&&touch.py<59){skillBranch=touch.px*skillBranchCount()/320;if(skillBranch>=skillBranchCount())skillBranch=skillBranchCount()-1;skillSelection=0;}
                 int n=skillCounts[skillBranch];
                 if(down&KEY_DUP)skillSelection=(skillSelection+n-1)%n;
                 if(down&KEY_DDOWN)skillSelection=(skillSelection+1)%n;
@@ -3953,6 +4086,7 @@ int main(void) {
                 if(tapped)contextSelection=(touch.py-CONTEXT_ROW_Y)/CONTEXT_ROW_H;
                 if((down&KEY_A)||tapped){
                     if(contextSelection==4)openTravelerMap(ST_CONTEXT);
+                    else if(contextSelection==5){eggSelection=0;g.state=ST_EGGS;}
                     else{g.state=contextSelection==0?ST_NOTES:contextSelection==1?ST_INDEX:contextSelection==2?ST_DIVINE:ST_LEGACY;audioPlaySfx(SFX_MENU_CONFIRM);}
                 }
             }
@@ -4040,12 +4174,27 @@ int main(void) {
                 if(qualifies(g.score)){g.state=ST_NAME;recordScore();}
                 else g.state=ST_OVER;
             }
+        } else if(g.state==ST_EGGS){
+            if((down&(KEY_B|KEY_START))||((down&KEY_TOUCH)&&touch.py>=197)){g.state=ST_CONTEXT;}
+            else {
+                if(down&KEY_DUP)eggSelection=(eggSelection+E_COUNT-1)%E_COUNT;
+                if(down&KEY_DDOWN)eggSelection=(eggSelection+1)%E_COUNT;
+                if(down&KEY_DLEFT)eggSelection=(eggSelection+E_COUNT-5)%E_COUNT;
+                if(down&KEY_DRIGHT)eggSelection=(eggSelection+5)%E_COUNT;
+                if((down&KEY_TOUCH)&&touch.py>=45&&touch.py<175){int i=eggSelection/5*5+(touch.py-45)/26;if(i<E_COUNT)eggSelection=i;}
+                if((down&KEY_A)||(down&KEY_TOUCH&&touch.py>=175&&touch.py<197)){
+                    if(eggSelection==E_HERO&&eggHas(&eggs,E_HERO)){eggs.skin=!eggs.skin;eggsDirty=true;saveEggs();}
+                }
+            }
+        } else if(g.state==ST_EGG_FOUND){
+            if((down&(KEY_A|KEY_B|KEY_START))||(down&KEY_TOUCH&&touch.py>=197))g.state=ST_PLAY;
         } else if(g.state==ST_LOG){
             if(down&(KEY_A|KEY_B|KEY_START)){g.state=ST_PLAY;audioPlaySfx(SFX_MENU_CONFIRM);}
         } else if(g.state==ST_OVER&&((down&KEY_A)||(down&KEY_SELECT))) requestNewRun(selectedLevel,ST_TITLE);
 
-        if(before==ST_PLAY&&g.state!=ST_PLAY){flushDefeatRecords();saveProgress();}
+        if(before==ST_PLAY&&g.state!=ST_PLAY){flushDefeatRecords();saveProgress();saveEggs();}
         if(before==ST_LOG&&g.state!=ST_LOG)writeContextRecord();
+        if(before==ST_EGG_FOUND&&g.state!=ST_EGG_FOUND)saveEggs();
         // Keep the soundtrack in sync with the final state of this frame.
         audioSetMusic(g.state==ST_BOOT?MUSIC_BOOT:g.state==ST_PLAY?(rushWave(g.wave)?MUSIC_RUSH:currentMap>=1?MUSIC_YARD:MUSIC_OUTSKIRTS):(g.state==ST_WAVE_REWARD||g.state==ST_PAUSE||(g.state==ST_SETTINGS&&settingsReturn==ST_PAUSE)||g.state==ST_NAME||g.state==ST_OVER||g.state==ST_DEATH||g.state==ST_LOG||g.state==ST_LOADING||g.state==ST_DUNGEON_INTRO||g.state==ST_DUNGEON_CHOICE||g.state==ST_DUNGEON_SHIFT||g.state==ST_DUNGEON_MID||g.state==ST_DUNGEON_END||(g.state==ST_WORLD_MAP&&travelerReturn==ST_PLAY))?MUSIC_PAUSE:MUSIC_MENU);
         audioUpdateMusic(1.0f/60.0f);
@@ -4077,7 +4226,7 @@ int main(void) {
         if(elapsed>=1000){measuredFps=(int)((1000ull*fpsFrames+elapsed/2)/elapsed);fpsFrames=0;fpsStart=now;}
     }
 
-    flushDefeatRecords();saveProgress();
+    flushDefeatRecords();saveProgress();saveEggs();
     writeContextRecord();writeTravelArchive();
     audioFini();
     if (cstickAvailable) irrstExit();

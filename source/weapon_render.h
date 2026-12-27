@@ -22,7 +22,7 @@ static bool initWeaponArt(void){
 }
 static int gunSprite(int gun,bool suppressed){return gun+(suppressed?WS_PISTOL_SUP:WS_PISTOL);}
 static int meleeSprite(Weapon w,bool icon){
-    switch(w){case W_KNIFE:return WS_KNIFE;case W_SWORD:return WS_SWORD;case W_MACE:return WS_MACE;case W_SHIELD:return icon?WS_COMBO:WS_SWORD;default:return -1;}
+    switch(w){case W_KNIFE:return WS_KNIFE;case W_SWORD:case W_EMBER:return WS_SWORD;case W_MACE:return WS_MACE;case W_SHIELD:return icon?WS_COMBO:WS_SWORD;default:return -1;}
 }
 static void weaponGradeDraw(int grade,int id,float x,float y,float depth,float angle,float scale,float pivotX,float pivotY,bool flip,float alpha){
     if(!weaponArtReady||id<0||id>=16||alpha<=0.0f)return;
@@ -60,12 +60,31 @@ static void drawHeldWeapon(float bob){
     bool swing=g.weapon!=W_NONE&&g.swingT>0;
     if(g.weapon==W_SHIELD){
         float a=swing?g.swingAngle:g.face,dx=cosf(a),dy=sinf(a);
-        weaponWorldDraw(WS_SHIELD,g.px+dx*9+dy*7,g.py+dy*9-dx*7-bob*.4f,.578f,a,.58f,16,false,1);
+        float x=g.px+dx*9+dy*7,y=g.py+dy*9-dx*7-bob*.4f;
+        if(eggs.skin&&eggHas(&eggs,E_HERO)){
+            u32 rim=eggColor(177,188,200),navy=eggColor(35,58,102),gold=eggColor(238,193,66);
+            C2D_DrawTriangle(x-7,y-6,rim,x+7,y-6,rim,x,y+9,rim,.578f);
+            C2D_DrawTriangle(x-5,y-5,navy,x+5,y-5,navy,x,y+6,navy,.579f);
+            C2D_DrawTriangle(x,y-4,gold,x-3,y+2,gold,x+3,y+2,gold,.58f);
+        }else weaponWorldDraw(WS_SHIELD,x,y,.578f,a,.58f,16,false,1);
     }
     if(swing){
         const float p=clampf(1.0f-g.swingT/SWING_TIME,0,1);
         float arc=WEAPONS[g.weapon].half,scale=g.weapon==W_KNIFE?.83f:g.weapon==W_MACE?1.0f:1.05f;
         float a=g.swingAngle-arc+2*arc*p;
+        if(g.weapon==W_EMBER||(g.weapon==W_SHIELD&&eggs.skin&&eggHas(&eggs,E_HERO))){
+            float dx=cosf(a),dy=sinf(a),x=g.px+dx*7,y=g.py+dy*7-bob*.4f;
+            if(g.weapon==W_EMBER){
+                C2D_DrawLine(x,y,eggColor(97,62,43),x+dx*23,y+dy*23,eggColor(97,62,43),3,.58f);
+                C2D_DrawLine(x+dx*23,y+dy*23,eggColor(255,165,66),x+dx*25-dy*10,y+dy*25+dx*10,eggColor(255,212,105),4,.581f);
+                C2D_DrawLine(x+dx*25-dy*10,y+dy*25+dx*10,eggColor(255,162,65),x+dx*19-dy*13,y+dy*19+dx*13,eggColor(255,112,49),2,.582f);
+            }else{
+                C2D_DrawLine(x,y,eggColor(140,106,183),x+dx*7,y+dy*7,eggColor(140,106,183),4,.58f);
+                C2D_DrawLine(x+dx*7-dy*5,y+dy*7+dx*5,eggColor(140,106,183),x+dx*7+dy*5,y+dy*7-dx*5,eggColor(140,106,183),2,.581f);
+                C2D_DrawLine(x+dx*8,y+dy*8,eggColor(201,223,232),x+dx*28,y+dy*28,eggColor(220,238,245),4,.582f);
+                C2D_DrawCircleSolid(x+dx*5,y+dy*5,.583f,2,eggColor(71,199,173));
+            }return;
+        }
         for(int i=2;i>=1;i--){
             float tp=p-i*.13f;if(tp<0)continue;
             float ta=g.swingAngle-arc+2*arc*tp;
@@ -74,6 +93,7 @@ static void drawHeldWeapon(float bob){
         weaponWorldDraw(meleeSprite(g.weapon,false),g.px+cosf(a)*8,g.py+sinf(a)*8-bob*.4f,.580f,a,scale,10,cosf(a)<0,1);
         return;
     }
+    if(g.gun==G_RIFT){drawRiftWeapon(g.px+cosf(g.face)*9,g.py+sinf(g.face)*9-bob*.4f,g.face,.58f);return;}
     WeaponPose p=gunPose(bob);
     // Keep the same visibility guard for both the firing pose and its flash.
     // This is presentation only: the simulation's shot event and collider

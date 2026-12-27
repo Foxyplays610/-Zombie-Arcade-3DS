@@ -1,6 +1,6 @@
 /* Shared, low-cost rustic progression screens. */
-static const int skillStarts[]={0,7,12},skillCounts[]={7,5,5};
-static const char *const branchNames[]={"COMBAT","MOBILITY","SURVIVAL"};
+static const int skillStarts[]={0,7,12,17},skillCounts[]={7,5,5,6};
+static const char *const branchNames[]={"COMBAT","MOBILITY","SURVIVAL","SAIYGEN"};
 static const char *const rewardNames[]={"SUPPLY CACHE","FIELD KIT","ADRENALINE"};
 static const char *const rewardDetails[]={"EXTRA AMMO FOR EQUIPPED GUN","BANDAGE OR SHIELD IF BAG FULL","15 SEC SPEED + REPAIR MATERIAL"};
 static void drawSkillsTop(void){
@@ -14,12 +14,13 @@ static void drawSkillsTop(void){
     if(sk->prereq>=0){snprintf(buf,sizeof buf,"REQUIRES: %s",skills[sk->prereq].name);rusticCenter(buf,18,364,141,.42f,rusticMuted());}
     snprintf(buf,sizeof buf,skillOwned(&progression,id)?"UNLOCKED":"COST: %d POINTS",sk->cost);
     rusticCenter(buf,18,364,165,.55f,skillAvailable(&progression,id)?rusticGold():rusticMuted());
-    rusticCenter(progressError?"SAVE ERROR - TRY AGAIN":"UPGRADES CARRY BETWEEN RUNS",18,364,194,.42f,rusticCream());
+    if(skillBranch==3){snprintf(buf,sizeof buf,"MASTERY I: %u/10  II: %u/25",eggs.mastery1,eggs.mastery2);rusticCenter(buf,18,364,187,.42f,rusticGold());}
+    else rusticCenter(progressError?"SAVE ERROR - TRY AGAIN":"UPGRADES CARRY BETWEEN RUNS",18,364,194,.42f,rusticCream());
 }
 static void drawSkillsBottom(void){
     rusticWood(320,240);char buf[64];snprintf(buf,sizeof buf,"SKILLS / %u POINTS",progression.points);
     drawText(buf,12,10,.68f,rusticCream());
-    for(int i=0;i<3;i++){rusticPlate(4+i*106,35,101,24,i==skillBranch);rusticCenter(branchNames[i],4+i*106,101,42,.42f,rusticCream());}
+    int nbranches=skillBranchCount(),w=320/nbranches;for(int i=0;i<nbranches;i++){rusticPlate(3+i*w,35,w-6,24,i==skillBranch);rusticCenter(branchNames[i],3+i*w,w-6,42,.42f,rusticCream());}
     for(int i=0;i<skillCounts[skillBranch];i++){
         int id=skillStarts[skillBranch]+i,y=62+i*20;rusticPlate(7,y,306,18,i==skillSelection);
         drawText(skills[id].name,18,y+4,.44f,skillOwned(&progression,id)?rusticGold():rusticCream());

@@ -75,3 +75,10 @@ Open Settings > Holidays from title or pause. Enter/right arrow or click
 cycles Automatic, Disabled and all eight themes. Automatic uses your local
 calendar; manual themes can be played any day. The setting is saved separately
 and has no effect on combat, checkpoints, loot or map progression.
+
+ECHOES OF THE DEAD (v82.0)
+Explore existing locations for the hidden Easter Egg Index. Collect seven Amber
+Echoes to open Saiygen in the permanent skill tree. After buying Ascended
+Survivor, press C when the Status charge gauge is full, or tap its gauge.
+Mastery advances after completed transformations. Use 7 to select the Rift Ray
+when found, or click its card in Items. The Hero skin can be toggled in Context.

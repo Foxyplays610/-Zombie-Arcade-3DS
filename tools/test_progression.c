@@ -22,6 +22,6 @@ int main(int argc,char **argv){
     v1.checksum=runChecksum(&v1);f=fopen(argv[1],"wb");assert(f);assert(fwrite(&v1,offsetof(RunCheckpoint,difficulty),1,f)==1);fclose(f);
     RunCheckpoint migrated;assert(runLoad(argv[1],&migrated)&&migrated.version==1&&migrated.wave==9&&migrated.ammo[0]==56);
     migrated.difficulty=DIFF_NORMAL;migrated.materials=3;migrated.blast=2;migrated.flame=1;migrated.energy=495;migrated.shots=100;migrated.hits=50;migrated.defeats=11;migrated.supplies=7;migrated.seconds=156;
-    assert(runStore(argv[1],migrated)&&runLoad(argv[1],&v1)&&v1.version==2&&v1.energy==495&&v1.hits==50&&v1.seconds==156);
-    assert(runDelete(argv[1]));puts("v80: all 17 skills, prerequisites, points, backup recovery, Rush waves, health/capacity, v79 save migration and new inventory/stat fields passed.");
+    assert(runStore(argv[1],migrated)&&runLoad(argv[1],&v1)&&v1.version==RUN_VERSION&&v1.energy==495&&v1.hits==50&&v1.seconds==156);
+    assert(runDelete(argv[1]));puts("v80: all original and new skills, prerequisites, points, backup recovery, Rush waves, health/capacity, v79 save migration and new inventory/stat fields passed.");
 }

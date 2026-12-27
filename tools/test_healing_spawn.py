@@ -27,7 +27,7 @@ stub = r'''
 #include "round_progress.h"
 typedef uint8_t u8;
 enum {HIGHWAY_MAP=4,DIRT_ROAD_MAP=5,FOREST_MAP=6,DUNGEON_MAP=7,
-      FOREST_COLS=72,DIRT_COLS=56,G_PISTOL=0,G_SHOTGUN=1,G_SMG=2,
+      FOREST_COLS=72,DIRT_COLS=56,G_PISTOL=0,G_SHOTGUN=1,G_SMG=2,G_RIFT=3,
       DIFF_EASY=0,DIFF_NORMAL=1,DIFF_HARD=2,
       SK_SCAVENGE=1,SK_ARSENAL,SK_BLAST,SK_FLAME,ST_LOG,
       SFX_MENU_CONFIRM,SFX_LEVEL,GEAR_CAP=6,MATERIAL_CAP=12,PROJECTOR_ENERGY=500,MAX_PICKUPS=16};
@@ -35,8 +35,8 @@ enum {HIGHWAY_MAP=4,DIRT_ROAD_MAP=5,FOREST_MAP=6,DUNGEON_MAP=7,
 stub += loot_enum + "\n" + power_enum + r'''
 typedef struct {float x,y,life; PowerType type; bool active;} Pickup;
 struct {int difficulty,projectorEnergy,blastCharges,flameOrbs,materials,medkits,bandages,supplies,damageUpgrade,loreSelected,loreRead,state;
- bool silencer,quietShoes,owned[3],openedCrates[54][72];int mag[3];u8 crateReward[54][72]; Pickup pickups[MAX_PICKUPS];} g;
-static const struct{int mag;} GUNS[3]={{12},{6},{24}};
+ bool silencer,quietShoes,owned[4],openedCrates[54][72];int mag[4],ammo[4];u8 crateReward[54][72]; Pickup pickups[MAX_PICKUPS];} g;
+static const struct{int mag;} GUNS[4]={{12},{6},{24},{20}};
 static int currentMap,bottomTab,col0,row0,lastNotice;
 static bool hospital,shelter,scavenger;
 static int rolls[16],numRolls,rollPos;
@@ -46,6 +46,8 @@ static float frand(void){return 0.0f;}
 static bool hospitalStairAction(void){return false;}
 static int nearestPickup(int r){(void)r;return -1;}
 static void collectPickup(Pickup *p){(void)p;}
+static bool interactEgg(void){return false;}
+static int crateEggBonus(void){return LOOT_NONE;}
 static bool safeAction(void){return false;}
 static int nearLore(void){return -1;}
 static struct{int archiveId;} logEntry;

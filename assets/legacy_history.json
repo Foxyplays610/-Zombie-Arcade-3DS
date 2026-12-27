@@ -643,6 +643,13 @@
         "desc": "Eight recurring holiday themes follow the local calendar. Choose Automatic, Disabled or a favorite theme year-round in Settings. Pixel decorations, seasonal particles and infected costumes are cosmetic only; saves, levels and balance are unchanged.",
         "commit": "HOLIDAY81",
         "sourceIndex": 96
+    },
+    {
+      "version": 82.0,
+      "title": "ECHOES OF THE DEAD",
+      "desc": "Discover hidden original homages, seven Amber Echoes, the secret Saiygen skill branch and three mastered transformations. Find Rift Ray, Ember Reaper and Hero Relics; record secrets in the Easter Egg Index.",
+      "commit": "ECHOES82",
+      "sourceIndex": 97
     }
   ],
   "maps": {

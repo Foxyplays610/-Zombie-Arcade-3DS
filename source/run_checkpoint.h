@@ -8,29 +8,30 @@
 
 /* Only round-start state, not a dump of live simulation structs. Fixed-width
  * words, checksum, and a previous-file backup protect both platform saves. */
-enum { RUN_MAGIC=0x5a415231u, RUN_VERSION=2, RUN_MAX_WAVE=100000,
+enum { RUN_MAGIC=0x5a415231u, RUN_VERSION=3, RUN_MAX_WAVE=100000,
        RUN_SURVIVAL=1, RUN_SILENCER=2, RUN_SHOES=4, RUN_SHIELD=8,
        RUN_FLASHLIGHT=16, RUN_SCOTT=32, RUN_BOSS_DONE=64,
        RUN_RELIC_CLAIMED=128, RUN_RELIC_FLOOR=256 };
 typedef struct {
     uint32_t magic,version,map,wave,flags,owned,gun,mag[3],ammo[3],
              medkits,bandages,upgrade,weapon,weaponMillis,fireAmmo,relics,checksum,
-             difficulty,materials,blast,flame,energy,shots,hits,defeats,supplies,seconds;
+             difficulty,materials,blast,flame,energy,shots,hits,defeats,supplies,seconds,riftOwned,riftMag,riftAmmo;
 } RunCheckpoint;
 static inline uint32_t runChecksum(const RunCheckpoint *s){
     RunCheckpoint copy=*s;copy.checksum=0;
     const unsigned char *b=(const unsigned char*)&copy;
-    uint32_t h=2166136261u;for(unsigned i=0;i<(s->version==1?offsetof(RunCheckpoint,difficulty):sizeof copy);i++)h=(h^b[i])*16777619u;
+    uint32_t h=2166136261u;for(unsigned i=0;i<(s->version==1?offsetof(RunCheckpoint,difficulty):s->version==2?offsetof(RunCheckpoint,riftOwned):sizeof copy);i++)h=(h^b[i])*16777619u;
     return h;
 }
 static inline bool runValid(const RunCheckpoint *s){
     static const unsigned caps[3]={12,6,24},reserve[3]={227,76,303};
-    if(s->magic!=RUN_MAGIC||(s->version!=1&&s->version!=RUN_VERSION)||s->checksum!=runChecksum(s)||
-       s->map>=8||s->wave>RUN_MAX_WAVE||s->flags>511||s->gun>=3||
-       (s->owned&~7u)||!(s->owned&1)||!(s->owned&(1u<<s->gun))||
+    if(s->magic!=RUN_MAGIC||(s->version!=1&&s->version!=2&&s->version!=RUN_VERSION)||s->checksum!=runChecksum(s)||
+       s->map>=8||s->wave>RUN_MAX_WAVE||s->flags>511||s->gun>=(s->version>=3?4u:3u)||
+       (s->owned&~7u)||!(s->owned&1)||(s->gun<3&&!(s->owned&(1u<<s->gun)))||
        s->medkits>8||s->bandages>8||s->medkits+s->bandages>8||
-       s->upgrade>100000||s->weapon<1||s->weapon>=5||s->weaponMillis>100000000u||
+       s->upgrade>100000||s->weapon<1||s->weapon>=(s->version>=3?6u:5u)||s->weaponMillis>100000000u||
        s->fireAmmo>48||s->relics>1199||s->difficulty>2||s->materials>12||s->blast>6||s->flame>6||s->energy>500||s->hits>s->shots)return false;
+    if(s->version>=3&&(s->riftOwned>1||s->riftMag>20||s->riftAmmo>84||(!s->riftOwned&&(s->riftMag||s->riftAmmo||s->gun==3))))return false;
     for(unsigned k=0;k<3;k++)if(s->mag[k]>caps[k]||s->ammo[k]>reserve[k]||(!(s->owned&(1u<<k))&&s->mag[k]))return false;
     if(s->map!=7&&(s->flags&(RUN_SCOTT|RUN_BOSS_DONE|RUN_RELIC_CLAIMED|RUN_RELIC_FLOOR)))return false;
     if(s->map==7&&s->wave>0&&!(s->flags&RUN_BOSS_DONE))return false;
@@ -40,7 +41,7 @@ static inline bool runValid(const RunCheckpoint *s){
 static inline bool runReadOne(const char *path,RunCheckpoint *s){
     FILE *f=fopen(path,"rb");if(!f)return false;
     RunCheckpoint tmp={0};size_t n=fread(&tmp,1,sizeof tmp,f);
-    bool ok=(n==sizeof tmp&&tmp.version==RUN_VERSION)||(n==offsetof(RunCheckpoint,difficulty)&&tmp.version==1);
+    bool ok=(n==sizeof tmp&&tmp.version==RUN_VERSION)||(n==offsetof(RunCheckpoint,difficulty)&&tmp.version==1)||(n==offsetof(RunCheckpoint,riftOwned)&&tmp.version==2);
     ok=ok&&fgetc(f)==EOF&&!ferror(f);
     fclose(f);if(!ok||!runValid(&tmp))return false;*s=tmp;return true;
 }

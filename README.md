@@ -143,6 +143,13 @@ Foxyplays610’s original James artwork now supplies the four directions and thr
 - PC shortcuts: G opens gear, 4/5/6 use the three magic items, B repairs, V dodges. On 3DS, use the bottom-screen gear tab or SELECT to dodge. Arrow keys / D-pad select skills and A / Enter unlocks them.
 
 
+### v82.0 — Echoes of the Dead
+
+- Context → Easter Eggs tracks permanent discoveries, with hidden slots until found. Explore existing maps for little tales, surprising objects, the original dot arcade cabinet, hidden garden and Ashen Reapers.
+- Seven original Amber Echoes reveal the Saiygen skill branch. Ascended Survivor unlocks a temporary form charged by actual life loss (two nonfatal hits, no charge while transformed). Activate it on the Status tab, or press C on PC. The strongest mastered form is selected automatically. Complete 10 stage-I and 25 stage-II transformations to advance; duration 30/25/20 seconds, damage bonus 20/35/50%, movement 10/15/20%. Permanent progress is stored separately from run saves.
+- Original equipment: rare Rift Ray (1/1000 crate bonus, 20-cell magazine), Ember Reaper (Ashen Reapers discovery, 90 seconds), and Relics of the Forgotten Hero cosmetic (2/1000 crate bonus, toggle in Easter Egg Index). Rift ammo is separate and scarce; existing healing remains unchanged.
+- Save & Quit retains Rift Ray and Ember Reaper equipment at the start of the saved wave. Versions 1 and 2 checkpoints still load. No new levels; previous Legacy entries remain unchanged.
+
 ### v81.0 — Christmas of the Dead
 - Settings → Holidays: Automatic (default), Disabled, or any of eight holiday themes. Changes apply immediately, including during a paused run, and are saved separately.
 - Local calendar windows (recur every year): Christmas Dec 1–30, New Year Dec 31–Jan 2, Valentine's Feb 7–14, St. Patrick's Mar 10–17, Easter from one week before through Easter Monday (Gregorian Western Easter; St. Patrick's has priority in an overlap), Independence Day Jul 1–4, Halloween Oct 1–31, Thanksgiving from one week before through the fourth Thursday in November (US).

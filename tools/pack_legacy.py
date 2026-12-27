@@ -118,6 +118,19 @@ def preview(e,maps,art,special,root):
         for x,y in [(13,16),(33,49),(87,12),(107,44),(53,11),(97,52)]:circle(a,x,y,2,(70,170,70))
         rect(a,69,31,3,1,(235,224,141))
         return a
+    if era==97:
+        a=canvas((32,43,49))
+        rect(a,0,46,128,18,(54,63,50))
+        for i in range(7):
+            x=14+i*16
+            circle(a,x,26,5,(123,68,35));circle(a,x,26,4,(241,165,59))
+            rect(a,x-2,24,2,1,(255,236,166))
+            for q in range(i+1):p(a,x-3+q%4*2,27+q//4,(141,73,44))
+        rect(a,60,37,8,12,(56,99,131));rect(a,61,34,6,5,(244,189,58))
+        for x,y in [(53,33),(72,32),(54,44),(72,43),(62,30)]:rect(a,x,y,2,4,(242,198,82))
+        rect(a,2,2,124,10,(22,25,30));tiny(a,5,5,"ECHOES OF THE DEAD",(242,218,174))
+        rect(a,2,52,124,10,(22,25,30));tiny(a,5,55,"7 ECHOES / V82.0",(242,218,174))
+        return a
     if era==96:
         # Original holiday illustration; existing previews stay immutable.
         a=canvas((24,43,58))
